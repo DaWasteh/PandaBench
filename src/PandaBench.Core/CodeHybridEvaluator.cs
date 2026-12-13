@@ -155,6 +155,46 @@ internal static class EvaluatorChatSupport
         return $"{response.ReasoningContent}\n\n{inlineReasoning}";
     }
 
+    public static bool IsThinkingLoop(ChatCompletionResult response, string cleanOutput, string combinedThinking)
+        => response.LoopDetectedInReasoning
+           || (response.LoopDetected
+               && string.IsNullOrWhiteSpace(cleanOutput)
+               && !string.IsNullOrWhiteSpace(combinedThinking));
+
+    public static bool IsTruncatedInThinking(ChatCompletionResult response, string cleanOutput, string combinedThinking)
+        => string.IsNullOrWhiteSpace(cleanOutput)
+           && response.ToolCalls.Count == 0
+           && !string.IsNullOrWhiteSpace(combinedThinking)
+           && (string.Equals(response.FinishReason, "length", StringComparison.OrdinalIgnoreCase)
+               || response.SafetyCapReached);
+
+    public static void RecordResponseTelemetryMetadata(
+        Dictionary<string, string> metadata,
+        ChatCompletionResult response,
+        bool thinkingLoopDetected,
+        bool truncatedInThinking)
+    {
+        if (!string.IsNullOrWhiteSpace(response.FinishReason))
+        {
+            metadata["finishReason"] = response.FinishReason;
+        }
+
+        if (response.SafetyCapReached)
+        {
+            metadata["safetyCapReached"] = "true";
+        }
+
+        if (thinkingLoopDetected)
+        {
+            metadata["thinkingLoopDetected"] = "true";
+        }
+
+        if (truncatedInThinking)
+        {
+            metadata["truncatedInThinking"] = "true";
+        }
+    }
+
     public static string Truncate(string? text, int maxChars)
     {
         if (string.IsNullOrEmpty(text) || maxChars <= 0)
@@ -184,7 +224,8 @@ public static partial class CodeHybridEvaluator
         Action<string>? progress = null,
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
-        CancellationToken manualAbortToken = default)
+        CancellationToken manualAbortToken = default,
+        Action<PillarItemResult>? itemCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
@@ -245,6 +286,11 @@ public static partial class CodeHybridEvaluator
             double? lastGenTps = null;
             double? lastDraftRate = null;
             var transportError = false;
+            var thinkingLoopDetected = false;
+            var truncatedInThinking = false;
+            ChatCompletionResult? lastCompletion = null;
+            var lastCleanOutput = string.Empty;
+            var lastThinking = string.Empty;
 
             for (var attempt = 1; attempt <= maxAttempts; attempt++)
             {
@@ -283,6 +329,14 @@ public static partial class CodeHybridEvaluator
 
                 var (cleanOutput, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(completion.AssistantContent);
                 var thinking = EvaluatorChatSupport.CombineThinking(completion, inlineReasoning);
+                lastCompletion = completion;
+                lastCleanOutput = cleanOutput;
+                lastThinking = thinking;
+                if (EvaluatorChatSupport.IsThinkingLoop(completion, cleanOutput, thinking))
+                {
+                    thinkingLoopDetected = true;
+                }
+
                 if (!string.IsNullOrWhiteSpace(thinking))
                 {
                     if (allThinking.Length > 0) allThinking.AppendLine("\n--- ATTEMPT 2 ---");
@@ -365,7 +419,21 @@ public static partial class CodeHybridEvaluator
                         ? "Partial"
                         : "Failed";
 
-            var itemResult = new PillarItemResult
+            var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["language"] = task.Language,
+                ["mode"] = task.Mode,
+                ["candidateFile"] = task.CandidateFileName,
+                ["attemptSolved"] = attemptSolved.ToString(CultureInfo.InvariantCulture)
+            };
+
+            if (lastCompletion is not null)
+            {
+                truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(lastCompletion, lastCleanOutput, lastThinking);
+                EvaluatorChatSupport.RecordResponseTelemetryMetadata(metadata, lastCompletion, thinkingLoopDetected, truncatedInThinking);
+            }
+
+            var itemResult = ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
             {
                 ItemId = task.Id,
                 PillarId = PillarId.CodeHybrid,
@@ -383,6 +451,8 @@ public static partial class CodeHybridEvaluator
                 DurationMs = itemSw.ElapsedMilliseconds,
                 PromptTokens = totalPromptTokens,
                 CompletionTokens = totalCompletionTokens,
+                ThinkingLoopDetected = thinkingLoopDetected,
+                TruncatedInThinking = truncatedInThinking,
                 PrefillTokPerSec = lastPrefillTps,
                 GenTokPerSec = lastGenTps,
                 DraftAcceptanceRate = lastDraftRate,
@@ -390,18 +460,13 @@ public static partial class CodeHybridEvaluator
                 RawThinking = allThinking.ToString(),
                 RawAssistantOutput = allAssistant.ToString(),
                 VerificationLog = logBuilder.ToString().Trim(),
-                Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["language"] = task.Language,
-                    ["mode"] = task.Mode,
-                    ["candidateFile"] = task.CandidateFileName,
-                    ["attemptSolved"] = attemptSolved.ToString(CultureInfo.InvariantCulture)
-                }
-            };
+                Metadata = metadata
+            });
 
             items.Add(itemResult);
             tierPairs.Add((task.Tier, scoreBps));
             outcomes.Add(CodeAttemptOutcome.FromItem(compiled, passedTests, totalTests, attemptSolved));
+            itemCompleted?.Invoke(itemResult);
         }
 
         pillarSw.Stop();

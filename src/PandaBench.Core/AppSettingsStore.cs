@@ -23,6 +23,10 @@ public sealed class AppSettings
     public int TimeoutSeconds { get; init; } = BenchmarkDefaults.OfficialRequestTimeoutSeconds;
     public int Seed { get; init; } = BenchmarkDefaults.DefaultSeed;
     public string ReasoningEffort { get; init; } = "default";
+    public int? ReasoningBudgetTokens { get; init; }
+    public string? ReasoningSweepCsv { get; init; }
+    public int? MaxContextCapTokens { get; init; }
+    public string? KvSweepCsv { get; init; }
     public bool AbortOnLoop { get; init; } = true;
     public bool AbortOnReasoningLoop { get; init; } = true;
     public int RulerHeadroomTokens { get; init; } = BenchmarkDefaults.DefaultRulerHeadroomTokens;
@@ -86,7 +90,11 @@ public sealed class AppSettingsStore
                 MaxTokens = settings.MaxTokens == 0 ? BenchmarkDefaults.DefaultMaxTokens : settings.MaxTokens,
                 TimeoutSeconds = settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : BenchmarkDefaults.OfficialRequestTimeoutSeconds,
                 Seed = settings.Seed,
-                ReasoningEffort = string.IsNullOrWhiteSpace(settings.ReasoningEffort) ? "default" : settings.ReasoningEffort.Trim(),
+                ReasoningEffort = ReasoningLevel.Normalize(settings.ReasoningEffort),
+                ReasoningBudgetTokens = settings.ReasoningBudgetTokens is >= 0 ? settings.ReasoningBudgetTokens : null,
+                ReasoningSweepCsv = NormalizeReasoningSweepCsv(settings.ReasoningSweepCsv),
+                MaxContextCapTokens = settings.MaxContextCapTokens is > 0 ? settings.MaxContextCapTokens : null,
+                KvSweepCsv = NormalizeKvSweepCsv(settings.KvSweepCsv),
                 AbortOnLoop = settings.AbortOnLoop,
                 AbortOnReasoningLoop = settings.AbortOnReasoningLoop,
                 RulerHeadroomTokens = settings.RulerHeadroomTokens > 0 ? settings.RulerHeadroomTokens : BenchmarkDefaults.DefaultRulerHeadroomTokens,
@@ -157,5 +165,36 @@ public sealed class AppSettingsStore
 
         public override void Write(Utf8JsonWriter writer, ThemePreference value, JsonSerializerOptions options)
             => writer.WriteStringValue(value.ToString());
+    }
+
+    private static string? NormalizeReasoningSweepCsv(string? csv)
+    {
+        var parsed = ReasoningLevel.ParseSweepCsv(csv);
+        return parsed.Count > 0 ? string.Join(",", parsed) : null;
+    }
+
+    private static string? NormalizeKvSweepCsv(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv))
+        {
+            return null;
+        }
+
+        var tokens = csv.Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var unique = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in tokens)
+        {
+            var trimmed = raw.Trim().ToLowerInvariant();
+            var norm = trimmed is "auto" or "default"
+                ? "default"
+                : (RuntimeKeys.NormalizeKvType(trimmed) ?? trimmed);
+            if (!string.IsNullOrWhiteSpace(norm) && seen.Add(norm))
+            {
+                unique.Add(norm);
+            }
+        }
+
+        return unique.Count > 0 ? string.Join(",", unique) : null;
     }
 }

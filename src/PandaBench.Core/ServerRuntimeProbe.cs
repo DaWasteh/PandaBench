@@ -705,14 +705,8 @@ public sealed class ServerRuntimeProbe : IDisposable
 
         if (!string.IsNullOrWhiteSpace(runtime?.ReasoningEffort))
         {
-            var serverEffort = runtime.ReasoningEffort.Trim().ToLowerInvariant();
-            if (serverEffort is "none" or "false" or "0" or "off")
-            {
-                return ("off", "server_flag");
-            }
-
-            if (!string.Equals(serverEffort, "auto", StringComparison.Ordinal)
-                && !string.Equals(serverEffort, "default", StringComparison.Ordinal))
+            var serverEffort = ReasoningLevel.Normalize(runtime.ReasoningEffort);
+            if (!string.Equals(serverEffort, "default", StringComparison.Ordinal))
             {
                 return (serverEffort, "server_flag");
             }
@@ -738,13 +732,8 @@ public sealed class ServerRuntimeProbe : IDisposable
 
     public static string? NormalizeRequestedEffort(string? value)
     {
-        var trimmed = (value ?? string.Empty).Trim().ToLowerInvariant();
-        if (trimmed.Length == 0 || trimmed is "default" or "standard" or "auto")
-        {
-            return null;
-        }
-
-        return trimmed is "none" or "disabled" or "false" or "0" ? "off" : trimmed;
+        var normalized = ReasoningLevel.Normalize(value);
+        return string.Equals(normalized, "default", StringComparison.Ordinal) ? null : normalized;
     }
 
     private static bool IsNumeric(string value)

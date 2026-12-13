@@ -1,0 +1,697 @@
+using System.Globalization;
+
+namespace PandaBench.Core;
+
+/// <summary>
+/// Orchestrates single runs, multi-repeat runs, and reasoning-level sweeps across all enabled
+/// PandaBench pillars, handling suite integrity verification, runtime probing, GGUF metadata
+/// inspection, crash recovery accounting, artifact generation, archiving, and HTML reporting.
+/// </summary>
+public static class BenchmarkRunner
+{
+    public static async Task<BenchmarkRunResult> RunSingleAsync(
+        BenchmarkOptions options,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (string.IsNullOrWhiteSpace(options.Model))
+        {
+            throw new ArgumentException("BenchmarkOptions.Model is required.", nameof(options));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var explicitDataRoot = ResolveExplicitDataRoot(options);
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = options.AssetDirectory,
+            ExplicitDataRoot = explicitDataRoot
+        });
+
+        var archiveRoot = !string.IsNullOrWhiteSpace(options.ArchiveDirectory)
+            ? Path.GetFullPath(options.ArchiveDirectory)
+            : paths.ArchiveRoot;
+
+        progress?.Invoke($"Validating suite manifest under '{paths.AssetRoot}'...");
+        var suiteValidation = SuiteManifestLoader.LoadAndValidate(paths.AssetRoot);
+        if (!suiteValidation.IsValid || suiteValidation.LoadedSuite is null)
+        {
+            throw new InvalidOperationException(
+                $"Suite manifest validation failed: {string.Join(" | ", suiteValidation.Errors)}");
+        }
+
+        var suite = suiteValidation.LoadedSuite;
+        var toolchain = options.ToolchainOverride
+            ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var requestTimeout = options.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(options.TimeoutSeconds)
+            : BenchmarkDefaults.OfficialRequestTimeout;
+
+        using var client = new LlamaCppClient(
+            requestTimeout,
+            handler: options.HttpMessageHandler,
+            apiKey: options.ServerApiKey);
+
+        ServerRuntimeInfo runtime;
+        if (options.ProbeRuntime)
+        {
+            progress?.Invoke($"Probing runtime at {options.ServerUrl}...");
+            using var probe = new ServerRuntimeProbe(
+                handler: options.HttpMessageHandler,
+                apiKey: options.ServerApiKey);
+            runtime = await probe.ProbeAsync(
+                options.ServerUrl,
+                options.RuntimeOverride,
+                options.PresetRuntime,
+                inspectLocalProcess: options.HttpMessageHandler is null,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            runtime = options.PresetRuntime ?? new ServerRuntimeInfo();
+        }
+
+        runtime = ApplyRuntimeFallbacks(runtime, options);
+
+        var modelIdentity = ModelIdentity.Parse(
+            options.Model,
+            options.QuantOverride,
+            runtime.ModelFtype,
+            runtime.ModelPath);
+
+        var (effectiveReasoning, reasoningSource) = ReasoningLevel.ResolveEffective(options, runtime);
+
+        var startedAt = DateTimeOffset.UtcNow;
+        var recordId = Guid.NewGuid().ToString("N");
+        var id6 = recordId[..6];
+        var runId = string.Join("_",
+            startedAt.ToUniversalTime().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture),
+            TextUtil.SafeFileNamePart(modelIdentity.Family),
+            TextUtil.SafeFileNamePart(modelIdentity.Quant),
+            TextUtil.SafeFileNamePart(effectiveReasoning),
+            id6);
+
+        var runDirectory = !string.IsNullOrWhiteSpace(options.OutputDirectory)
+            ? Path.GetFullPath(options.OutputDirectory)
+            : Path.Combine(paths.RunsRoot, runId);
+        Directory.CreateDirectory(runDirectory);
+
+        var enabledPillars = ResolveEnabledPillars(options);
+        var expectedCounts = ComputeExpectedCounts(suite, options);
+
+        var crashWrapper = options.ServerCrashRecoveryHandler is not null
+            ? new CountingCrashRecoveryHandler(options.ServerCrashRecoveryHandler)
+            : null;
+
+        var evalOptions = crashWrapper is not null
+            ? options with { ServerCrashRecoveryHandler = crashWrapper }
+            : options;
+
+        var pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase);
+        CodeHybridDiagnosticsSummary? codeDiagnostics = null;
+        RulerDiagnosticsSummary? rulerDiagnostics = null;
+        BfclDiagnosticsSummary? bfclDiagnostics = null;
+        OneShotDiagnosticsSummary? oneShotDiagnostics = null;
+        var runNotes = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(reasoningSource))
+        {
+            runNotes.Add($"Reasoning: effective='{effectiveReasoning}' (source={reasoningSource})");
+        }
+
+        var abortedManually = false;
+        foreach (var pillarId in enabledPillars)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (manualAbortToken.IsCancellationRequested)
+            {
+                abortedManually = true;
+                break;
+            }
+
+            try
+            {
+                switch (pillarId)
+                {
+                    case PillarId.CodeHybrid:
+                        {
+                            var res = await CodeHybridEvaluator.EvaluateAsync(
+                                suite.CodeHybrid,
+                                evalOptions,
+                                client,
+                                toolchain,
+                                progress,
+                                streamProgress,
+                                cancellationToken,
+                                manualAbortToken,
+                                itemCompleted).ConfigureAwait(false);
+                            pillars[PillarId.CodeHybrid] = res.Summary;
+                            codeDiagnostics = res.Diagnostics;
+                            break;
+                        }
+
+                    case PillarId.RulerCtx:
+                        {
+                            var res = await RulerEvaluator.EvaluateAsync(
+                                suite.RulerCtx,
+                                evalOptions,
+                                client,
+                                runtime,
+                                progress,
+                                streamProgress,
+                                cancellationToken,
+                                manualAbortToken,
+                                itemCompleted).ConfigureAwait(false);
+                            pillars[PillarId.RulerCtx] = res.Summary;
+                            rulerDiagnostics = res.Diagnostics;
+                            break;
+                        }
+
+                    case PillarId.BfclTools:
+                        {
+                            var res = await BfclEvaluator.EvaluateAsync(
+                                suite.BfclTools,
+                                evalOptions,
+                                client,
+                                progress,
+                                streamProgress,
+                                cancellationToken,
+                                manualAbortToken,
+                                itemCompleted).ConfigureAwait(false);
+                            pillars[PillarId.BfclTools] = res.Summary;
+                            bfclDiagnostics = res.Diagnostics;
+                            break;
+                        }
+
+                    case PillarId.OneShotRepo:
+                        {
+                            var res = await OneShotEvaluator.EvaluateAsync(
+                                suite.OneShotRepo,
+                                evalOptions,
+                                client,
+                                toolchain,
+                                progress,
+                                streamProgress,
+                                cancellationToken,
+                                manualAbortToken,
+                                itemCompleted).ConfigureAwait(false);
+                            pillars[PillarId.OneShotRepo] = res.Summary;
+                            oneShotDiagnostics = res.Diagnostics;
+                            break;
+                        }
+                }
+            }
+            catch (OperationCanceledException) when (manualAbortToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                abortedManually = true;
+                runNotes.Add($"Manually aborted during pillar '{pillarId}'.");
+                break;
+            }
+        }
+
+        if (abortedManually || manualAbortToken.IsCancellationRequested)
+        {
+            abortedManually = true;
+            if (!runNotes.Any(n => n.Contains("aborted", StringComparison.OrdinalIgnoreCase)))
+            {
+                runNotes.Add("Run was manually aborted before completion.");
+            }
+        }
+
+        if (crashWrapper?.LatestUpdatedRuntime is { } recoveredRuntime)
+        {
+            runtime = ApplyRuntimeFallbacks(recoveredRuntime, options);
+        }
+
+        var completedAt = DateTimeOffset.UtcNow;
+
+        var allRequestedComplete = !abortedManually
+            && !cancellationToken.IsCancellationRequested
+            && enabledPillars.Count > 0
+            && enabledPillars.All(pid =>
+                pillars.TryGetValue(pid, out var summary)
+                && expectedCounts.TryGetValue(pid, out var expected)
+                && summary.TotalItems == expected);
+
+        var isOfficialComparable = allRequestedComplete
+            && options.SuiteProfile == SuiteProfileKind.OfficialFull
+            && PillarId.All.All(pid => pillars.ContainsKey(pid));
+
+        List<long> compositeInputs;
+        if (options.SuiteProfile == SuiteProfileKind.OfficialFull || PillarId.All.All(pid => pillars.ContainsKey(pid)))
+        {
+            compositeInputs = PillarId.All
+                .Select(pid => pillars.TryGetValue(pid, out var p) ? p.ScoreBps : 0L)
+                .ToList();
+        }
+        else
+        {
+            compositeInputs = enabledPillars
+                .Where(pid => pillars.ContainsKey(pid))
+                .Select(pid => pillars[pid].ScoreBps)
+                .ToList();
+        }
+
+        var compositeArithmetic = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+        var compositeHarmonic = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+        var totalExecuted = pillars.Values.Sum(p => p.ExecutedItems);
+        var totalPassed = pillars.Values.Sum(p => p.PassedItems);
+        var (wilsonLo, wilsonHi) = FixedPointStats.Wilson95Bps(totalPassed, totalExecuted);
+
+        var allItemsSorted = new List<PillarItemResult>();
+        foreach (var pid in PillarId.All)
+        {
+            if (pillars.TryGetValue(pid, out var summary))
+            {
+                allItemsSorted.AddRange(summary.Items);
+            }
+        }
+
+        var runResult = new BenchmarkRunResult
+        {
+            RecordId = recordId,
+            RunId = runId,
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = BenchmarkDefaults.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = options.SuiteProfile,
+            IsComplete = allRequestedComplete,
+            IsOfficialComparable = isOfficialComparable,
+            StartedAt = startedAt,
+            CompletedAt = completedAt,
+            ModelId = options.Model,
+            ModelIdentity = modelIdentity,
+            ServerMetadata = runtime,
+            Seed = options.Seed,
+            OptionsSnapshot = options,
+            Pillars = pillars,
+            CompositeArithmeticBps = compositeArithmetic,
+            CompositeHarmonicBps = compositeHarmonic,
+            CompositeWilsonLowerBps = wilsonLo,
+            CompositeWilsonUpperBps = wilsonHi,
+            RulerDiagnostics = rulerDiagnostics,
+            CodeDiagnostics = codeDiagnostics,
+            BfclDiagnostics = bfclDiagnostics,
+            OneShotDiagnostics = oneShotDiagnostics,
+            AllItemsSorted = allItemsSorted,
+            RunDirectory = runDirectory,
+            RunNotes = runNotes,
+            ServerCrashCount = crashWrapper?.CrashCount ?? 0,
+            ServerCrashRetriesUsed = crashWrapper?.RetriesUsed ?? 0,
+            EffectiveReasoningLevel = effectiveReasoning
+        };
+
+        ReasoningAnalyticsCalculator.EnrichAndSummarize(runResult);
+
+        progress?.Invoke($"Writing run artifacts to '{runDirectory}'...");
+        ReportWriter.WriteRunArtifacts(runResult, runDirectory);
+
+        progress?.Invoke($"Archiving run to '{archiveRoot}'...");
+        ArchiveStore.Save(runResult, archiveRoot);
+
+        var archiveRecords = !string.IsNullOrWhiteSpace(options.ArchiveDirectory)
+            ? ArchiveStore.LoadFromDirectory(archiveRoot)
+            : ArchiveStore.LoadAll(paths);
+
+        ComparisonHtmlWriter.WriteReports(archiveRecords, archiveRoot);
+        return runResult;
+    }
+
+    public static async Task<IReadOnlyList<BenchmarkRunResult>> RunWithRepeatsAsync(
+        BenchmarkOptions options,
+        Func<bool>? shouldStopAfterCurrentRun = null,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var repeats = Math.Max(1, options.Repeats);
+        var sharedToolchain = options.ToolchainOverride
+            ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var results = new List<BenchmarkRunResult>(repeats);
+        for (var repeat = 1; repeat <= repeats; repeat++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (manualAbortToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (repeat > 1 && shouldStopAfterCurrentRun?.Invoke() == true)
+            {
+                progress?.Invoke("Stopping repeat sequence as requested after previous run.");
+                break;
+            }
+
+            if (repeats > 1)
+            {
+                progress?.Invoke($"=== Repeat {repeat}/{repeats} for {options.Model} ===");
+            }
+
+            var perRunOutputDir = !string.IsNullOrWhiteSpace(options.OutputDirectory) && repeats > 1
+                ? Path.Combine(Path.GetFullPath(options.OutputDirectory), $"repeat_{repeat:D2}")
+                : options.OutputDirectory;
+
+            var runOptions = options with
+            {
+                ToolchainOverride = sharedToolchain,
+                OutputDirectory = perRunOutputDir
+            };
+
+            var runResult = await RunSingleAsync(
+                runOptions,
+                progress,
+                streamProgress,
+                itemCompleted,
+                cancellationToken,
+                manualAbortToken).ConfigureAwait(false);
+            results.Add(runResult);
+
+            if (manualAbortToken.IsCancellationRequested || shouldStopAfterCurrentRun?.Invoke() == true)
+            {
+                break;
+            }
+        }
+
+        return results;
+    }
+
+    public static async Task<IReadOnlyList<BenchmarkRunResult>> RunReasoningSweepAsync(
+        BenchmarkOptions baseOptions,
+        IReadOnlyList<string> reasoningLevels,
+        Func<bool>? shouldStopAfterCurrentRun = null,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(baseOptions);
+
+        var normalizedLevels = NormalizeSweepLevels(reasoningLevels);
+        var sharedToolchain = baseOptions.ToolchainOverride
+            ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var allResults = new List<BenchmarkRunResult>();
+        for (var idx = 0; idx < normalizedLevels.Count; idx++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (manualAbortToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (idx > 0 && shouldStopAfterCurrentRun?.Invoke() == true)
+            {
+                progress?.Invoke("Stopping reasoning sweep after completed run as requested.");
+                break;
+            }
+
+            var level = normalizedLevels[idx];
+            progress?.Invoke($"=== Reasoning Sweep ({idx + 1}/{normalizedLevels.Count}): {ReasoningLevel.DisplayLabel(level)} [{level}] ===");
+
+            var levelOutputDir = !string.IsNullOrWhiteSpace(baseOptions.OutputDirectory) && normalizedLevels.Count > 1
+                ? Path.Combine(Path.GetFullPath(baseOptions.OutputDirectory), $"reasoning_{TextUtil.SafeFileNamePart(level)}")
+                : baseOptions.OutputDirectory;
+
+            var levelOptions = baseOptions with
+            {
+                ReasoningEffort = level,
+                DisableThinking = string.Equals(level, "off", StringComparison.Ordinal),
+                ToolchainOverride = sharedToolchain,
+                OutputDirectory = levelOutputDir
+            };
+
+            var repeatRuns = await RunWithRepeatsAsync(
+                levelOptions,
+                shouldStopAfterCurrentRun,
+                progress,
+                streamProgress,
+                itemCompleted,
+                cancellationToken,
+                manualAbortToken).ConfigureAwait(false);
+
+            allResults.AddRange(repeatRuns);
+
+            if (manualAbortToken.IsCancellationRequested || shouldStopAfterCurrentRun?.Invoke() == true)
+            {
+                break;
+            }
+        }
+
+        return allResults;
+    }
+
+    private static IReadOnlyList<string> NormalizeSweepLevels(IReadOnlyList<string>? levels)
+    {
+        if (levels is null || levels.Count == 0)
+        {
+            return ReasoningLevel.DefaultSweepLevels;
+        }
+
+        var unique = new List<(string Level, int Order)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < levels.Count; i++)
+        {
+            var norm = ReasoningLevel.Normalize(levels[i]);
+            if (seen.Add(norm))
+            {
+                unique.Add((norm, i));
+            }
+        }
+
+        if (unique.Count == 0)
+        {
+            return ReasoningLevel.DefaultSweepLevels;
+        }
+
+        return unique
+            .OrderBy(x => ReasoningLevel.Rank(x.Level))
+            .ThenBy(x => x.Order)
+            .Select(x => x.Level)
+            .ToList();
+    }
+
+    private static string? ResolveExplicitDataRoot(BenchmarkOptions options)
+    {
+        if (!string.IsNullOrWhiteSpace(options.ArchiveDirectory))
+        {
+            var fullArchive = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.ArchiveDirectory));
+            var leaf = Path.GetFileName(fullArchive);
+            if (string.Equals(leaf, BenchmarkDefaults.DefaultArchiveFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.GetDirectoryName(fullArchive) ?? fullArchive;
+            }
+
+            return Path.GetDirectoryName(fullArchive) ?? fullArchive;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.OutputDirectory)
+            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BenchmarkPathResolver.DataRootEnvironmentVariable)))
+        {
+            var fullOut = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.OutputDirectory));
+            return Path.GetDirectoryName(fullOut) ?? fullOut;
+        }
+
+        return null;
+    }
+
+    private static ServerRuntimeInfo ApplyRuntimeFallbacks(ServerRuntimeInfo runtime, BenchmarkOptions options)
+    {
+        var modelTrainCtx = runtime.ModelTrainContextSize;
+        if (modelTrainCtx is not > 0
+            && !string.IsNullOrWhiteSpace(runtime.ModelPath)
+            && File.Exists(runtime.ModelPath))
+        {
+            modelTrainCtx = GgufMetadataInspector.InspectModelContextLength(runtime.ModelPath);
+        }
+
+        var contextSize = runtime.ContextSize is > 0
+            ? runtime.ContextSize
+            : (options.RequestedContextSize is > 0 ? options.RequestedContextSize : null);
+
+        var kvK = runtime.KvTypeK;
+        var kvV = runtime.KvTypeV;
+        if (string.IsNullOrWhiteSpace(kvK)
+            && !string.IsNullOrWhiteSpace(options.KvSweepOverride)
+            && !string.Equals(options.KvSweepOverride, "default", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedKv = RuntimeKeys.NormalizeKvType(options.KvSweepOverride) ?? options.KvSweepOverride.Trim().ToLowerInvariant();
+            kvK = normalizedKv;
+            kvV ??= normalizedKv;
+        }
+
+        if (modelTrainCtx == runtime.ModelTrainContextSize
+            && contextSize == runtime.ContextSize
+            && string.Equals(kvK, runtime.KvTypeK, StringComparison.Ordinal)
+            && string.Equals(kvV, runtime.KvTypeV, StringComparison.Ordinal))
+        {
+            return runtime;
+        }
+
+        return new ServerRuntimeInfo
+        {
+            Engine = runtime.Engine,
+            EngineVersion = runtime.EngineVersion,
+            Backend = runtime.Backend,
+            BackendSource = runtime.BackendSource,
+            BackendDetail = runtime.BackendDetail,
+            Devices = runtime.Devices,
+            ServerBinary = runtime.ServerBinary,
+            RuntimeLabel = runtime.RuntimeLabel,
+            ProcessId = runtime.ProcessId,
+            CommandLine = runtime.CommandLine,
+            ModelPath = runtime.ModelPath,
+            ModelAlias = runtime.ModelAlias,
+            ModelFtype = runtime.ModelFtype,
+            ContextSize = contextSize,
+            ModelTrainContextSize = modelTrainCtx,
+            RopeScaling = runtime.RopeScaling,
+            RopeScaleFactor = runtime.RopeScaleFactor,
+            AutoTunerModelContextWindow = runtime.AutoTunerModelContextWindow,
+            GpuLayers = runtime.GpuLayers,
+            Threads = runtime.Threads,
+            BatchThreads = runtime.BatchThreads,
+            BatchSize = runtime.BatchSize,
+            UBatchSize = runtime.UBatchSize,
+            Parallel = runtime.Parallel,
+            KvTypeK = kvK,
+            KvTypeV = kvV,
+            FlashAttention = runtime.FlashAttention,
+            SpecType = runtime.SpecType,
+            DrafterMode = runtime.DrafterMode,
+            DraftNMax = runtime.DraftNMax,
+            DraftNMin = runtime.DraftNMin,
+            DraftGpuLayers = runtime.DraftGpuLayers,
+            DraftPMin = runtime.DraftPMin,
+            DraftDevice = runtime.DraftDevice,
+            PleShard = runtime.PleShard,
+            EngramQuant = runtime.EngramQuant,
+            EngramSource = runtime.EngramSource,
+            EngramFile = runtime.EngramFile,
+            LoraAdapters = runtime.LoraAdapters,
+            LoraInitWithoutApply = runtime.LoraInitWithoutApply,
+            ReasoningEffort = runtime.ReasoningEffort,
+            ReasoningBudget = runtime.ReasoningBudget,
+            ReasoningFormat = runtime.ReasoningFormat,
+            ReasoningPreserve = runtime.ReasoningPreserve,
+            ReasoningBudgetMessage = runtime.ReasoningBudgetMessage,
+            ExpertUsedCount = runtime.ExpertUsedCount,
+            IndexerTopK = runtime.IndexerTopK,
+            YarnAttnFactor = runtime.YarnAttnFactor,
+            LoadMode = runtime.LoadMode,
+            NCpuMoe = runtime.NCpuMoe,
+            MoeCacheMib = runtime.MoeCacheMib,
+            MoeCacheHostMib = runtime.MoeCacheHostMib,
+            ChatTemplateKwargs = runtime.ChatTemplateKwargs,
+            SamplerSettings = runtime.SamplerSettings,
+            DraftModel = runtime.DraftModel,
+            MmProj = runtime.MmProj,
+            Environment = runtime.Environment,
+            AutoTunerVersion = runtime.AutoTunerVersion,
+            AutoTunerModelId = runtime.AutoTunerModelId,
+            AutoTunerRuntimeId = runtime.AutoTunerRuntimeId,
+            AutoTunerProfile = runtime.AutoTunerProfile,
+            AutoTunerPerformanceTarget = runtime.AutoTunerPerformanceTarget,
+            ProbedAt = runtime.ProbedAt,
+            ProbeNotes = runtime.ProbeNotes
+        };
+    }
+
+    private static List<string> ResolveEnabledPillars(BenchmarkOptions options)
+    {
+        switch (options.SuiteProfile)
+        {
+            case SuiteProfileKind.CodeOnly:
+                return [PillarId.CodeHybrid];
+            case SuiteProfileKind.RulerOnly:
+                return [PillarId.RulerCtx];
+            case SuiteProfileKind.BfclOnly:
+                return [PillarId.BfclTools];
+            case SuiteProfileKind.OneShotOnly:
+                return [PillarId.OneShotRepo];
+            default:
+                var set = new HashSet<string>(options.EnabledPillars ?? PillarId.All, StringComparer.OrdinalIgnoreCase);
+                return PillarId.All.Where(p => set.Contains(p)).ToList();
+        }
+    }
+
+    private static Dictionary<string, int> ComputeExpectedCounts(LoadedSuite suite, BenchmarkOptions options)
+    {
+        var isQuick = options.SuiteProfile == SuiteProfileKind.QuickScreening;
+        var rulerTiers = ResolveRulerActiveTiers(suite.RulerCtx, options);
+        var rulerCount = suite.RulerCtx.TaskMatrix.Count(t =>
+            isQuick
+                ? (t.QuickSubset || (options.QuickRulerTiers.Count > 0 && rulerTiers.Contains(t.TierTokens)))
+                : rulerTiers.Contains(t.TierTokens));
+
+        return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            [PillarId.CodeHybrid] = isQuick ? suite.CodeHybrid.Tasks.Count(t => t.QuickSubset) : suite.CodeHybrid.Tasks.Count,
+            [PillarId.RulerCtx] = rulerCount,
+            [PillarId.BfclTools] = isQuick ? suite.BfclTools.Scenarios.Count(s => s.QuickSubset) : suite.BfclTools.Scenarios.Count,
+            [PillarId.OneShotRepo] = isQuick ? suite.OneShotRepo.Tasks.Count(t => t.QuickSubset) : suite.OneShotRepo.Tasks.Count
+        };
+    }
+
+    private static HashSet<int> ResolveRulerActiveTiers(RulerSpec spec, BenchmarkOptions options)
+    {
+        if (options.SuiteProfile == SuiteProfileKind.QuickScreening)
+        {
+            if (options.QuickRulerTiers is { Count: > 0 })
+            {
+                return options.QuickRulerTiers.ToHashSet();
+            }
+
+            if (spec.Tiers.QuickTiers is { Count: > 0 })
+            {
+                return spec.Tiers.QuickTiers.ToHashSet();
+            }
+        }
+
+        if (options.RulerTiers is { Count: > 0 })
+        {
+            return options.RulerTiers.ToHashSet();
+        }
+
+        return spec.Tiers.DefaultActiveTiers.Count > 0
+            ? spec.Tiers.DefaultActiveTiers.ToHashSet()
+            : spec.Tiers.AllTiers.ToHashSet();
+    }
+
+    private sealed class CountingCrashRecoveryHandler(IServerCrashRecoveryHandler inner) : IServerCrashRecoveryHandler
+    {
+        public int CrashCount { get; private set; }
+        public int RetriesUsed { get; private set; }
+        public ServerRuntimeInfo? LatestUpdatedRuntime { get; private set; }
+
+        public async Task<ServerRecoveryResult> RecoverAsync(
+            ServerCrashContext context,
+            Action<string>? progress,
+            CancellationToken cancellationToken)
+        {
+            CrashCount++;
+            var result = await inner.RecoverAsync(context, progress, cancellationToken).ConfigureAwait(false);
+            if (result.Succeeded)
+            {
+                RetriesUsed++;
+                if (result.UpdatedRuntime is not null)
+                {
+                    LatestUpdatedRuntime = result.UpdatedRuntime;
+                }
+            }
+
+            return result;
+        }
+    }
+}

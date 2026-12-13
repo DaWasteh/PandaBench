@@ -1,6 +1,148 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace PandaBench.Core;
+
+public static class ReasoningLevel
+{
+    public static readonly IReadOnlyList<string> SelectableLevels = ["default", "off", "minimal", "low", "medium", "high", "xhigh"];
+    public static readonly IReadOnlyList<string> SweepLevelsOrder = ["off", "minimal", "low", "medium", "high", "xhigh"];
+    public static readonly IReadOnlyList<string> DefaultSweepLevels = ["off", "low", "medium", "high", "xhigh"];
+
+    public static string Normalize(string? value)
+    {
+        var trimmed = (value ?? string.Empty).Trim().ToLowerInvariant();
+        if (trimmed.Length == 0 || trimmed is "auto" or "server" or "standard" or "default")
+        {
+            return "default";
+        }
+
+        return trimmed switch
+        {
+            "none" or "false" or "disabled" or "0" or "off" or "no-think" or "nothink" or "budget:0" => "off",
+            "min" or "minimal" => "minimal",
+            "low" => "low",
+            "med" or "medium" => "medium",
+            "high" => "high",
+            "xhigh" or "x-high" or "very_high" or "max" or "ultra" => "xhigh",
+            _ => trimmed
+        };
+    }
+
+    public static int Rank(string? level) => Normalize(level) switch
+    {
+        "off" => 0,
+        "minimal" => 1,
+        "low" => 2,
+        "medium" => 3,
+        "high" => 4,
+        "xhigh" => 5,
+        "default" => 10,
+        _ => 20
+    };
+
+    public static string DisplayLabel(string? level)
+    {
+        var normalized = Normalize(level);
+        return normalized switch
+        {
+            "off" => "Off (Kein Thinking)",
+            "minimal" => "Minimal",
+            "low" => "Low",
+            "medium" => "Medium",
+            "high" => "High",
+            "xhigh" => "XHigh (Max)",
+            "default" => "Default (Server)",
+            "on" => "On",
+            _ when normalized.StartsWith("budget:", StringComparison.Ordinal)
+                   && int.TryParse(normalized["budget:".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var budget)
+                => budget == 0
+                    ? "Off (Kein Thinking)"
+                    : $"Budget ({budget.ToString("N0", CultureInfo.InvariantCulture)} tok)",
+            _ => normalized
+        };
+    }
+
+    public static string FormatDisplayLabel(string? level, int? budgetTokens)
+    {
+        var baseLabel = DisplayLabel(level);
+        if (budgetTokens is > 0
+            && !string.Equals(Normalize(level), "off", StringComparison.Ordinal)
+            && !baseLabel.StartsWith("Budget (", StringComparison.Ordinal))
+        {
+            return $"{baseLabel} ({budgetTokens.Value.ToString("N0", CultureInfo.InvariantCulture)} tok)";
+        }
+
+        return baseLabel;
+    }
+
+    public static IReadOnlyList<string> ParseSweepCsv(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv))
+        {
+            return Array.Empty<string>();
+        }
+
+        try
+        {
+            var tokens = csv.Split([',', ';', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (tokens.Length == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var unique = new List<(string Level, int Order)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                var normalized = Normalize(tokens[i]);
+                if (seen.Add(normalized))
+                {
+                    unique.Add((normalized, i));
+                }
+            }
+
+            return unique
+                .OrderBy(x => Rank(x.Level))
+                .ThenBy(x => x.Order)
+                .Select(x => x.Level)
+                .ToList();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    public static (string EffectiveLevel, string Source) ResolveEffective(BenchmarkOptions options, ServerRuntimeInfo? runtime)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        var requested = Normalize(options.ReasoningEffort);
+        if (!options.DisableThinking
+            && string.Equals(requested, "default", StringComparison.Ordinal)
+            && options.ReasoningBudgetTokens == 0)
+        {
+            return ("off", "request_budget");
+        }
+
+        var (effort, source) = ServerRuntimeProbe.ResolveEffectiveReasoningEffort(
+            options.ReasoningEffort,
+            options.DisableThinking,
+            runtime);
+
+        var normalized = Normalize(effort);
+        if (!options.DisableThinking
+            && string.Equals(requested, "default", StringComparison.Ordinal)
+            && options.ReasoningBudgetTokens is > 0
+            && source is "model_default" or "server_budget")
+        {
+            return ($"budget:{options.ReasoningBudgetTokens.Value}", "request_budget");
+        }
+
+        return (normalized, source);
+    }
+}
 
 public static class PillarId
 {
@@ -61,9 +203,12 @@ public sealed record BenchmarkOptions
     public bool SkipResponseFormat { get; init; } = true;
     public bool DisableThinking { get; init; }
     public string ReasoningEffort { get; init; } = "default";
+    public int? ReasoningBudgetTokens { get; init; }
+    public IReadOnlyList<string>? ReasoningSweepLevels { get; init; }
     public bool AbortOnLoop { get; init; } = true;
     public bool AbortOnReasoningLoop { get; init; } = true;
     public string? QuantOverride { get; init; }
+    public string? AssetDirectory { get; init; }
     public string? OutputDirectory { get; init; }
     public string? ArchiveDirectory { get; init; }
     public string? KvSweepOverride { get; init; }
@@ -78,6 +223,12 @@ public sealed record BenchmarkOptions
     [JsonIgnore]
     public IServerCrashRecoveryHandler? ServerCrashRecoveryHandler { get; init; }
 
+    [JsonIgnore]
+    public HttpMessageHandler? HttpMessageHandler { get; init; }
+
+    [JsonIgnore]
+    public ToolchainInventory? ToolchainOverride { get; init; }
+
     public LlamaRequestOptions ToLlamaRequestOptions() => new()
     {
         Seed = Seed,
@@ -85,6 +236,7 @@ public sealed record BenchmarkOptions
         Timeout = TimeSpan.FromSeconds(TimeoutSeconds > 0 ? TimeoutSeconds : BenchmarkDefaults.OfficialRequestTimeoutSeconds),
         ReasoningEffort = ReasoningEffort,
         DisableThinking = DisableThinking,
+        ReasoningBudgetTokens = ReasoningBudgetTokens,
         SkipResponseFormat = SkipResponseFormat,
         AbortOnLoop = AbortOnLoop,
         AbortOnReasoningLoop = AbortOnReasoningLoop,
@@ -115,6 +267,11 @@ public sealed record PillarItemResult
     public long DurationMs { get; init; }
     public int? PromptTokens { get; init; }
     public int? CompletionTokens { get; init; }
+    public int ThinkingChars { get; init; }
+    public int EstimatedThinkingTokens { get; init; }
+    public int EstimatedAnswerTokens { get; init; }
+    public bool ThinkingLoopDetected { get; init; }
+    public bool TruncatedInThinking { get; init; }
     public double? PrefillTokPerSec { get; init; }
     public double? GenTokPerSec { get; init; }
     public double? DraftAcceptanceRate { get; init; }
@@ -197,6 +354,34 @@ public sealed record OneShotDiagnosticsSummary
     public Dictionary<string, long> TaskScoresBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+public sealed record ReasoningAnalyticsSummary
+{
+    public string RequestedReasoningLevel { get; init; } = "default";
+    public string EffectiveReasoningLevel { get; init; } = "default";
+    public string ReasoningSource { get; init; } = "model_default";
+    public int? ReasoningBudgetTokens { get; init; }
+    public int ExecutedItemCount { get; init; }
+    public int ThinkingActiveItemCount { get; init; }
+    public long ThinkingActiveRateBps { get; init; }
+    public long TotalThinkingChars { get; init; }
+    public long TotalEstimatedThinkingTokens { get; init; }
+    public long TotalEstimatedAnswerTokens { get; init; }
+    public long MeanThinkingTokensPerItem { get; init; }
+    public long ThinkingTokenShareBps { get; init; }
+
+    /// <summary>
+    /// Composite harmonic score in basis points per 1,000 average thinking tokens per executed item
+    /// (<c>RoundDivToEven(CompositeHarmonicBps * 1000, MeanThinkingTokensPerItem)</c>), comparable across Quick vs Full profiles.
+    /// </summary>
+    public long CompositeHarmonicBpsPer1kThinkingTokens { get; init; }
+
+    public int ThinkingLoopCount { get; init; }
+    public int TruncatedInThinkingCount { get; init; }
+    public long TotalDurationMs { get; init; }
+    public Dictionary<string, long> MeanThinkingTokensByPillar { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> ThinkingShareBpsByPillar { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
 public sealed record PillarSummaryResult
 {
     public string PillarId { get; init; } = string.Empty;
@@ -243,6 +428,8 @@ public sealed class BenchmarkRunResult
     public List<string> RunNotes { get; init; } = [];
     public int ServerCrashCount { get; set; }
     public int ServerCrashRetriesUsed { get; set; }
+    public string EffectiveReasoningLevel { get; set; } = "default";
+    public ReasoningAnalyticsSummary ReasoningAnalytics { get; set; } = new();
 
     public SuiteRecord ToSuiteRecord(bool isHistoricalImport = false)
         => new(isHistoricalImport, IsComplete, ModelIdentity.GroupKey, CompositeHarmonicBps);

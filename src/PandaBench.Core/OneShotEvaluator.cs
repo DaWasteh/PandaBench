@@ -61,7 +61,8 @@ public static partial class OneShotEvaluator
         Action<string>? progress = null,
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
-        CancellationToken manualAbortToken = default)
+        CancellationToken manualAbortToken = default,
+        Action<PillarItemResult>? itemCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(options);
@@ -159,6 +160,9 @@ public static partial class OneShotEvaluator
 
                 sw.Stop();
                 EvaluatorChatSupport.ExtractTelemetry(completion, out var pt, out var ct, out var pps, out var gps, out var dr);
+                var thinkingLoop = EvaluatorChatSupport.IsThinkingLoop(completion, cleanOutput, thinking);
+                var truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(completion, cleanOutput, thinking);
+                EvaluatorChatSupport.RecordResponseTelemetryMetadata(eval.Metadata, completion, thinkingLoop, truncatedInThinking);
 
                 if (eval.Compiled) compiledCount++;
                 if (eval.NegativeConstraintViolated) negViolCount++;
@@ -171,7 +175,7 @@ public static partial class OneShotEvaluator
                         ? "Partial"
                         : "Failed";
 
-                items.Add(new PillarItemResult
+                var itemResult = ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
                 {
                     ItemId = task.Id,
                     PillarId = PillarId.OneShotRepo,
@@ -188,6 +192,8 @@ public static partial class OneShotEvaluator
                     DurationMs = sw.ElapsedMilliseconds,
                     PromptTokens = pt,
                     CompletionTokens = ct,
+                    ThinkingLoopDetected = thinkingLoop,
+                    TruncatedInThinking = truncatedInThinking,
                     PrefillTokPerSec = pps,
                     GenTokPerSec = gps,
                     DraftAcceptanceRate = dr,
@@ -197,6 +203,8 @@ public static partial class OneShotEvaluator
                     VerificationLog = eval.VerificationLog,
                     Metadata = eval.Metadata
                 });
+                items.Add(itemResult);
+                itemCompleted?.Invoke(itemResult);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || manualAbortToken.IsCancellationRequested)
             {
@@ -206,7 +214,7 @@ public static partial class OneShotEvaluator
             {
                 sw.Stop();
                 taskScores[task.Id] = 0L;
-                items.Add(new PillarItemResult
+                var errorItem = new PillarItemResult
                 {
                     ItemId = task.Id,
                     PillarId = PillarId.OneShotRepo,
@@ -219,7 +227,9 @@ public static partial class OneShotEvaluator
                     DurationMs = sw.ElapsedMilliseconds,
                     RawPrompt = task.PromptText,
                     VerificationLog = $"Request failed: {ex.Message}"
-                });
+                };
+                items.Add(errorItem);
+                itemCompleted?.Invoke(errorItem);
             }
         }
 

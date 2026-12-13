@@ -37,7 +37,8 @@ public static partial class RulerEvaluator
         Action<string>? progress = null,
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
-        CancellationToken manualAbortToken = default)
+        CancellationToken manualAbortToken = default,
+        Action<PillarItemResult>? itemCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
@@ -93,36 +94,42 @@ public static partial class RulerEvaluator
             if (modelMax is int mMax && task.TierTokens > mMax)
             {
                 progress?.Invoke($"[ruler_ctx] ({i + 1}/{selectedTasks.Count}) {task.Id} SKIPPED (model native limit {mMax:N0} < {task.TierTokens:N0})");
-                indexedResults.Add((origIndex, CreateSkippedItem(
+                var skippedModelItem = CreateSkippedItem(
                     task,
                     tierLabel,
                     status: "SkippedModelContextLimit",
                     reason: $"Tier {task.TierTokens:N0} exceeds model native context limit {mMax:N0}.",
-                    calibrationMode: calibration.Mode)));
+                    calibrationMode: calibration.Mode);
+                indexedResults.Add((origIndex, skippedModelItem));
+                itemCompleted?.Invoke(skippedModelItem);
                 continue;
             }
 
             if (serverMax is int sMax && task.TierTokens > sMax)
             {
                 progress?.Invoke($"[ruler_ctx] ({i + 1}/{selectedTasks.Count}) {task.Id} SKIPPED (server n_ctx {sMax:N0} < {task.TierTokens:N0})");
-                indexedResults.Add((origIndex, CreateSkippedItem(
+                var skippedServerItem = CreateSkippedItem(
                     task,
                     tierLabel,
                     status: "SkippedServerContextLimit",
                     reason: $"Tier {task.TierTokens:N0} exceeds server context window {sMax:N0}.",
-                    calibrationMode: calibration.Mode)));
+                    calibrationMode: calibration.Mode);
+                indexedResults.Add((origIndex, skippedServerItem));
+                itemCompleted?.Invoke(skippedServerItem);
                 continue;
             }
 
             if (dynamicServerCutoff is int dynCut && task.TierTokens >= dynCut)
             {
                 progress?.Invoke($"[ruler_ctx] ({i + 1}/{selectedTasks.Count}) {task.Id} SKIPPED (dynamic server cutoff {dynCut:N0})");
-                indexedResults.Add((origIndex, CreateSkippedItem(
+                var skippedDynItem = CreateSkippedItem(
                     task,
                     tierLabel,
                     status: "SkippedServerContextLimit",
                     reason: $"Tier {task.TierTokens:N0} skipped after earlier server context-exceeded error at {dynCut:N0}.",
-                    calibrationMode: calibration.Mode)));
+                    calibrationMode: calibration.Mode);
+                indexedResults.Add((origIndex, skippedDynItem));
+                itemCompleted?.Invoke(skippedDynItem);
                 continue;
             }
 
@@ -168,6 +175,9 @@ public static partial class RulerEvaluator
                 var scored = ScoreRulerResponse(generated, cleanOutput);
 
                 EvaluatorChatSupport.ExtractTelemetry(completion, out var pt, out var ct, out var pps, out var gps, out var dr);
+                var thinkingLoopDetected = EvaluatorChatSupport.IsThinkingLoop(completion, cleanOutput, thinking);
+                var truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(completion, cleanOutput, thinking);
+                EvaluatorChatSupport.RecordResponseTelemetryMetadata(scored.Metadata, completion, thinkingLoopDetected, truncatedInThinking);
                 scored.Metadata["calibrationMode"] = generated.TokenCalibrationMode;
                 scored.Metadata["estimatedPromptTokens"] = generated.EstimatedPromptTokens.ToString(CultureInfo.InvariantCulture);
                 scored.Metadata["safeTierBudgetTokens"] = generated.SafeTierBudgetTokens.ToString(CultureInfo.InvariantCulture);
@@ -182,7 +192,7 @@ public static partial class RulerEvaluator
                         ? "Partial"
                         : "Failed";
 
-                indexedResults.Add((origIndex, new PillarItemResult
+                var itemResult = ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
                 {
                     ItemId = task.Id,
                     PillarId = PillarId.RulerCtx,
@@ -199,6 +209,8 @@ public static partial class RulerEvaluator
                     DurationMs = itemSw.ElapsedMilliseconds,
                     PromptTokens = pt ?? generated.MeasuredTokenCount ?? generated.EstimatedPromptTokens,
                     CompletionTokens = ct,
+                    ThinkingLoopDetected = thinkingLoopDetected,
+                    TruncatedInThinking = truncatedInThinking,
                     PrefillTokPerSec = pps,
                     GenTokPerSec = gps,
                     DraftAcceptanceRate = dr,
@@ -208,7 +220,9 @@ public static partial class RulerEvaluator
                     VerificationLog = scored.Diagnostic,
                     DepthQuartiles = scored.DepthQuartiles,
                     Metadata = scored.Metadata
-                }));
+                });
+                indexedResults.Add((origIndex, itemResult));
+                itemCompleted?.Invoke(itemResult);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || manualAbortToken.IsCancellationRequested)
             {
@@ -222,18 +236,20 @@ public static partial class RulerEvaluator
                     : task.TierTokens;
 
                 progress?.Invoke($"[ruler_ctx] {task.Id} hit server context ceiling; skipping {task.TierTokens:N0} and higher tiers.");
-                indexedResults.Add((origIndex, CreateSkippedItem(
+                var dynSkipped = CreateSkippedItem(
                     task,
                     tierLabel,
                     status: "SkippedServerContextLimit",
                     reason: $"Server rejected prompt for context ceiling: {EvaluatorChatSupport.Truncate(ex.Message, 300)}",
                     calibrationMode: generated.TokenCalibrationMode,
-                    durationMs: itemSw.ElapsedMilliseconds)));
+                    durationMs: itemSw.ElapsedMilliseconds);
+                indexedResults.Add((origIndex, dynSkipped));
+                itemCompleted?.Invoke(dynSkipped);
             }
             catch (Exception ex)
             {
                 itemSw.Stop();
-                indexedResults.Add((origIndex, new PillarItemResult
+                var errorItem = new PillarItemResult
                 {
                     ItemId = task.Id,
                     PillarId = PillarId.RulerCtx,
@@ -251,7 +267,9 @@ public static partial class RulerEvaluator
                     {
                         ["calibrationMode"] = generated.TokenCalibrationMode
                     }
-                }));
+                };
+                indexedResults.Add((origIndex, errorItem));
+                itemCompleted?.Invoke(errorItem);
             }
         }
 

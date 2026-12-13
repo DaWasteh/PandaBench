@@ -25,7 +25,8 @@ public static class BfclEvaluator
         Action<string>? progress = null,
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
-        CancellationToken manualAbortToken = default)
+        CancellationToken manualAbortToken = default,
+        Action<PillarItemResult>? itemCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
@@ -69,6 +70,7 @@ public static class BfclEvaluator
             };
 
             items.Add(itemResult);
+            itemCompleted?.Invoke(itemResult);
             if (itemResult.Passed) passedItems++;
 
             if (itemResult.Metadata.TryGetValue("toolCallSource", out var src))
@@ -193,14 +195,25 @@ public static class BfclEvaluator
             var passed = scoreBps == 10_000L;
 
             EvaluatorChatSupport.ExtractTelemetry(response, out var pt, out var ct, out var pps, out var gps, out var dr);
-            var (_, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(response.AssistantContent);
+            var (cleanSingle, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(response.AssistantContent);
             var thinking = EvaluatorChatSupport.CombineThinking(response, inlineReasoning);
+            var thinkingLoop = EvaluatorChatSupport.IsThinkingLoop(response, cleanSingle, thinking);
+            var truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(response, cleanSingle, thinking);
 
             var log = new StringBuilder();
             log.AppendLine($"Expected={expected.Count}, Actual={actual.Count}, MatchedSumBps={matchedSum}, ScoreBps={scoreBps}, Source={response.ToolCallSource}");
             foreach (var d in pairDetails) log.AppendLine(d);
 
-            return new PillarItemResult
+            var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["domain"] = scenario.Domain,
+                ["toolCallSource"] = response.ToolCallSource,
+                ["expectedCalls"] = expected.Count.ToString(CultureInfo.InvariantCulture),
+                ["actualCalls"] = actual.Count.ToString(CultureInfo.InvariantCulture)
+            };
+            EvaluatorChatSupport.RecordResponseTelemetryMetadata(metadata, response, thinkingLoop, truncatedInThinking);
+
+            return ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
             {
                 ItemId = scenario.Id,
                 PillarId = PillarId.BfclTools,
@@ -216,6 +229,8 @@ public static class BfclEvaluator
                 DurationMs = sw.ElapsedMilliseconds,
                 PromptTokens = pt,
                 CompletionTokens = ct,
+                ThinkingLoopDetected = thinkingLoop,
+                TruncatedInThinking = truncatedInThinking,
                 PrefillTokPerSec = pps,
                 GenTokPerSec = gps,
                 DraftAcceptanceRate = dr,
@@ -223,14 +238,8 @@ public static class BfclEvaluator
                 RawThinking = thinking,
                 RawAssistantOutput = FormatRawOutputWithToolCalls(response),
                 VerificationLog = log.ToString().Trim(),
-                Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["domain"] = scenario.Domain,
-                    ["toolCallSource"] = response.ToolCallSource,
-                    ["expectedCalls"] = expected.Count.ToString(CultureInfo.InvariantCulture),
-                    ["actualCalls"] = actual.Count.ToString(CultureInfo.InvariantCulture)
-                }
-            };
+                Metadata = metadata
+            });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || manualAbortToken.IsCancellationRequested)
         {
@@ -308,8 +317,19 @@ public static class BfclEvaluator
             var passed = scoreBps == 10_000L;
 
             EvaluatorChatSupport.ExtractTelemetry(response, out var pt, out var ct, out var pps, out var gps, out var dr);
+            var thinkingLoop = EvaluatorChatSupport.IsThinkingLoop(response, cleanText, thinking);
+            var truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(response, cleanText, thinking);
 
-            return new PillarItemResult
+            var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["domain"] = scenario.Domain,
+                ["toolCallSource"] = response.ToolCallSource,
+                ["abstentionReason"] = scenario.AbstentionReason ?? "unspecified",
+                ["emittedCalls"] = emittedCount.ToString(CultureInfo.InvariantCulture)
+            };
+            EvaluatorChatSupport.RecordResponseTelemetryMetadata(metadata, response, thinkingLoop, truncatedInThinking);
+
+            return ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
             {
                 ItemId = scenario.Id,
                 PillarId = PillarId.BfclTools,
@@ -325,6 +345,8 @@ public static class BfclEvaluator
                 DurationMs = sw.ElapsedMilliseconds,
                 PromptTokens = pt,
                 CompletionTokens = ct,
+                ThinkingLoopDetected = thinkingLoop,
+                TruncatedInThinking = truncatedInThinking,
                 PrefillTokPerSec = pps,
                 GenTokPerSec = gps,
                 DraftAcceptanceRate = dr,
@@ -332,14 +354,8 @@ public static class BfclEvaluator
                 RawThinking = thinking,
                 RawAssistantOutput = FormatRawOutputWithToolCalls(response),
                 VerificationLog = $"Abstention gate ({scenario.AbstentionReason}): emittedCalls={emittedCount}, hasAbstentionText={hasAbstentionText} -> {scoreBps} bps.",
-                Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["domain"] = scenario.Domain,
-                    ["toolCallSource"] = response.ToolCallSource,
-                    ["abstentionReason"] = scenario.AbstentionReason ?? "unspecified",
-                    ["emittedCalls"] = emittedCount.ToString(CultureInfo.InvariantCulture)
-                }
-            };
+                Metadata = metadata
+            });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || manualAbortToken.IsCancellationRequested)
         {
@@ -412,6 +428,11 @@ public static class BfclEvaluator
         double? lastGen = null;
         double? lastDraft = null;
         var transportFailed = false;
+        var thinkingLoopDetected = false;
+        var truncatedInThinking = false;
+        ChatCompletionResult? lastResponse = null;
+        var lastCleanText = string.Empty;
+        var lastTurnThinking = string.Empty;
 
         for (var turn = 1; turn <= maxTurns; turn++)
         {
@@ -448,8 +469,16 @@ public static class BfclEvaluator
             if (gps.HasValue) lastGen = gps;
             if (dr.HasValue) lastDraft = dr;
 
-            var (_, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(response.AssistantContent);
+            var (cleanTurn, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(response.AssistantContent);
             var turnThinking = EvaluatorChatSupport.CombineThinking(response, inlineReasoning);
+            lastResponse = response;
+            lastCleanText = cleanTurn;
+            lastTurnThinking = turnThinking;
+            if (EvaluatorChatSupport.IsThinkingLoop(response, cleanTurn, turnThinking))
+            {
+                thinkingLoopDetected = true;
+            }
+
             if (!string.IsNullOrWhiteSpace(turnThinking))
             {
                 if (thinkingBuilder.Length > 0) thinkingBuilder.AppendLine($"\n--- TURN {turn} ---");
@@ -526,7 +555,22 @@ public static class BfclEvaluator
                     ? "Partial"
                     : "Failed";
 
-        return new PillarItemResult
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["domain"] = scenario.Domain,
+            ["toolCallSource"] = callSource,
+            ["executedTools"] = string.Join(",", sandbox.ExecutedTools),
+            ["errorInjected"] = sandbox.ErrorWasInjected ? "true" : "false",
+            ["criticalInvariantViolated"] = report.CriticalInvariantViolated ? "true" : "false"
+        };
+
+        if (lastResponse is not null)
+        {
+            truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(lastResponse, lastCleanText, lastTurnThinking);
+            EvaluatorChatSupport.RecordResponseTelemetryMetadata(metadata, lastResponse, thinkingLoopDetected, truncatedInThinking);
+        }
+
+        return ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
         {
             ItemId = scenario.Id,
             PillarId = PillarId.BfclTools,
@@ -543,6 +587,8 @@ public static class BfclEvaluator
             DurationMs = sw.ElapsedMilliseconds,
             PromptTokens = totalPromptTokens,
             CompletionTokens = totalCompletionTokens,
+            ThinkingLoopDetected = thinkingLoopDetected,
+            TruncatedInThinking = truncatedInThinking,
             PrefillTokPerSec = lastPrefill,
             GenTokPerSec = lastGen,
             DraftAcceptanceRate = lastDraft,
@@ -550,15 +596,8 @@ public static class BfclEvaluator
             RawThinking = thinkingBuilder.ToString(),
             RawAssistantOutput = transcriptBuilder.ToString(),
             VerificationLog = logBuilder.ToString().Trim(),
-            Metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["domain"] = scenario.Domain,
-                ["toolCallSource"] = callSource,
-                ["executedTools"] = string.Join(",", sandbox.ExecutedTools),
-                ["errorInjected"] = sandbox.ErrorWasInjected ? "true" : "false",
-                ["criticalInvariantViolated"] = report.CriticalInvariantViolated ? "true" : "false"
-            }
-        };
+            Metadata = metadata
+        });
     }
 
     public static bool ValidateArgumentsAgainstSchema(

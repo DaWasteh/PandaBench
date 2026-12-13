@@ -102,6 +102,7 @@ public sealed record LlamaRequestOptions
     public TimeSpan Timeout { get; init; } = BenchmarkDefaults.OfficialRequestTimeout;
     public string? ReasoningEffort { get; init; }
     public bool DisableThinking { get; init; }
+    public int? ReasoningBudgetTokens { get; init; }
     public bool SkipResponseFormat { get; init; }
     public bool AbortOnLoop { get; init; } = true;
     public bool AbortOnReasoningLoop { get; init; } = true;
@@ -158,6 +159,7 @@ public sealed record ChatCompletionResult
     public StageTimingsTelemetry? Timings { get; init; }
 
     public bool LoopDetected { get; init; }
+    public bool LoopDetectedInReasoning { get; init; }
     public string LoopDiagnosticsSummary { get; init; } = string.Empty;
     public bool SafetyCapReached { get; init; }
     public string SafetyCapReason { get; init; } = string.Empty;

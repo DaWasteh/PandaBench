@@ -1,0 +1,407 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace PandaBench.Core;
+
+public sealed record ArchivedItemScore
+{
+    public string ItemId { get; init; } = string.Empty;
+    public string PillarId { get; init; } = string.Empty;
+    public string Category { get; init; } = string.Empty;
+    public string SubCategory { get; init; } = string.Empty;
+    public string Tier { get; init; } = string.Empty;
+    public long ScoreBps { get; init; }
+    public bool Passed { get; init; }
+    public string Status { get; init; } = string.Empty;
+    public bool SkippedDueToContextLimit { get; init; }
+    public long DurationMs { get; init; }
+    public int? PromptTokens { get; init; }
+    public int? CompletionTokens { get; init; }
+    public int ThinkingChars { get; init; }
+    public int EstimatedThinkingTokens { get; init; }
+    public int EstimatedAnswerTokens { get; init; }
+    public bool ThinkingLoopDetected { get; init; }
+    public bool TruncatedInThinking { get; init; }
+    public double? GenTokPerSec { get; init; }
+    public double? PrefillTokPerSec { get; init; }
+}
+
+public sealed record PillarScoreSnapshot
+{
+    public string PillarId { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public long ScoreBps { get; init; }
+    public long WilsonLowerBps { get; init; }
+    public long WilsonUpperBps { get; init; }
+    public int ExecutedItems { get; init; }
+    public int PassedItems { get; init; }
+    public int SkippedItems { get; init; }
+    public int TotalItems { get; init; }
+    public long DurationMs { get; init; }
+}
+
+public sealed record ArchivedRunRecord
+{
+    public int SchemaVersion { get; init; } = BenchmarkDefaults.SchemaVersion;
+    public string RecordId { get; init; } = string.Empty;
+    public string RunId { get; init; } = string.Empty;
+    public string ToolVersion { get; init; } = BenchmarkDefaults.ToolVersion;
+    public string SuiteId { get; init; } = BenchmarkDefaults.SuiteId;
+    public string SuiteManifestSha256 { get; init; } = string.Empty;
+    public SuiteProfileKind SuiteProfile { get; init; } = SuiteProfileKind.OfficialFull;
+    public bool IsHistoricalImport { get; init; }
+    public bool IsComplete { get; init; }
+    public bool IsOfficialComparable { get; init; }
+    public DateTimeOffset StartedAt { get; init; }
+    public DateTimeOffset CompletedAt { get; init; }
+    public string ModelId { get; init; } = string.Empty;
+    public string ModelFamily { get; init; } = string.Empty;
+    public string Quant { get; init; } = ModelIdentity.UnknownQuant;
+    public string? QuantMethod { get; init; }
+    public string ModelGroupKey { get; init; } = string.Empty;
+    public string Engine { get; init; } = ServerRuntimeInfo.UnknownValue;
+    public string? EngineVersion { get; init; }
+    public string Backend { get; init; } = ServerRuntimeInfo.UnknownValue;
+    public string KvCacheKey { get; init; } = ServerRuntimeInfo.UnknownValue;
+    public string? FlashAttention { get; init; }
+    public int? ServerContextSize { get; init; }
+    public int? ModelNativeContextSize { get; init; }
+    public int? EffectiveMaxContextSize { get; init; }
+    public string ContextLimitReason { get; init; } = "unknown";
+    public string RequestedReasoningLevel { get; init; } = "default";
+    public string EffectiveReasoningLevel { get; init; } = "default";
+    public string ReasoningSource { get; init; } = "model_default";
+    public int? ReasoningBudgetTokens { get; init; }
+    public int Seed { get; init; } = BenchmarkDefaults.DefaultSeed;
+    public long CompositeArithmeticBps { get; init; }
+    public long CompositeHarmonicBps { get; init; }
+    public long CompositeWilsonLowerBps { get; init; }
+    public long CompositeWilsonUpperBps { get; init; }
+    public Dictionary<string, PillarScoreSnapshot> PillarScores { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public RulerDiagnosticsSummary? RulerDiagnostics { get; init; }
+    public CodeHybridDiagnosticsSummary? CodeDiagnostics { get; init; }
+    public BfclDiagnosticsSummary? BfclDiagnostics { get; init; }
+    public OneShotDiagnosticsSummary? OneShotDiagnostics { get; init; }
+    public ReasoningAnalyticsSummary ReasoningAnalytics { get; init; } = new();
+    public double? MeanPrefillTokPerSec { get; init; }
+    public double? MeanGenTokPerSec { get; init; }
+    public long TotalDurationMs { get; init; }
+    public string RunDirectory { get; init; } = string.Empty;
+    public string CampaignId { get; init; } = string.Empty;
+    public string CampaignItemLabel { get; init; } = string.Empty;
+    public List<ArchivedItemScore> Items { get; init; } = [];
+
+    public SuiteRecord ToSuiteRecord()
+        => new(IsHistoricalImport, IsComplete, ModelGroupKey, CompositeHarmonicBps);
+}
+
+/// <summary>
+/// Persists and loads compact <see cref="ArchivedRunRecord"/> JSON entries under
+/// <c>&lt;ArchiveRoot&gt;/pandabench-v1/</c> using atomic file writes and without duplicating raw prompts.
+/// </summary>
+public static class ArchiveStore
+{
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static ArchivedRunRecord ToArchivedRecord(BenchmarkRunResult run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        var analytics = run.ReasoningAnalytics;
+        if (analytics.ExecutedItemCount == 0 && (run.Pillars.Values.Any(p => p.Items.Count > 0) || run.AllItemsSorted.Count > 0))
+        {
+            analytics = ReasoningAnalyticsCalculator.EnrichAndSummarize(run);
+        }
+
+        var sourceItems = run.AllItemsSorted.Count > 0
+            ? run.AllItemsSorted
+            : run.Pillars.Values.SelectMany(p => p.Items).ToList();
+
+        var compactItems = sourceItems
+            .Select(item => new ArchivedItemScore
+            {
+                ItemId = item.ItemId,
+                PillarId = item.PillarId,
+                Category = item.Category,
+                SubCategory = item.SubCategory,
+                Tier = item.Tier,
+                ScoreBps = item.ScoreBps,
+                Passed = item.Passed,
+                Status = item.Status,
+                SkippedDueToContextLimit = item.SkippedDueToContextLimit,
+                DurationMs = item.DurationMs,
+                PromptTokens = item.PromptTokens,
+                CompletionTokens = item.CompletionTokens,
+                ThinkingChars = item.ThinkingChars,
+                EstimatedThinkingTokens = item.EstimatedThinkingTokens,
+                EstimatedAnswerTokens = item.EstimatedAnswerTokens,
+                ThinkingLoopDetected = item.ThinkingLoopDetected,
+                TruncatedInThinking = item.TruncatedInThinking,
+                GenTokPerSec = item.GenTokPerSec,
+                PrefillTokPerSec = item.PrefillTokPerSec
+            })
+            .ToList();
+
+        var pillarSnapshots = new Dictionary<string, PillarScoreSnapshot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, p) in run.Pillars)
+        {
+            pillarSnapshots[key] = new PillarScoreSnapshot
+            {
+                PillarId = p.PillarId,
+                DisplayName = p.DisplayName,
+                ScoreBps = p.ScoreBps,
+                WilsonLowerBps = p.WilsonLowerBps,
+                WilsonUpperBps = p.WilsonUpperBps,
+                ExecutedItems = p.ExecutedItems,
+                PassedItems = p.PassedItems,
+                SkippedItems = p.SkippedItems,
+                TotalItems = p.TotalItems,
+                DurationMs = p.DurationMs
+            };
+        }
+
+        var executedItems = sourceItems.Where(i => !i.SkippedDueToContextLimit).ToList();
+        var prefillVals = executedItems.Where(i => i.PrefillTokPerSec is > 0).Select(i => i.PrefillTokPerSec!.Value).ToList();
+        var genVals = executedItems.Where(i => i.GenTokPerSec is > 0).Select(i => i.GenTokPerSec!.Value).ToList();
+
+        var serverCtx = run.RulerDiagnostics?.ServerContextSize ?? (run.ServerMetadata.ContextSize is > 0 ? run.ServerMetadata.ContextSize : null);
+        var modelCtx = run.RulerDiagnostics?.ModelNativeContextSize ?? run.ServerMetadata.EffectiveModelMaxContextSize;
+        var effectiveCtx = run.RulerDiagnostics?.EffectiveMaxContextSize ?? run.ServerMetadata.EffectiveTestableContextSize;
+        var ctxReason = !string.IsNullOrWhiteSpace(run.RulerDiagnostics?.ContextCeilingReason)
+            ? run.RulerDiagnostics.ContextCeilingReason
+            : run.ServerMetadata.ContextLimitReason;
+
+        var kvKey = run.ServerMetadata.KvCacheKey;
+        if (string.Equals(kvKey, ServerRuntimeInfo.UnknownValue, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(run.OptionsSnapshot.KvSweepOverride)
+            && !string.Equals(run.OptionsSnapshot.KvSweepOverride, "default", StringComparison.OrdinalIgnoreCase))
+        {
+            kvKey = RuntimeKeys.NormalizeKvType(run.OptionsSnapshot.KvSweepOverride) ?? run.OptionsSnapshot.KvSweepOverride.Trim().ToLowerInvariant();
+        }
+
+        var totalDurationMs = run.Pillars.Values.Sum(p => p.DurationMs);
+        if (totalDurationMs <= 0 && run.CompletedAt > run.StartedAt)
+        {
+            totalDurationMs = (long)(run.CompletedAt - run.StartedAt).TotalMilliseconds;
+        }
+
+        var effectiveLevel = !string.IsNullOrWhiteSpace(analytics.EffectiveReasoningLevel)
+            ? ReasoningLevel.Normalize(analytics.EffectiveReasoningLevel)
+            : ReasoningLevel.Normalize(run.EffectiveReasoningLevel);
+
+        return new ArchivedRunRecord
+        {
+            SchemaVersion = BenchmarkDefaults.SchemaVersion,
+            RecordId = string.IsNullOrWhiteSpace(run.RecordId) ? Guid.NewGuid().ToString("N") : run.RecordId,
+            RunId = run.RunId,
+            ToolVersion = run.ToolVersion,
+            SuiteId = string.IsNullOrWhiteSpace(run.SuiteId) ? BenchmarkDefaults.SuiteId : run.SuiteId,
+            SuiteManifestSha256 = run.SuiteManifestSha256,
+            SuiteProfile = run.SuiteProfile,
+            IsHistoricalImport = false,
+            IsComplete = run.IsComplete,
+            IsOfficialComparable = run.IsOfficialComparable,
+            StartedAt = run.StartedAt,
+            CompletedAt = run.CompletedAt,
+            ModelId = run.ModelId,
+            ModelFamily = run.ModelIdentity.Family,
+            Quant = run.ModelIdentity.Quant,
+            QuantMethod = run.ModelIdentity.QuantMethod,
+            ModelGroupKey = run.ModelIdentity.GroupKey,
+            Engine = run.ServerMetadata.Engine,
+            EngineVersion = run.ServerMetadata.EngineVersion,
+            Backend = run.ServerMetadata.Backend,
+            KvCacheKey = kvKey,
+            FlashAttention = run.ServerMetadata.FlashAttention,
+            ServerContextSize = serverCtx,
+            ModelNativeContextSize = modelCtx,
+            EffectiveMaxContextSize = effectiveCtx,
+            ContextLimitReason = ctxReason,
+            RequestedReasoningLevel = analytics.RequestedReasoningLevel,
+            EffectiveReasoningLevel = effectiveLevel,
+            ReasoningSource = analytics.ReasoningSource,
+            ReasoningBudgetTokens = analytics.ReasoningBudgetTokens,
+            Seed = run.Seed,
+            CompositeArithmeticBps = run.CompositeArithmeticBps,
+            CompositeHarmonicBps = run.CompositeHarmonicBps,
+            CompositeWilsonLowerBps = run.CompositeWilsonLowerBps,
+            CompositeWilsonUpperBps = run.CompositeWilsonUpperBps,
+            PillarScores = pillarSnapshots,
+            RulerDiagnostics = run.RulerDiagnostics,
+            CodeDiagnostics = run.CodeDiagnostics,
+            BfclDiagnostics = run.BfclDiagnostics,
+            OneShotDiagnostics = run.OneShotDiagnostics,
+            ReasoningAnalytics = analytics,
+            MeanPrefillTokPerSec = prefillVals.Count > 0 ? Math.Round(prefillVals.Average(), 2) : null,
+            MeanGenTokPerSec = genVals.Count > 0 ? Math.Round(genVals.Average(), 2) : null,
+            TotalDurationMs = totalDurationMs,
+            RunDirectory = run.RunDirectory,
+            CampaignId = run.OptionsSnapshot.CampaignId,
+            CampaignItemLabel = run.OptionsSnapshot.CampaignItemLabel,
+            Items = compactItems
+        };
+    }
+
+    public static string Save(BenchmarkRunResult run, string archiveRoot)
+    {
+        var record = ToArchivedRecord(run);
+        return SaveRecord(record, archiveRoot);
+    }
+
+    public static string SaveRecord(ArchivedRunRecord record, string archiveRoot)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (string.IsNullOrWhiteSpace(archiveRoot))
+        {
+            throw new ArgumentException("Archive root is required.", nameof(archiveRoot));
+        }
+
+        var suiteFolder = string.IsNullOrWhiteSpace(record.SuiteId)
+            ? BenchmarkDefaults.SuiteId
+            : TextUtil.SafeFileNamePart(record.SuiteId);
+        var targetDir = Path.Combine(Path.GetFullPath(archiveRoot), suiteFolder);
+        Directory.CreateDirectory(targetDir);
+
+        var stamp = record.StartedAt == default
+            ? DateTimeOffset.UtcNow.ToString("yyyyMMdd_HHmmss")
+            : record.StartedAt.ToUniversalTime().ToString("yyyyMMdd_HHmmss");
+        var slug = TextUtil.SafeFileNamePart(
+            string.IsNullOrWhiteSpace(record.ModelGroupKey) ? record.ModelId : record.ModelGroupKey);
+        var idSuffix = string.IsNullOrWhiteSpace(record.RecordId)
+            ? Guid.NewGuid().ToString("N")[..8]
+            : (record.RecordId.Length >= 8 ? record.RecordId[..8] : record.RecordId);
+
+        var fileName = $"{stamp}_{slug}_{TextUtil.SafeFileNamePart(idSuffix)}.json";
+        var destPath = Path.Combine(targetDir, fileName);
+        WriteAtomicUtf8(destPath, JsonSerializer.Serialize(record, JsonOptions));
+        return destPath;
+    }
+
+    public static IReadOnlyList<ArchivedRunRecord> LoadAll(BenchmarkPathSet paths, List<string>? warnings = null)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var merged = new Dictionary<string, ArchivedRunRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rec in LoadFromDirectory(paths.ArchiveRoot, warnings))
+        {
+            merged[rec.RecordId] = rec;
+        }
+
+        if (!string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot)
+            && !BenchmarkPathResolver.SamePath(paths.ArchiveRoot, paths.RepositoryArchiveRoot)
+            && Directory.Exists(paths.RepositoryArchiveRoot))
+        {
+            foreach (var rec in LoadFromDirectory(paths.RepositoryArchiveRoot, warnings))
+            {
+                merged.TryAdd(rec.RecordId, rec);
+            }
+        }
+
+        return merged.Values
+            .OrderByDescending(r => r.CompletedAt)
+            .ThenBy(r => r.RecordId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public static IReadOnlyList<ArchivedRunRecord> LoadFromDirectory(string archiveRoot, List<string>? warnings = null)
+    {
+        if (string.IsNullOrWhiteSpace(archiveRoot) || !Directory.Exists(archiveRoot))
+        {
+            return Array.Empty<ArchivedRunRecord>();
+        }
+
+        var fullRoot = Path.GetFullPath(archiveRoot);
+        var reportsDir = Path.Combine(fullRoot, "_reports") + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        var byId = new Dictionary<string, ArchivedRunRecord>(StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(fullRoot, "*.json", SearchOption.AllDirectories);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warnings?.Add($"Could not enumerate archive '{fullRoot}': {ex.Message}");
+            return Array.Empty<ArchivedRunRecord>();
+        }
+
+        foreach (var file in files)
+        {
+            var fullFile = Path.GetFullPath(file);
+            if (fullFile.StartsWith(reportsDir, comparison)
+                || Path.GetFileName(fullFile).Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                var json = File.ReadAllText(fullFile, Encoding.UTF8);
+                var record = JsonSerializer.Deserialize<ArchivedRunRecord>(json, JsonOptions);
+                if (record is null
+                    || string.IsNullOrWhiteSpace(record.RecordId)
+                    || record.SchemaVersion <= 0
+                    || record.SchemaVersion > BenchmarkDefaults.SchemaVersion)
+                {
+                    warnings?.Add($"Skipped invalid archive entry '{fullFile}'.");
+                    continue;
+                }
+
+                if (!byId.TryGetValue(record.RecordId, out var existing) || record.CompletedAt > existing.CompletedAt)
+                {
+                    byId[record.RecordId] = record;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                warnings?.Add($"Skipped corrupt archive JSON '{fullFile}': {ex.Message}");
+            }
+        }
+
+        return byId.Values
+            .OrderByDescending(r => r.CompletedAt)
+            .ThenBy(r => r.RecordId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static void WriteAtomicUtf8(string destinationPath, string content)
+    {
+        var fullDest = Path.GetFullPath(destinationPath);
+        var dir = Path.GetDirectoryName(fullDest);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tmpPath = fullDest + $".tmp-{Guid.NewGuid():N}";
+        try
+        {
+            File.WriteAllText(tmpPath, content, Utf8NoBom);
+            File.Move(tmpPath, fullDest, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmpPath))
+                {
+                    File.Delete(tmpPath);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup only.
+            }
+        }
+    }
+}
