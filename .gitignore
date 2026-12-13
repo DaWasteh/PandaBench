@@ -1,0 +1,19 @@
+# Build & IDE artifacts
+**/bin/
+**/obj/
+artifacts/
+verification/.lake/
+.vs/
+*.user
+*.suo
+*.log
+
+# Legacy stream test directories (temporarily ignored until user confirms test completion)
+/Asteroids/
+/Bijan's Skategame/
+/Interdimensionale Katzen-Adoptionsagentur/
+/Money for Pandas/
+/PandaLight/
+/Rube-Goldberg-Maschine/
+/smoke-all.mjs
+/.fallow/
