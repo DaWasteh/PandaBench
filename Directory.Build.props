@@ -1,6 +1,10 @@
 <Project>
   <PropertyGroup>
     <Version>0.1.0</Version>
+    <Product>PandaBench</Product>
+    <Company>PandaBench Contributors</Company>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 PandaBench Contributors (MIT License)</Copyright>
   </PropertyGroup>
 
   <PropertyGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
