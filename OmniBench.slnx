@@ -1,8 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/OmniBench.App/OmniBench.App.csproj" />
-    <Project Path="src/OmniBench.Cli/OmniBench.Cli.csproj" />
-    <Project Path="src/OmniBench.Core/OmniBench.Core.csproj" />
-    <Project Path="src/OmniBench.Tests/OmniBench.Tests.csproj" />
-  </Folder>
-</Solution>

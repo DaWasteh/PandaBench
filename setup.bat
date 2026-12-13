@@ -3,11 +3,11 @@ setlocal EnableExtensions
 
 pushd "%~dp0" >nul || exit /b 1
 
-set "SOLUTION=OmniBench.slnx"
+set "SOLUTION=PandaBench.slnx"
 set "CONFIGURATION=Release"
-set "APP_EXE=src\OmniBench.App\bin\Release\net10.0-windows\OmniBench.App.exe"
+set "APP_EXE=src\PandaBench.App\bin\Release\net10.0-windows\PandaBench.App.exe"
 
-echo OmniBench - Scientific Local LLM Benchmark Suite Setup
+echo PandaBench - Scientific Local LLM Benchmark Suite Setup
 echo ======================================================
 echo.
 

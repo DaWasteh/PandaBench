@@ -3,10 +3,10 @@ setlocal EnableExtensions
 
 pushd "%~dp0" >nul || exit /b 1
 
-set "PROJECT=src\OmniBench.App\OmniBench.App.csproj"
-set "OUTPUT=artifacts\standalone\OmniBench-win-x64"
+set "PROJECT=src\PandaBench.App\PandaBench.App.csproj"
+set "OUTPUT=artifacts\standalone\PandaBench-win-x64"
 
-echo OmniBench - Standalone Publish
+echo PandaBench - Standalone Publish
 echo ==============================
 echo.
 
@@ -35,21 +35,21 @@ dotnet publish "%PROJECT%" ^
     --output "%OUTPUT%"
 if errorlevel 1 goto :fail
 
-if not exist "%OUTPUT%\OmniBench.App.exe" (
+if not exist "%OUTPUT%\PandaBench.App.exe" (
     echo.
     echo [Fehler] Publish war erfolgreich, aber die EXE wurde nicht gefunden:
-    echo         %OUTPUT%\OmniBench.App.exe
+    echo         %OUTPUT%\PandaBench.App.exe
     popd >nul
     exit /b 1
 )
 
 echo.
 echo [2/2] Fertig. Standalone-App liegt unter:
-echo   %OUTPUT%\OmniBench.App.exe
+echo   %OUTPUT%\PandaBench.App.exe
 echo.
-echo Der Ordner ist komplett portabel: EXE plus benchmarks\omnibench-v1\
+echo Der Ordner ist komplett portabel: EXE plus benchmarks\pandabench-v1\
 echo koennen zusammen an einen beliebigen Ort kopiert werden. Kein .NET noetig.
-echo Runs, Archiv und Einstellungen bleiben unter %%LOCALAPPDATA%%\OmniBench.
+echo Runs, Archiv und Einstellungen bleiben unter %%LOCALAPPDATA%%\PandaBench.
 
 popd >nul
 exit /b 0

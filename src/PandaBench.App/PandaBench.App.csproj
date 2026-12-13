@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\assets\PandaBench.ico</ApplicationIcon>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PandaBench.Core\PandaBench.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="..\assets\PandaBench.png" Link="assets\PandaBench.png" />
+    <Resource Include="..\assets\PandaBench.ico" Link="assets\PandaBench.ico" />
+    <Content Include="..\..\benchmarks\pandabench-v1\**\*" Link="benchmarks\pandabench-v1\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

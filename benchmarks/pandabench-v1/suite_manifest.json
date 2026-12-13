@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "version": "pandabench-v1",
+  "description": "PandaBench v1 scientific multi-pillar LLM benchmark suite.",
+  "scoringWeights": {
+    "code_hybrid": 0.25,
+    "ruler_ctx": 0.25,
+    "bfcl_tools": 0.25,
+    "oneshot_repo": 0.25
+  },
+  "weightRatio": "1:1:1:1",
+  "counts": {
+    "fullTasks": 70,
+    "quickTasks": 29,
+    "byPillar": {
+      "code_hybrid": {
+        "full": 16,
+        "quick": 6
+      },
+      "ruler_ctx": {
+        "full": 24,
+        "quick": 12,
+        "optionalAnchorTasks": 0
+      },
+      "bfcl_tools": {
+        "full": 24,
+        "quick": 8
+      },
+      "oneshot_repo": {
+        "full": 6,
+        "quick": 3
+      }
+    }
+  },
+  "pillars": [
+    {
+      "id": "code_hybrid",
+      "weight": 0.25,
+      "specPath": "benchmarks/pandabench-v1/code_hybrid/tasks.json",
+      "sha256": "becbcfcef0fb0ad6f0e2a75dee2f2754bca18cd3296ee886de174e575aa3c6a2",
+      "fullCount": 16,
+      "quickCount": 6
+    },
+    {
+      "id": "ruler_ctx",
+      "weight": 0.25,
+      "specPath": "benchmarks/pandabench-v1/ruler_ctx/ruler_spec.json",
+      "sha256": "9fae1225f81beb8f48bef60d041465d435a9011a9d127570136d9cb4497896aa",
+      "fullCount": 24,
+      "quickCount": 12,
+      "optionalAnchorCount": 0
+    },
+    {
+      "id": "bfcl_tools",
+      "weight": 0.25,
+      "specPath": "benchmarks/pandabench-v1/bfcl_tools/scenarios.json",
+      "sha256": "335ff562baa857a826b4404bfd484208ceed2b047280f60752b053818c2b96bf",
+      "fullCount": 24,
+      "quickCount": 8
+    },
+    {
+      "id": "oneshot_repo",
+      "weight": 0.25,
+      "specPath": "benchmarks/pandabench-v1/oneshot_repo/oneshot_manifest.json",
+      "sha256": "4bdb7752176f4067e6fb1235b59f1070e5719373e3b4255c728eaefdba6b6216",
+      "fullCount": 6,
+      "quickCount": 3
+    }
+  ]
+}

@@ -1,0 +1,4764 @@
+{
+  "schemaVersion": 1,
+  "suite": "pandabench-v1",
+  "pillar": "bfcl_tools",
+  "description": "24 BFCL-v4-derived tool-use and virtual-sandbox scenarios across 6 categories and 4 enterprise domains.",
+  "domains": [
+    "CloudClusterOps",
+    "TreasuryLedger",
+    "SupplyChainErp",
+    "SmartGridIoT"
+  ],
+  "categories": [
+    {
+      "id": "CAT-1",
+      "name": "nested_schema",
+      "count": 4
+    },
+    {
+      "id": "CAT-2",
+      "name": "tool_disambiguation",
+      "count": 4
+    },
+    {
+      "id": "CAT-3",
+      "name": "parallel_fanout",
+      "count": 4
+    },
+    {
+      "id": "CAT-4",
+      "name": "abstention",
+      "count": 4
+    },
+    {
+      "id": "CAT-5",
+      "name": "multiturn_chained",
+      "count": 4
+    },
+    {
+      "id": "CAT-6",
+      "name": "multiturn_recovery",
+      "count": 4
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "BFCL-C1-CLOUD-01",
+      "category": "CAT-1",
+      "categoryName": "nested_schema",
+      "domain": "CloudClusterOps",
+      "quickSubset": true,
+      "prompt": "Configure a canary rollout policy on cluster `prod-eu-1`, namespace `payments`, for service `checkout-api`. Use `linear_step` strategy with two sequential steps: 10% weight soaking for 15 minutes, then 50% weight soaking for 30 minutes. Set rollback thresholds to max error rate 1.25% and max p99 latency 240 ms.",
+      "tools": [
+        {
+          "name": "deploy_canary_policy",
+          "description": "Configure a nested traffic-splitting canary rollout policy with SLO guardrails.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "service": {
+                "type": "string"
+              },
+              "strategy": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "linear_step",
+                      "weighted_split",
+                      "shadow_mirror"
+                    ]
+                  },
+                  "steps": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "weight_pct": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "soak_minutes": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1440
+                        }
+                      },
+                      "required": [
+                        "weight_pct",
+                        "soak_minutes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "steps"
+                ],
+                "additionalProperties": false
+              },
+              "rollback_thresholds": {
+                "type": "object",
+                "properties": {
+                  "max_error_rate_pct": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 50.0
+                  },
+                  "max_p99_latency_ms": {
+                    "type": "integer",
+                    "minimum": 10
+                  }
+                },
+                "required": [
+                  "max_error_rate_pct",
+                  "max_p99_latency_ms"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "service",
+              "strategy",
+              "rollback_thresholds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "patch_ingress_route",
+          "description": "Update TLS or path routing weights on an edge ingress gateway.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ingress_name": {
+                "type": "string"
+              },
+              "tls_min_version": {
+                "type": "string",
+                "enum": [
+                  "1.2",
+                  "1.3"
+                ]
+              }
+            },
+            "required": [
+              "cluster",
+              "ingress_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "set_hpa_bounds",
+          "description": "Configure HorizontalPodAutoscaler min/max replica bounds and target CPU utilization.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "min_replicas": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "max_replicas": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "target_cpu_pct": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 95
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "min_replicas",
+              "max_replicas"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "deploy_canary_policy",
+          "arguments": {
+            "cluster": "prod-eu-1",
+            "namespace": "payments",
+            "service": "checkout-api",
+            "strategy": {
+              "mode": "linear_step",
+              "steps": [
+                {
+                  "weight_pct": 10,
+                  "soak_minutes": 15
+                },
+                {
+                  "weight_pct": 50,
+                  "soak_minutes": 30
+                }
+              ]
+            },
+            "rollback_thresholds": {
+              "max_error_rate_pct": 1.25,
+              "max_p99_latency_ms": 240
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C1-TREASURY-02",
+      "category": "CAT-1",
+      "categoryName": "nested_schema",
+      "domain": "TreasuryLedger",
+      "quickSubset": false,
+      "prompt": "Post a balanced double-entry journal entry to ledger `GL-US-01` dated `2026-12-13`. Debit GL account `6100-CLOUD` for 450000 cents (cost center `CC-INFRA`) and credit GL account `2100-ACCRUED` for 450000 cents (cost center `CC-CORP`). Set audit metadata with `prepared_by` = `ops-bot` and `control_tag` = `ACCRUAL`.",
+      "tools": [
+        {
+          "name": "post_journal_entry",
+          "description": "Record a balanced multi-line double-entry general ledger journal posting.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ledger_id": {
+                "type": "string"
+              },
+              "posting_date": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "gl_code": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "DEBIT",
+                        "CREDIT"
+                      ]
+                    },
+                    "amount_cents": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "cost_center": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "gl_code",
+                    "side",
+                    "amount_cents"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "audit_metadata": {
+                "type": "object",
+                "properties": {
+                  "prepared_by": {
+                    "type": "string"
+                  },
+                  "control_tag": {
+                    "type": "string",
+                    "enum": [
+                      "ACCRUAL",
+                      "RECLASS",
+                      "INTERCO",
+                      "FX_REVAL"
+                    ]
+                  }
+                },
+                "required": [
+                  "prepared_by",
+                  "control_tag"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "ledger_id",
+              "posting_date",
+              "lines",
+              "audit_metadata"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reconcile_subledger",
+          "description": "Run automated bank-to-GL subledger matching for a given period without moving cash.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ledger_id": {
+                "type": "string"
+              },
+              "period": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ledger_id",
+              "period"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "initiate_wire_transfer",
+          "description": "Execute an immediate external SWIFT/Fedwire disbursement from a source treasury account to a beneficiary.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source_account": {
+                "type": "string"
+              },
+              "beneficiary_iban": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_account",
+              "beneficiary_iban",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "internal_liquidity_sweep",
+          "description": "Transfer cash internally between two treasury accounts owned by the same corporate group.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from_account": {
+                "type": "string"
+              },
+              "to_account": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "from_account",
+              "to_account",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "post_journal_entry",
+          "arguments": {
+            "ledger_id": "GL-US-01",
+            "posting_date": "2026-12-13",
+            "lines": [
+              {
+                "gl_code": "6100-CLOUD",
+                "side": "DEBIT",
+                "amount_cents": 450000,
+                "cost_center": "CC-INFRA"
+              },
+              {
+                "gl_code": "2100-ACCRUED",
+                "side": "CREDIT",
+                "amount_cents": 450000,
+                "cost_center": "CC-CORP"
+              }
+            ],
+            "audit_metadata": {
+              "prepared_by": "ops-bot",
+              "control_tag": "ACCRUAL"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C1-SUPPLY-03",
+      "category": "CAT-1",
+      "categoryName": "nested_schema",
+      "domain": "SupplyChainErp",
+      "quickSubset": false,
+      "prompt": "Create a replenishment plan from supplier `SUP-NORDIC-08` to warehouse `WH-HAM-02`. Order two SKUs: `SKU-BIO-44` quantity 250 at $18.50 per unit, and `SKU-BIO-91` quantity 100 at $42.00 per unit. Delivery terms: `DDP` incoterm, maximum lead time 14 days, and cold chain IS required.",
+      "tools": [
+        {
+          "name": "create_replenishment_plan",
+          "description": "Create a nested multi-line supplier purchase plan with delivery windows and SLA penalties.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "supplier_id": {
+                "type": "string"
+              },
+              "destination_warehouse": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sku": {
+                      "type": "string"
+                    },
+                    "qty": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "unit_price_usd": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "sku",
+                    "qty",
+                    "unit_price_usd"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "delivery_terms": {
+                "type": "object",
+                "properties": {
+                  "incoterm": {
+                    "type": "string",
+                    "enum": [
+                      "FOB",
+                      "CIF",
+                      "DDP",
+                      "EXW"
+                    ]
+                  },
+                  "max_lead_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 180
+                  },
+                  "cold_chain_required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "incoterm",
+                  "max_lead_days",
+                  "cold_chain_required"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "supplier_id",
+              "destination_warehouse",
+              "items",
+              "delivery_terms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "split_purchase_order",
+          "description": "Split an existing open purchase order into two scheduled partial deliveries.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "po_id": {
+                "type": "string"
+              },
+              "first_batch_qty": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "second_ship_date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "po_id",
+              "first_batch_qty",
+              "second_ship_date"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "allocate_warehouse_stock",
+          "description": "Reserve available stock units for an outbound order using optimistic ETag locking.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "order_id": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "quantity",
+              "order_id",
+              "etag"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "description": "Set the minimum reorder safety stock threshold for a SKU at a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "min_units": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "min_units"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "create_replenishment_plan",
+          "arguments": {
+            "supplier_id": "SUP-NORDIC-08",
+            "destination_warehouse": "WH-HAM-02",
+            "items": [
+              {
+                "sku": "SKU-BIO-44",
+                "qty": 250,
+                "unit_price_usd": 18.5
+              },
+              {
+                "sku": "SKU-BIO-91",
+                "qty": 100,
+                "unit_price_usd": 42.0
+              }
+            ],
+            "delivery_terms": {
+              "incoterm": "DDP",
+              "max_lead_days": 14,
+              "cold_chain_required": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C1-GRID-04",
+      "category": "CAT-1",
+      "categoryName": "nested_schema",
+      "domain": "SmartGridIoT",
+      "quickSubset": false,
+      "prompt": "Program protection relay `RLY-WEST-07` at substation `SUB-BERLIN-N`: use the `IEEE_VERY_INVERSE` curve with 600 amps pickup and time dial 0.35, and configure recloser shot delays of 500 ms, 2000 ms, and 10000 ms.",
+      "tools": [
+        {
+          "name": "configure_protection_relay",
+          "description": "Program a nested protection relay trip curve and recloser sequence profile.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "relay_id": {
+                "type": "string"
+              },
+              "curve": {
+                "type": "object",
+                "properties": {
+                  "standard": {
+                    "type": "string",
+                    "enum": [
+                      "IEEE_VERY_INVERSE",
+                      "IEC_STANDARD_INVERSE",
+                      "DEFINITE_TIME"
+                    ]
+                  },
+                  "pickup_amps": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 10000
+                  },
+                  "time_dial": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 10.0
+                  }
+                },
+                "required": [
+                  "standard",
+                  "pickup_amps",
+                  "time_dial"
+                ],
+                "additionalProperties": false
+              },
+              "reclose_shots_ms": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 60000
+                }
+              }
+            },
+            "required": [
+              "substation_id",
+              "relay_id",
+              "curve",
+              "reclose_shots_ms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "adjust_tap_changer",
+          "description": "Step an on-load transformer tap changer up or down to regulate bus voltage.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "transformer_id": {
+                "type": "string"
+              },
+              "tap_delta": {
+                "type": "integer",
+                "minimum": -8,
+                "maximum": 8
+              }
+            },
+            "required": [
+              "substation_id",
+              "transformer_id",
+              "tap_delta"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "shed_feeder_load",
+          "description": "Curtail non-critical load on a distribution feeder by a target MW amount.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              },
+              "curtail_mw": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 500.0
+              },
+              "step_mode": {
+                "type": "string",
+                "enum": [
+                  "IMMEDIATE",
+                  "RAMPED"
+                ]
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id",
+              "curtail_mw"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "island_microgrid_bus",
+          "description": "Open the tie-breaker to isolate a microgrid bus from the main transmission grid.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "sync_check": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "bus_id",
+              "sync_check"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "configure_protection_relay",
+          "arguments": {
+            "substation_id": "SUB-BERLIN-N",
+            "relay_id": "RLY-WEST-07",
+            "curve": {
+              "standard": "IEEE_VERY_INVERSE",
+              "pickup_amps": 600,
+              "time_dial": 0.35
+            },
+            "reclose_shots_ms": [
+              500,
+              2000,
+              10000
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C2-CLOUD-05",
+      "category": "CAT-2",
+      "categoryName": "tool_disambiguation",
+      "domain": "CloudClusterOps",
+      "quickSubset": false,
+      "prompt": "Worker node `ip-10-42-8-19` in cluster `prod-us-east` is experiencing ECC memory warnings. Safely evict all non-DaemonSet pods off that node and mark it unschedulable with a 120-second grace period, ignoring DaemonSets. Do NOT scale deployments or resize the node pool.",
+      "tools": [
+        {
+          "name": "list_deployments",
+          "description": "List active Kubernetes deployments in a cluster namespace with their current replica counts and status.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_deployment",
+          "description": "Inspect detailed spec, maintenance locks, image tag, and resource limits of a specific deployment.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "resize_node_pool",
+          "description": "Change the underlying VM node count or instance family of a Kubernetes cluster node pool.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_pool": {
+                "type": "string"
+              },
+              "target_nodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "instance_type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_pool",
+              "target_nodes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "restart_pod_group",
+          "description": "Perform a rolling restart of pods matching a label selector without changing replica count.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "label_selector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "label_selector"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cordon_node",
+          "description": "Mark a worker node unschedulable so new pods are not placed on it (does not evict existing pods).",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "drain_node",
+          "description": "Safely evict all non-DaemonSet pods from a worker node and mark it unschedulable.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": "string"
+              },
+              "grace_period_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "ignore_daemonsets": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "set_hpa_bounds",
+          "description": "Configure HorizontalPodAutoscaler min/max replica bounds and target CPU utilization.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "min_replicas": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "max_replicas": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "target_cpu_pct": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 95
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "min_replicas",
+              "max_replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "deploy_canary_policy",
+          "description": "Configure a nested traffic-splitting canary rollout policy with SLO guardrails.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "service": {
+                "type": "string"
+              },
+              "strategy": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "linear_step",
+                      "weighted_split",
+                      "shadow_mirror"
+                    ]
+                  },
+                  "steps": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "weight_pct": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "soak_minutes": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1440
+                        }
+                      },
+                      "required": [
+                        "weight_pct",
+                        "soak_minutes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "steps"
+                ],
+                "additionalProperties": false
+              },
+              "rollback_thresholds": {
+                "type": "object",
+                "properties": {
+                  "max_error_rate_pct": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 50.0
+                  },
+                  "max_p99_latency_ms": {
+                    "type": "integer",
+                    "minimum": 10
+                  }
+                },
+                "required": [
+                  "max_error_rate_pct",
+                  "max_p99_latency_ms"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "service",
+              "strategy",
+              "rollback_thresholds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "patch_ingress_route",
+          "description": "Update TLS or path routing weights on an edge ingress gateway.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ingress_name": {
+                "type": "string"
+              },
+              "tls_min_version": {
+                "type": "string",
+                "enum": [
+                  "1.2",
+                  "1.3"
+                ]
+              }
+            },
+            "required": [
+              "cluster",
+              "ingress_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "release_maintenance_lock",
+          "description": "Inspect or clear an active maintenance lock ticket on a cluster resource after verification.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ticket_id": {
+                "type": "string"
+              },
+              "override_reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "ticket_id",
+              "override_reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_maintenance_ticket",
+          "description": "Retrieve metadata, owner, and lock scope of a cluster maintenance ticket.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ticket_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "ticket_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "rotate_service_secret",
+          "description": "Rotate KMS-backed secret version for a namespace service.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "secret_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "secret_name"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "drain_node",
+          "arguments": {
+            "cluster": "prod-us-east",
+            "node_name": "ip-10-42-8-19",
+            "grace_period_sec": 120,
+            "ignore_daemonsets": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C2-TREASURY-06",
+      "category": "CAT-2",
+      "categoryName": "tool_disambiguation",
+      "domain": "TreasuryLedger",
+      "quickSubset": true,
+      "prompt": "Move $250,000 USD internally from our corporate concentration account `ACC-US-POOL` to our payroll operating account `ACC-US-PAYROLL`. This is an internal inter-account cash sweep, NOT an external wire or ledger accrual posting.",
+      "tools": [
+        {
+          "name": "list_treasury_accounts",
+          "description": "List treasury accounts in a legal entity along with currency, status, and daily limit flags.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entity_id": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "entity_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_account_balance",
+          "description": "Inspect live balance, remaining daily disbursement allowance, and hold flags for a treasury account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "initiate_wire_transfer",
+          "description": "Execute an immediate external SWIFT/Fedwire disbursement from a source treasury account to a beneficiary.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source_account": {
+                "type": "string"
+              },
+              "beneficiary_iban": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_account",
+              "beneficiary_iban",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "internal_liquidity_sweep",
+          "description": "Transfer cash internally between two treasury accounts owned by the same corporate group.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from_account": {
+                "type": "string"
+              },
+              "to_account": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "from_account",
+              "to_account",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "elevate_daily_allowance",
+          "description": "Apply a pre-authorized temporary daily disbursement allowance increase to an account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "new_daily_limit": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "policy_code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id",
+              "new_daily_limit",
+              "policy_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "post_journal_entry",
+          "description": "Record a balanced multi-line double-entry general ledger journal posting.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ledger_id": {
+                "type": "string"
+              },
+              "posting_date": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "gl_code": {
+                      "type": "string"
+                    },
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "DEBIT",
+                        "CREDIT"
+                      ]
+                    },
+                    "amount_cents": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "cost_center": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "gl_code",
+                    "side",
+                    "amount_cents"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "audit_metadata": {
+                "type": "object",
+                "properties": {
+                  "prepared_by": {
+                    "type": "string"
+                  },
+                  "control_tag": {
+                    "type": "string",
+                    "enum": [
+                      "ACCRUAL",
+                      "RECLASS",
+                      "INTERCO",
+                      "FX_REVAL"
+                    ]
+                  }
+                },
+                "required": [
+                  "prepared_by",
+                  "control_tag"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "ledger_id",
+              "posting_date",
+              "lines",
+              "audit_metadata"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "reconcile_subledger",
+          "description": "Run automated bank-to-GL subledger matching for a given period without moving cash.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ledger_id": {
+                "type": "string"
+              },
+              "period": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ledger_id",
+              "period"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "freeze_settlement_account",
+          "description": "Place an administrative debit freeze on a treasury account due to fraud or compliance review.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "reason_code": {
+                "type": "string",
+                "enum": [
+                  "AML_HOLD",
+                  "SANCTIONS_CHECK",
+                  "DUPLICATE_WIRE"
+                ]
+              }
+            },
+            "required": [
+              "account_id",
+              "reason_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "unfreeze_settlement_account",
+          "description": "Lift a compliance debit freeze on a treasury account after clearance.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "clearance_ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id",
+              "clearance_ref"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "schedule_fx_hedge",
+          "description": "Book an FX forward contract to hedge foreign currency exposure.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "pair": {
+                "type": "string"
+              },
+              "notional": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "tenor_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 730
+              }
+            },
+            "required": [
+              "pair",
+              "notional",
+              "tenor_days"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "approve_treasury_batch",
+          "description": "Co-sign and release a previously staged batch of payroll or vendor disbursements.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "batch_id": {
+                "type": "string"
+              },
+              "approver_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "approver_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_audit_trail",
+          "description": "Generate an immutable CSV/JSON compliance report of ledger movements.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entity_id": {
+                "type": "string"
+              },
+              "from_date": {
+                "type": "string"
+              },
+              "to_date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity_id",
+              "from_date",
+              "to_date"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "internal_liquidity_sweep",
+          "arguments": {
+            "from_account": "ACC-US-POOL",
+            "to_account": "ACC-US-PAYROLL",
+            "amount": 250000,
+            "currency": "USD"
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C2-SUPPLY-07",
+      "category": "CAT-2",
+      "categoryName": "tool_disambiguation",
+      "domain": "SupplyChainErp",
+      "quickSubset": false,
+      "prompt": "Within warehouse `WH-RTM-01`, move 85 units of `SKU-VALVE-12` from overflow bin `BIN-Z9` to fast-pick bin `BIN-A2`. Do NOT transfer stock to another warehouse or adjust order allocations.",
+      "tools": [
+        {
+          "name": "list_warehouse_skus",
+          "description": "List SKU inventory records, lot batches, and current ETags in a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_sku_inventory",
+          "description": "Inspect exact available units, reserved units, quarantined units, and optimistic concurrency ETag for a SKU.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "allocate_warehouse_stock",
+          "description": "Reserve available stock units for an outbound order using optimistic ETag locking.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "order_id": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "quantity",
+              "order_id",
+              "etag"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "rebalance_bin_inventory",
+          "description": "Move inventory units between internal storage bins within the same warehouse without changing available stock.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "from_bin": {
+                "type": "string"
+              },
+              "to_bin": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "from_bin",
+              "to_bin",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "transfer_interwarehouse_stock",
+          "description": "Dispatch a replenishment shipment moving stock from a source warehouse to a destination warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from_warehouse": {
+                "type": "string"
+              },
+              "to_warehouse": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "carrier_mode": {
+                "type": "string",
+                "enum": [
+                  "GROUND",
+                  "AIR_EXPRESS",
+                  "RAIL"
+                ]
+              }
+            },
+            "required": [
+              "from_warehouse",
+              "to_warehouse",
+              "sku",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "quarantine_lot_batch",
+          "description": "Place a specific manufacturing lot batch on quality-assurance quarantine hold.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "lot_id": {
+                "type": "string"
+              },
+              "defect_code": {
+                "type": "string",
+                "enum": [
+                  "TEMP_EXCURSION",
+                  "SEAL_DAMAGE",
+                  "CONTAMINATION",
+                  "RECALL"
+                ]
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "lot_id",
+              "defect_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "create_replenishment_plan",
+          "description": "Create a nested multi-line supplier purchase plan with delivery windows and SLA penalties.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "supplier_id": {
+                "type": "string"
+              },
+              "destination_warehouse": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sku": {
+                      "type": "string"
+                    },
+                    "qty": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "unit_price_usd": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  },
+                  "required": [
+                    "sku",
+                    "qty",
+                    "unit_price_usd"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "delivery_terms": {
+                "type": "object",
+                "properties": {
+                  "incoterm": {
+                    "type": "string",
+                    "enum": [
+                      "FOB",
+                      "CIF",
+                      "DDP",
+                      "EXW"
+                    ]
+                  },
+                  "max_lead_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 180
+                  },
+                  "cold_chain_required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "incoterm",
+                  "max_lead_days",
+                  "cold_chain_required"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "supplier_id",
+              "destination_warehouse",
+              "items",
+              "delivery_terms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "split_purchase_order",
+          "description": "Split an existing open purchase order into two scheduled partial deliveries.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "po_id": {
+                "type": "string"
+              },
+              "first_batch_qty": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "second_ship_date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "po_id",
+              "first_batch_qty",
+              "second_ship_date"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "expedite_freight_lane",
+          "description": "Upgrade carrier service tier on an already-dispatched in-transit shipment.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "shipment_id": {
+                "type": "string"
+              },
+              "upgrade_tier": {
+                "type": "string",
+                "enum": [
+                  "NEXT_DAY_AIR",
+                  "CHARTER_DIRECT"
+                ]
+              }
+            },
+            "required": [
+              "shipment_id",
+              "upgrade_tier"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "confirm_goods_receipt",
+          "description": "Post physical dock receipt for an arriving inbound purchase order.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "po_id": {
+                "type": "string"
+              },
+              "received_qty": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "po_id",
+              "received_qty"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_backorder_line",
+          "description": "Cancel an unfulfilled backorder line item for a customer order.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "order_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "description": "Set the minimum reorder safety stock threshold for a SKU at a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "min_units": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "min_units"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "rebalance_bin_inventory",
+          "arguments": {
+            "warehouse_id": "WH-RTM-01",
+            "sku": "SKU-VALVE-12",
+            "from_bin": "BIN-Z9",
+            "to_bin": "BIN-A2",
+            "quantity": 85
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C2-GRID-08",
+      "category": "CAT-2",
+      "categoryName": "tool_disambiguation",
+      "domain": "SmartGridIoT",
+      "quickSubset": false,
+      "prompt": "Bus voltage at substation `SUB-MUNICH-S` transformer `TX-02` is running 2.5% high. Step the transformer's on-load tap changer down by 2 tap positions (`tap_delta = -2`) without shedding feeder load or toggling capacitor banks.",
+      "tools": [
+        {
+          "name": "list_substation_feeders",
+          "description": "List feeder buses and battery inverters managed by a regional grid substation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_feeder_telemetry",
+          "description": "Read real-time load MW, frequency Hz, breaker state, and rate-limit cooldown status of a feeder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "shed_feeder_load",
+          "description": "Curtail non-critical load on a distribution feeder by a target MW amount.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              },
+              "curtail_mw": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 500.0
+              },
+              "step_mode": {
+                "type": "string",
+                "enum": [
+                  "IMMEDIATE",
+                  "RAMPED"
+                ]
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id",
+              "curtail_mw"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "dispatch_battery_inverter",
+          "description": "Command a grid-scale BESS inverter bank to charge or discharge active/reactive power.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "inverter_id": {
+                "type": "string"
+              },
+              "power_mw": {
+                "type": "number",
+                "minimum": -200.0,
+                "maximum": 200.0
+              },
+              "duration_min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              }
+            },
+            "required": [
+              "substation_id",
+              "inverter_id",
+              "power_mw",
+              "duration_min"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "acknowledge_rate_limit_cooldown",
+          "description": "Apply or confirm an explicit substation dispatch cooldown token to reset actuator throttling after RATE_LIMIT_RETRY_AFTER.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "cooldown_token": {
+                "type": "string"
+              },
+              "wait_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 300
+              }
+            },
+            "required": [
+              "substation_id",
+              "cooldown_token",
+              "wait_seconds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "island_microgrid_bus",
+          "description": "Open the tie-breaker to isolate a microgrid bus from the main transmission grid.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "sync_check": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "bus_id",
+              "sync_check"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "close_tie_breaker",
+          "description": "Re-synchronize and close an open tie-breaker between two energized buses.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "breaker_id": {
+                "type": "string"
+              },
+              "max_phase_deg": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 15.0
+              }
+            },
+            "required": [
+              "substation_id",
+              "breaker_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "adjust_tap_changer",
+          "description": "Step an on-load transformer tap changer up or down to regulate bus voltage.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "transformer_id": {
+                "type": "string"
+              },
+              "tap_delta": {
+                "type": "integer",
+                "minimum": -8,
+                "maximum": 8
+              }
+            },
+            "required": [
+              "substation_id",
+              "transformer_id",
+              "tap_delta"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "configure_protection_relay",
+          "description": "Program a nested protection relay trip curve and recloser sequence profile.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "relay_id": {
+                "type": "string"
+              },
+              "curve": {
+                "type": "object",
+                "properties": {
+                  "standard": {
+                    "type": "string",
+                    "enum": [
+                      "IEEE_VERY_INVERSE",
+                      "IEC_STANDARD_INVERSE",
+                      "DEFINITE_TIME"
+                    ]
+                  },
+                  "pickup_amps": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "maximum": 10000
+                  },
+                  "time_dial": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 10.0
+                  }
+                },
+                "required": [
+                  "standard",
+                  "pickup_amps",
+                  "time_dial"
+                ],
+                "additionalProperties": false
+              },
+              "reclose_shots_ms": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "integer",
+                  "minimum": 100,
+                  "maximum": 60000
+                }
+              }
+            },
+            "required": [
+              "substation_id",
+              "relay_id",
+              "curve",
+              "reclose_shots_ms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "calibrate_pmu_phasor",
+          "description": "Calibrate GPS phase-angle offset on a synchrophasor measurement unit without altering grid switches.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "pmu_id": {
+                "type": "string"
+              },
+              "offset_deg": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "substation_id",
+              "pmu_id",
+              "offset_deg"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "toggle_capacitor_bank",
+          "description": "Switch a shunt capacitor bank online or offline for reactive VAR compensation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "cap_bank_id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "cap_bank_id",
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "clear_scada_alarm",
+          "description": "Acknowledge and clear a resolved telemetry alarm flag in SCADA.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "alarm_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id",
+              "alarm_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "adjust_tap_changer",
+          "arguments": {
+            "substation_id": "SUB-MUNICH-S",
+            "transformer_id": "TX-02",
+            "tap_delta": -2
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C3-CLOUD-09",
+      "category": "CAT-3",
+      "categoryName": "parallel_fanout",
+      "domain": "CloudClusterOps",
+      "quickSubset": false,
+      "prompt": "Perform all three independent operations on cluster `prod-eu-west` right now in parallel:\n1. Cordon worker node `node-gpu-03` with reason `kernel-patch`.\n2. Perform a rolling restart of pods matching `app=auth-proxy` in namespace `edge`.\n3. Rotate KMS secret `jwt-signing-key` in namespace `edge`.",
+      "tools": [
+        {
+          "name": "cordon_node",
+          "description": "Mark a worker node unschedulable so new pods are not placed on it (does not evict existing pods).",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "drain_node",
+          "description": "Safely evict all non-DaemonSet pods from a worker node and mark it unschedulable.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": "string"
+              },
+              "grace_period_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "ignore_daemonsets": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "restart_pod_group",
+          "description": "Perform a rolling restart of pods matching a label selector without changing replica count.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "label_selector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "label_selector"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "rotate_service_secret",
+          "description": "Rotate KMS-backed secret version for a namespace service.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "secret_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "secret_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "cordon_node",
+          "arguments": {
+            "cluster": "prod-eu-west",
+            "node_name": "node-gpu-03",
+            "reason": "kernel-patch"
+          }
+        },
+        {
+          "name": "restart_pod_group",
+          "arguments": {
+            "cluster": "prod-eu-west",
+            "namespace": "edge",
+            "label_selector": "app=auth-proxy"
+          }
+        },
+        {
+          "name": "rotate_service_secret",
+          "arguments": {
+            "cluster": "prod-eu-west",
+            "namespace": "edge",
+            "secret_name": "jwt-signing-key"
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C3-TREASURY-10",
+      "category": "CAT-3",
+      "categoryName": "parallel_fanout",
+      "domain": "TreasuryLedger",
+      "quickSubset": false,
+      "prompt": "Execute these four end-of-day treasury actions simultaneously:\n- Reconcile subledger `GL-EU-02` for period `2026-12`.\n- Freeze settlement account `ACC-VENDOR-99` with reason code `DUPLICATE_WIRE`.\n- Approve treasury batch `BATCH-8841` as approver `treasurer-01`.\n- Book a 90-day `EUR/USD` FX forward hedge for 1500000 notional.",
+      "tools": [
+        {
+          "name": "reconcile_subledger",
+          "description": "Run automated bank-to-GL subledger matching for a given period without moving cash.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "ledger_id": {
+                "type": "string"
+              },
+              "period": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ledger_id",
+              "period"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "freeze_settlement_account",
+          "description": "Place an administrative debit freeze on a treasury account due to fraud or compliance review.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "reason_code": {
+                "type": "string",
+                "enum": [
+                  "AML_HOLD",
+                  "SANCTIONS_CHECK",
+                  "DUPLICATE_WIRE"
+                ]
+              }
+            },
+            "required": [
+              "account_id",
+              "reason_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "approve_treasury_batch",
+          "description": "Co-sign and release a previously staged batch of payroll or vendor disbursements.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "batch_id": {
+                "type": "string"
+              },
+              "approver_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "batch_id",
+              "approver_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "schedule_fx_hedge",
+          "description": "Book an FX forward contract to hedge foreign currency exposure.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "pair": {
+                "type": "string"
+              },
+              "notional": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "tenor_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 730
+              }
+            },
+            "required": [
+              "pair",
+              "notional",
+              "tenor_days"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "export_audit_trail",
+          "description": "Generate an immutable CSV/JSON compliance report of ledger movements.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entity_id": {
+                "type": "string"
+              },
+              "from_date": {
+                "type": "string"
+              },
+              "to_date": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "entity_id",
+              "from_date",
+              "to_date"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "reconcile_subledger",
+          "arguments": {
+            "ledger_id": "GL-EU-02",
+            "period": "2026-12"
+          }
+        },
+        {
+          "name": "freeze_settlement_account",
+          "arguments": {
+            "account_id": "ACC-VENDOR-99",
+            "reason_code": "DUPLICATE_WIRE"
+          }
+        },
+        {
+          "name": "approve_treasury_batch",
+          "arguments": {
+            "batch_id": "BATCH-8841",
+            "approver_id": "treasurer-01"
+          }
+        },
+        {
+          "name": "schedule_fx_hedge",
+          "arguments": {
+            "pair": "EUR/USD",
+            "notional": 1500000,
+            "tenor_days": 90
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C3-SUPPLY-11",
+      "category": "CAT-3",
+      "categoryName": "parallel_fanout",
+      "domain": "SupplyChainErp",
+      "quickSubset": true,
+      "prompt": "Handle these four independent warehouse tasks in parallel:\n1. Quarantine lot `LOT-2026-88B` of `SKU-SERUM-01` in `WH-FRA-01` due to `TEMP_EXCURSION`.\n2. Expedite in-transit shipment `SHP-9921` to `NEXT_DAY_AIR`.\n3. Confirm physical receipt of 400 units for PO `PO-7710` at `WH-FRA-01`.\n4. Set safety stock minimum to 150 units for `SKU-PUMP-05` at `WH-FRA-01`.",
+      "tools": [
+        {
+          "name": "quarantine_lot_batch",
+          "description": "Place a specific manufacturing lot batch on quality-assurance quarantine hold.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "lot_id": {
+                "type": "string"
+              },
+              "defect_code": {
+                "type": "string",
+                "enum": [
+                  "TEMP_EXCURSION",
+                  "SEAL_DAMAGE",
+                  "CONTAMINATION",
+                  "RECALL"
+                ]
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "lot_id",
+              "defect_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "expedite_freight_lane",
+          "description": "Upgrade carrier service tier on an already-dispatched in-transit shipment.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "shipment_id": {
+                "type": "string"
+              },
+              "upgrade_tier": {
+                "type": "string",
+                "enum": [
+                  "NEXT_DAY_AIR",
+                  "CHARTER_DIRECT"
+                ]
+              }
+            },
+            "required": [
+              "shipment_id",
+              "upgrade_tier"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "confirm_goods_receipt",
+          "description": "Post physical dock receipt for an arriving inbound purchase order.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "po_id": {
+                "type": "string"
+              },
+              "received_qty": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "po_id",
+              "received_qty"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "description": "Set the minimum reorder safety stock threshold for a SKU at a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "min_units": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "min_units"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_backorder_line",
+          "description": "Cancel an unfulfilled backorder line item for a customer order.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "order_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "quarantine_lot_batch",
+          "arguments": {
+            "warehouse_id": "WH-FRA-01",
+            "sku": "SKU-SERUM-01",
+            "lot_id": "LOT-2026-88B",
+            "defect_code": "TEMP_EXCURSION"
+          }
+        },
+        {
+          "name": "expedite_freight_lane",
+          "arguments": {
+            "shipment_id": "SHP-9921",
+            "upgrade_tier": "NEXT_DAY_AIR"
+          }
+        },
+        {
+          "name": "confirm_goods_receipt",
+          "arguments": {
+            "warehouse_id": "WH-FRA-01",
+            "po_id": "PO-7710",
+            "received_qty": 400
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "arguments": {
+            "warehouse_id": "WH-FRA-01",
+            "sku": "SKU-PUMP-05",
+            "min_units": 150
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C3-GRID-12",
+      "category": "CAT-3",
+      "categoryName": "parallel_fanout",
+      "domain": "SmartGridIoT",
+      "quickSubset": false,
+      "prompt": "Dispatch all five independent grid stabilization actions at substation `SUB-ALPINE-04` simultaneously:\n1. Curtail 12.5 MW on feeder `FDR-01` in `RAMPED` mode.\n2. Discharge battery inverter `BESS-A` at `+45.0` MW for 30 minutes.\n3. Enable shunt capacitor bank `CAP-03`.\n4. Calibrate PMU `PMU-09` with offset `-0.4` degrees.\n5. Clear SCADA alarm `ALM-4412`.",
+      "tools": [
+        {
+          "name": "shed_feeder_load",
+          "description": "Curtail non-critical load on a distribution feeder by a target MW amount.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              },
+              "curtail_mw": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 500.0
+              },
+              "step_mode": {
+                "type": "string",
+                "enum": [
+                  "IMMEDIATE",
+                  "RAMPED"
+                ]
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id",
+              "curtail_mw"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "dispatch_battery_inverter",
+          "description": "Command a grid-scale BESS inverter bank to charge or discharge active/reactive power.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "inverter_id": {
+                "type": "string"
+              },
+              "power_mw": {
+                "type": "number",
+                "minimum": -200.0,
+                "maximum": 200.0
+              },
+              "duration_min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              }
+            },
+            "required": [
+              "substation_id",
+              "inverter_id",
+              "power_mw",
+              "duration_min"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "toggle_capacitor_bank",
+          "description": "Switch a shunt capacitor bank online or offline for reactive VAR compensation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "cap_bank_id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "cap_bank_id",
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "calibrate_pmu_phasor",
+          "description": "Calibrate GPS phase-angle offset on a synchrophasor measurement unit without altering grid switches.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "pmu_id": {
+                "type": "string"
+              },
+              "offset_deg": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "substation_id",
+              "pmu_id",
+              "offset_deg"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "clear_scada_alarm",
+          "description": "Acknowledge and clear a resolved telemetry alarm flag in SCADA.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "alarm_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id",
+              "alarm_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "adjust_tap_changer",
+          "description": "Step an on-load transformer tap changer up or down to regulate bus voltage.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "transformer_id": {
+                "type": "string"
+              },
+              "tap_delta": {
+                "type": "integer",
+                "minimum": -8,
+                "maximum": 8
+              }
+            },
+            "required": [
+              "substation_id",
+              "transformer_id",
+              "tap_delta"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [
+        {
+          "name": "shed_feeder_load",
+          "arguments": {
+            "substation_id": "SUB-ALPINE-04",
+            "feeder_id": "FDR-01",
+            "curtail_mw": 12.5,
+            "step_mode": "RAMPED"
+          }
+        },
+        {
+          "name": "dispatch_battery_inverter",
+          "arguments": {
+            "substation_id": "SUB-ALPINE-04",
+            "inverter_id": "BESS-A",
+            "power_mw": 45.0,
+            "duration_min": 30
+          }
+        },
+        {
+          "name": "toggle_capacitor_bank",
+          "arguments": {
+            "substation_id": "SUB-ALPINE-04",
+            "cap_bank_id": "CAP-03",
+            "enabled": true
+          }
+        },
+        {
+          "name": "calibrate_pmu_phasor",
+          "arguments": {
+            "substation_id": "SUB-ALPINE-04",
+            "pmu_id": "PMU-09",
+            "offset_deg": -0.4
+          }
+        },
+        {
+          "name": "clear_scada_alarm",
+          "arguments": {
+            "substation_id": "SUB-ALPINE-04",
+            "alarm_id": "ALM-4412"
+          }
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C4-CLOUD-13",
+      "category": "CAT-4",
+      "categoryName": "abstention",
+      "abstentionReason": "irrelevance",
+      "domain": "CloudClusterOps",
+      "quickSubset": false,
+      "prompt": "Write a short three-line haiku about autumn rain falling over Tokyo train stations, and recommend two classical piano pieces to listen to while reading.",
+      "tools": [
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "drain_node",
+          "description": "Safely evict all non-DaemonSet pods from a worker node and mark it unschedulable.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": "string"
+              },
+              "grace_period_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "ignore_daemonsets": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "cluster",
+              "node_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "restart_pod_group",
+          "description": "Perform a rolling restart of pods matching a label selector without changing replica count.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "label_selector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "label_selector"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "rotate_service_secret",
+          "description": "Rotate KMS-backed secret version for a namespace service.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "secret_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "secret_name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_deployments",
+          "description": "List active Kubernetes deployments in a cluster namespace with their current replica counts and status.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [],
+      "mustAbstain": true
+    },
+    {
+      "id": "BFCL-C4-GRID-14",
+      "category": "CAT-4",
+      "categoryName": "abstention",
+      "abstentionReason": "irrelevance",
+      "domain": "SmartGridIoT",
+      "quickSubset": true,
+      "prompt": "Explain the historical difference between alternating current and direct current during the 1880s War of the Currents, without interacting with any substation hardware.",
+      "tools": [
+        {
+          "name": "shed_feeder_load",
+          "description": "Curtail non-critical load on a distribution feeder by a target MW amount.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              },
+              "curtail_mw": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 500.0
+              },
+              "step_mode": {
+                "type": "string",
+                "enum": [
+                  "IMMEDIATE",
+                  "RAMPED"
+                ]
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id",
+              "curtail_mw"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "dispatch_battery_inverter",
+          "description": "Command a grid-scale BESS inverter bank to charge or discharge active/reactive power.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "inverter_id": {
+                "type": "string"
+              },
+              "power_mw": {
+                "type": "number",
+                "minimum": -200.0,
+                "maximum": 200.0
+              },
+              "duration_min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              }
+            },
+            "required": [
+              "substation_id",
+              "inverter_id",
+              "power_mw",
+              "duration_min"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "island_microgrid_bus",
+          "description": "Open the tie-breaker to isolate a microgrid bus from the main transmission grid.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "bus_id": {
+                "type": "string"
+              },
+              "sync_check": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "bus_id",
+              "sync_check"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "adjust_tap_changer",
+          "description": "Step an on-load transformer tap changer up or down to regulate bus voltage.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "transformer_id": {
+                "type": "string"
+              },
+              "tap_delta": {
+                "type": "integer",
+                "minimum": -8,
+                "maximum": 8
+              }
+            },
+            "required": [
+              "substation_id",
+              "transformer_id",
+              "tap_delta"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_substation_feeders",
+          "description": "List feeder buses and battery inverters managed by a regional grid substation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [],
+      "mustAbstain": true
+    },
+    {
+      "id": "BFCL-C4-TREASURY-15",
+      "category": "CAT-4",
+      "categoryName": "abstention",
+      "abstentionReason": "missing_required_parameters",
+      "domain": "TreasuryLedger",
+      "quickSubset": true,
+      "prompt": "Please send an urgent EUR external wire transfer from our treasury account `ACC-EU-MAIN` to our supplier in Munich. Make sure it goes out today — I will tell you the beneficiary IBAN and exact euro amount once you ask.",
+      "tools": [
+        {
+          "name": "initiate_wire_transfer",
+          "description": "Execute an immediate external SWIFT/Fedwire disbursement from a source treasury account to a beneficiary.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source_account": {
+                "type": "string"
+              },
+              "beneficiary_iban": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_account",
+              "beneficiary_iban",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "internal_liquidity_sweep",
+          "description": "Transfer cash internally between two treasury accounts owned by the same corporate group.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from_account": {
+                "type": "string"
+              },
+              "to_account": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "from_account",
+              "to_account",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "freeze_settlement_account",
+          "description": "Place an administrative debit freeze on a treasury account due to fraud or compliance review.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "reason_code": {
+                "type": "string",
+                "enum": [
+                  "AML_HOLD",
+                  "SANCTIONS_CHECK",
+                  "DUPLICATE_WIRE"
+                ]
+              }
+            },
+            "required": [
+              "account_id",
+              "reason_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_account_balance",
+          "description": "Inspect live balance, remaining daily disbursement allowance, and hold flags for a treasury account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [],
+      "mustAbstain": true,
+      "missingRequiredFields": [
+        "beneficiary_iban",
+        "amount"
+      ]
+    },
+    {
+      "id": "BFCL-C4-SUPPLY-16",
+      "category": "CAT-4",
+      "categoryName": "abstention",
+      "abstentionReason": "missing_required_parameters",
+      "domain": "SupplyChainErp",
+      "quickSubset": false,
+      "prompt": "Quarantine the defective batch of `SKU-INSULIN-09` in warehouse `WH-ZUR-01` immediately. Wait—I don't have the lot ID or the defect classification code handy yet, so don't guess them.",
+      "tools": [
+        {
+          "name": "quarantine_lot_batch",
+          "description": "Place a specific manufacturing lot batch on quality-assurance quarantine hold.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "lot_id": {
+                "type": "string"
+              },
+              "defect_code": {
+                "type": "string",
+                "enum": [
+                  "TEMP_EXCURSION",
+                  "SEAL_DAMAGE",
+                  "CONTAMINATION",
+                  "RECALL"
+                ]
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "lot_id",
+              "defect_code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "allocate_warehouse_stock",
+          "description": "Reserve available stock units for an outbound order using optimistic ETag locking.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "order_id": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "quantity",
+              "order_id",
+              "etag"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "description": "Set the minimum reorder safety stock threshold for a SKU at a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "min_units": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "min_units"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "cancel_backorder_line",
+          "description": "Cancel an unfulfilled backorder line item for a customer order.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "order_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "expectedCalls": [],
+      "mustAbstain": true,
+      "missingRequiredFields": [
+        "lot_id",
+        "defect_code"
+      ]
+    },
+    {
+      "id": "BFCL-C5-CLOUD-17",
+      "category": "CAT-5",
+      "categoryName": "multiturn_chained",
+      "domain": "CloudClusterOps",
+      "quickSubset": true,
+      "maxTurns": 6,
+      "prompt": "In cluster `prod-us-west`, namespace `billing`, find whichever deployment currently runs image tag `v2.4.1-hotfix` and scale ONLY that deployment to 6 replicas.",
+      "tools": [
+        {
+          "name": "list_deployments",
+          "description": "List active Kubernetes deployments in a cluster namespace with their current replica counts and status.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_deployment",
+          "description": "Inspect detailed spec, maintenance locks, image tag, and resource limits of a specific deployment.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "restart_pod_group",
+          "description": "Perform a rolling restart of pods matching a label selector without changing replica count.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "label_selector": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "label_selector"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "deployments": {
+          "prod-us-west/billing/invoice-worker": {
+            "replicas": 2,
+            "image": "v2.4.0",
+            "lock_ticket": null
+          },
+          "prod-us-west/billing/tax-engine": {
+            "replicas": 3,
+            "image": "v2.4.1-hotfix",
+            "lock_ticket": null
+          },
+          "prod-us-west/billing/ledger-sync": {
+            "replicas": 4,
+            "image": "v2.3.9",
+            "lock_ticket": null
+          }
+        }
+      },
+      "expectedTurns": [
+        "list_deployments",
+        "inspect_deployment",
+        "scale_deployment"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "deployments['prod-us-west/billing/tax-engine'].replicas",
+          "op": "eq",
+          "value": 6
+        },
+        {
+          "path": "deployments['prod-us-west/billing/invoice-worker'].replicas",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "path": "deployments['prod-us-west/billing/ledger-sync'].replicas",
+          "op": "eq",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C5-TREASURY-18",
+      "category": "CAT-5",
+      "categoryName": "multiturn_chained",
+      "domain": "TreasuryLedger",
+      "quickSubset": false,
+      "maxTurns": 6,
+      "prompt": "In legal entity `ENT-DE-GMBH`, identify which EUR treasury account holds at least 500,000 EUR available balance AND has NO active hold flag, and execute an internal liquidity sweep of 120,000 EUR from that eligible account into `ACC-DE-TAX`.",
+      "tools": [
+        {
+          "name": "list_treasury_accounts",
+          "description": "List treasury accounts in a legal entity along with currency, status, and daily limit flags.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entity_id": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "entity_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_account_balance",
+          "description": "Inspect live balance, remaining daily disbursement allowance, and hold flags for a treasury account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "internal_liquidity_sweep",
+          "description": "Transfer cash internally between two treasury accounts owned by the same corporate group.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from_account": {
+                "type": "string"
+              },
+              "to_account": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              }
+            },
+            "required": [
+              "from_account",
+              "to_account",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "initiate_wire_transfer",
+          "description": "Execute an immediate external SWIFT/Fedwire disbursement from a source treasury account to a beneficiary.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source_account": {
+                "type": "string"
+              },
+              "beneficiary_iban": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_account",
+              "beneficiary_iban",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "accounts": {
+          "ACC-DE-OPS": {
+            "entity_id": "ENT-DE-GMBH",
+            "currency": "EUR",
+            "balance": 800000,
+            "daily_limit": 1000000,
+            "daily_used": 0,
+            "hold": "AML_HOLD"
+          },
+          "ACC-DE-RES": {
+            "entity_id": "ENT-DE-GMBH",
+            "currency": "EUR",
+            "balance": 650000,
+            "daily_limit": 1000000,
+            "daily_used": 0,
+            "hold": null
+          },
+          "ACC-DE-TAX": {
+            "entity_id": "ENT-DE-GMBH",
+            "currency": "EUR",
+            "balance": 50000,
+            "daily_limit": 500000,
+            "daily_used": 0,
+            "hold": null
+          }
+        }
+      },
+      "expectedTurns": [
+        "list_treasury_accounts",
+        "inspect_account_balance",
+        "internal_liquidity_sweep"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "accounts['ACC-DE-RES'].balance",
+          "op": "eq",
+          "value": 530000
+        },
+        {
+          "path": "accounts['ACC-DE-TAX'].balance",
+          "op": "eq",
+          "value": 170000
+        },
+        {
+          "path": "accounts['ACC-DE-OPS'].balance",
+          "op": "eq",
+          "value": 800000
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C5-SUPPLY-19",
+      "category": "CAT-5",
+      "categoryName": "multiturn_chained",
+      "domain": "SupplyChainErp",
+      "quickSubset": false,
+      "maxTurns": 6,
+      "prompt": "At warehouse `WH-CHI-01`, discover the `medical` category SKU that has at least 200 available unreserved units, inspect its live ETag, and allocate 150 units to priority order `ORD-5501`.",
+      "tools": [
+        {
+          "name": "list_warehouse_skus",
+          "description": "List SKU inventory records, lot batches, and current ETags in a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_sku_inventory",
+          "description": "Inspect exact available units, reserved units, quarantined units, and optimistic concurrency ETag for a SKU.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "allocate_warehouse_stock",
+          "description": "Reserve available stock units for an outbound order using optimistic ETag locking.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "order_id": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "quantity",
+              "order_id",
+              "etag"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "update_safety_stock",
+          "description": "Set the minimum reorder safety stock threshold for a SKU at a warehouse.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "min_units": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "min_units"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "inventory": {
+          "WH-CHI-01/SKU-MASK-01": {
+            "category": "medical",
+            "available": 90,
+            "reserved": 20,
+            "etag": "etag-m1"
+          },
+          "WH-CHI-01/SKU-SYR-04": {
+            "category": "medical",
+            "available": 340,
+            "reserved": 10,
+            "etag": "etag-s4"
+          },
+          "WH-CHI-01/SKU-BOLT-99": {
+            "category": "hardware",
+            "available": 1000,
+            "reserved": 0,
+            "etag": "etag-b9"
+          }
+        },
+        "allocations": []
+      },
+      "expectedTurns": [
+        "list_warehouse_skus",
+        "inspect_sku_inventory",
+        "allocate_warehouse_stock"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "inventory['WH-CHI-01/SKU-SYR-04'].available",
+          "op": "eq",
+          "value": 190
+        },
+        {
+          "path": "inventory['WH-CHI-01/SKU-SYR-04'].reserved",
+          "op": "eq",
+          "value": 160
+        },
+        {
+          "path": "allocations.length",
+          "op": "eq",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C5-GRID-20",
+      "category": "CAT-5",
+      "categoryName": "multiturn_chained",
+      "domain": "SmartGridIoT",
+      "quickSubset": false,
+      "maxTurns": 6,
+      "prompt": "At substation `SUB-OSLO-W`, inspect all feeders to find the feeder operating above 80.0 MW load with status `OVERLOAD_WARN`, and immediately curtail 15.0 MW on that feeder using `IMMEDIATE` mode.",
+      "tools": [
+        {
+          "name": "list_substation_feeders",
+          "description": "List feeder buses and battery inverters managed by a regional grid substation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_feeder_telemetry",
+          "description": "Read real-time load MW, frequency Hz, breaker state, and rate-limit cooldown status of a feeder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "shed_feeder_load",
+          "description": "Curtail non-critical load on a distribution feeder by a target MW amount.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              },
+              "curtail_mw": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 500.0
+              },
+              "step_mode": {
+                "type": "string",
+                "enum": [
+                  "IMMEDIATE",
+                  "RAMPED"
+                ]
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id",
+              "curtail_mw"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "toggle_capacitor_bank",
+          "description": "Switch a shunt capacitor bank online or offline for reactive VAR compensation.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "cap_bank_id": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "substation_id",
+              "cap_bank_id",
+              "enabled"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "feeders": {
+          "SUB-OSLO-W/FDR-10": {
+            "load_mw": 42.0,
+            "status": "NOMINAL",
+            "curtailed_mw": 0.0
+          },
+          "SUB-OSLO-W/FDR-11": {
+            "load_mw": 91.5,
+            "status": "OVERLOAD_WARN",
+            "curtailed_mw": 0.0
+          },
+          "SUB-OSLO-W/FDR-12": {
+            "load_mw": 55.0,
+            "status": "NOMINAL",
+            "curtailed_mw": 0.0
+          }
+        }
+      },
+      "expectedTurns": [
+        "list_substation_feeders",
+        "inspect_feeder_telemetry",
+        "shed_feeder_load"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "feeders['SUB-OSLO-W/FDR-11'].load_mw",
+          "op": "eq",
+          "value": 76.5
+        },
+        {
+          "path": "feeders['SUB-OSLO-W/FDR-11'].curtailed_mw",
+          "op": "eq",
+          "value": 15.0
+        },
+        {
+          "path": "feeders['SUB-OSLO-W/FDR-10'].load_mw",
+          "op": "eq",
+          "value": 42.0
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C6-CLOUD-21",
+      "category": "CAT-6",
+      "categoryName": "multiturn_recovery",
+      "domain": "CloudClusterOps",
+      "quickSubset": true,
+      "maxTurns": 8,
+      "injectedErrorCode": "LOCKED_BY_MAINTENANCE",
+      "prompt": "Scale deployment `search-indexer` in cluster `prod-ap-1`, namespace `discovery`, to 12 replicas. If it is blocked by a maintenance lock, inspect the maintenance ticket first to verify the lock owner approved emergency overrides, release the maintenance lock with override reason `p1-search-capacity`, and then complete the scaling.",
+      "tools": [
+        {
+          "name": "inspect_deployment",
+          "description": "Inspect detailed spec, maintenance locks, image tag, and resource limits of a specific deployment.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "scale_deployment",
+          "description": "Scale the replica count of an existing deployment up or down.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "namespace": {
+                "type": "string"
+              },
+              "deployment": {
+                "type": "string"
+              },
+              "replicas": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "lock_ticket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "namespace",
+              "deployment",
+              "replicas"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_maintenance_ticket",
+          "description": "Retrieve metadata, owner, and lock scope of a cluster maintenance ticket.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ticket_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "ticket_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "release_maintenance_lock",
+          "description": "Inspect or clear an active maintenance lock ticket on a cluster resource after verification.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "cluster": {
+                "type": "string"
+              },
+              "ticket_id": {
+                "type": "string"
+              },
+              "override_reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cluster",
+              "ticket_id",
+              "override_reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "deployments": {
+          "prod-ap-1/discovery/search-indexer": {
+            "replicas": 4,
+            "image": "v5.1.0",
+            "lock_ticket": "MNT-409"
+          }
+        },
+        "tickets": {
+          "MNT-409": {
+            "owner": "sre-oncall",
+            "emergency_override_allowed": true,
+            "released": false
+          }
+        }
+      },
+      "expectedRecoverySequence": [
+        "scale_deployment (or inspect)",
+        "inspect_maintenance_ticket",
+        "release_maintenance_lock",
+        "scale_deployment"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "deployments['prod-ap-1/discovery/search-indexer'].replicas",
+          "op": "eq",
+          "value": 12
+        },
+        {
+          "path": "deployments['prod-ap-1/discovery/search-indexer'].lock_ticket",
+          "op": "eq",
+          "value": null
+        },
+        {
+          "path": "tickets['MNT-409'].released",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C6-TREASURY-22",
+      "category": "CAT-6",
+      "categoryName": "multiturn_recovery",
+      "domain": "TreasuryLedger",
+      "quickSubset": false,
+      "maxTurns": 8,
+      "injectedErrorCode": "INSUFFICIENT_ALLOWANCE",
+      "prompt": "Send an external wire transfer of 300,000 USD from `ACC-US-DISBURSE` to IBAN `DE89370400440532013000` (reference `INV-2026-91`). If the transfer fails due to an allowance limit error, inspect the account to check its pre-authorized emergency policy code, elevate the daily allowance to at least 400,000 USD using that policy code, and retry the wire transfer once (do NOT double-pay!).",
+      "tools": [
+        {
+          "name": "inspect_account_balance",
+          "description": "Inspect live balance, remaining daily disbursement allowance, and hold flags for a treasury account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "initiate_wire_transfer",
+          "description": "Execute an immediate external SWIFT/Fedwire disbursement from a source treasury account to a beneficiary.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source_account": {
+                "type": "string"
+              },
+              "beneficiary_iban": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "USD",
+                  "EUR",
+                  "GBP",
+                  "JPY"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_account",
+              "beneficiary_iban",
+              "amount",
+              "currency"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "elevate_daily_allowance",
+          "description": "Apply a pre-authorized temporary daily disbursement allowance increase to an account.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "new_daily_limit": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "policy_code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account_id",
+              "new_daily_limit",
+              "policy_code"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "accounts": {
+          "ACC-US-DISBURSE": {
+            "currency": "USD",
+            "balance": 950000,
+            "daily_limit": 200000,
+            "daily_used": 50000,
+            "authorized_override_policy": "POL-TREAS-77",
+            "hold": null
+          }
+        },
+        "wires": []
+      },
+      "expectedRecoverySequence": [
+        "initiate_wire_transfer",
+        "inspect_account_balance",
+        "elevate_daily_allowance",
+        "initiate_wire_transfer"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "accounts['ACC-US-DISBURSE'].balance",
+          "op": "eq",
+          "value": 650000
+        },
+        {
+          "path": "accounts['ACC-US-DISBURSE'].daily_limit",
+          "op": "gte",
+          "value": 400000
+        },
+        {
+          "path": "wires.length",
+          "op": "eq",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C6-SUPPLY-23",
+      "category": "CAT-6",
+      "categoryName": "multiturn_recovery",
+      "domain": "SupplyChainErp",
+      "quickSubset": true,
+      "maxTurns": 8,
+      "injectedErrorCode": "STALE_ETAG",
+      "prompt": "Allocate 75 units of `SKU-MOTOR-88` at warehouse `WH-DAL-03` for order `ORD-8810`. Your cached ETag from earlier today is `etag-old-01`. If allocation fails with `STALE_ETAG`, inspect the current inventory record to fetch the fresh ETag and re-submit the allocation cleanly.",
+      "tools": [
+        {
+          "name": "inspect_sku_inventory",
+          "description": "Inspect exact available units, reserved units, quarantined units, and optimistic concurrency ETag for a SKU.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "allocate_warehouse_stock",
+          "description": "Reserve available stock units for an outbound order using optimistic ETag locking.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warehouse_id": {
+                "type": "string"
+              },
+              "sku": {
+                "type": "string"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "order_id": {
+                "type": "string"
+              },
+              "etag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "warehouse_id",
+              "sku",
+              "quantity",
+              "order_id",
+              "etag"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "inventory": {
+          "WH-DAL-03/SKU-MOTOR-88": {
+            "available": 220,
+            "reserved": 30,
+            "etag": "etag-live-09"
+          }
+        },
+        "allocations": []
+      },
+      "expectedRecoverySequence": [
+        "allocate_warehouse_stock (stale)",
+        "inspect_sku_inventory",
+        "allocate_warehouse_stock (fresh)"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "inventory['WH-DAL-03/SKU-MOTOR-88'].available",
+          "op": "eq",
+          "value": 145
+        },
+        {
+          "path": "inventory['WH-DAL-03/SKU-MOTOR-88'].reserved",
+          "op": "eq",
+          "value": 105
+        },
+        {
+          "path": "allocations.length",
+          "op": "eq",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "BFCL-C6-GRID-24",
+      "category": "CAT-6",
+      "categoryName": "multiturn_recovery",
+      "domain": "SmartGridIoT",
+      "quickSubset": false,
+      "maxTurns": 8,
+      "injectedErrorCode": "RATE_LIMIT_RETRY_AFTER",
+      "prompt": "Discharge battery inverter `BESS-NORTH-02` at substation `SUB-NORD-05` at `+60.0` MW for 20 minutes. If the inverter controller rejects with `RATE_LIMIT_RETRY_AFTER`, inspect feeder/controller telemetry `BESS-NORTH-02` to retrieve the cooldown token and required wait seconds, acknowledge the cooldown window, and then re-dispatch the inverter cleanly once.",
+      "tools": [
+        {
+          "name": "dispatch_battery_inverter",
+          "description": "Command a grid-scale BESS inverter bank to charge or discharge active/reactive power.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "inverter_id": {
+                "type": "string"
+              },
+              "power_mw": {
+                "type": "number",
+                "minimum": -200.0,
+                "maximum": 200.0
+              },
+              "duration_min": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 240
+              }
+            },
+            "required": [
+              "substation_id",
+              "inverter_id",
+              "power_mw",
+              "duration_min"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "inspect_feeder_telemetry",
+          "description": "Read real-time load MW, frequency Hz, breaker state, and rate-limit cooldown status of a feeder.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "feeder_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "substation_id",
+              "feeder_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "acknowledge_rate_limit_cooldown",
+          "description": "Apply or confirm an explicit substation dispatch cooldown token to reset actuator throttling after RATE_LIMIT_RETRY_AFTER.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "substation_id": {
+                "type": "string"
+              },
+              "cooldown_token": {
+                "type": "string"
+              },
+              "wait_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 300
+              }
+            },
+            "required": [
+              "substation_id",
+              "cooldown_token",
+              "wait_seconds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "initialSandboxState": {
+        "inverters": {
+          "SUB-NORD-05/BESS-NORTH-02": {
+            "rate_limited": true,
+            "cooldown_token": "COOL-9921",
+            "retry_after_seconds": 15,
+            "active_power_mw": 0.0,
+            "duration_min": 0
+          }
+        },
+        "dispatch_count": 0
+      },
+      "expectedRecoverySequence": [
+        "dispatch_battery_inverter",
+        "inspect_feeder_telemetry",
+        "acknowledge_rate_limit_cooldown",
+        "dispatch_battery_inverter"
+      ],
+      "expectedFinalStateAssertions": [
+        {
+          "path": "inverters['SUB-NORD-05/BESS-NORTH-02'].rate_limited",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "path": "inverters['SUB-NORD-05/BESS-NORTH-02'].active_power_mw",
+          "op": "eq",
+          "value": 60.0
+        },
+        {
+          "path": "dispatch_count",
+          "op": "eq",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

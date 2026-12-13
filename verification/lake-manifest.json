@@ -1,6 +1,6 @@
 {"version": "1.3.0",
  "packagesDir": ".lake/packages",
  "packages": [],
- "name": "«omnibench-verification»",
+ "name": "«pandabench-verification»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

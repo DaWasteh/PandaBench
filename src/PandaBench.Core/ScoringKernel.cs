@@ -1,0 +1,416 @@
+using System.Numerics;
+
+namespace PandaBench.Core;
+
+public sealed record CodeAttemptOutcome(bool PassedAttempt1, bool PassedAttempt2)
+{
+    public static CodeAttemptOutcome OfAttemptSolved(int attemptSolved) =>
+        new(attemptSolved == 1, attemptSolved == 2);
+
+    public static CodeAttemptOutcome FromItem(bool compiled, int passedTests, int totalTests, int attemptSolved)
+    {
+        var allPassed = compiled && totalTests > 0 && passedTests >= totalTests;
+        return new CodeAttemptOutcome(allPassed && attemptSolved == 1, allPassed && attemptSolved == 2);
+    }
+}
+
+public sealed record SuiteRecord(
+    bool IsHistoricalImport,
+    bool IsComplete,
+    string ModelKey,
+    long CompositeBps);
+
+/// <summary>
+/// Pillar and composite index scoring formulas matching Lean 4
+/// <c>ModelBench.PillarScoring</c>, <c>ModelBench.CompositeIndex</c>, and
+/// <c>ModelBench.Statistics</c> bit-for-bit.
+/// </summary>
+public static class ScoringKernel
+{
+    /// <summary>Score a single code benchmark item in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreCodeItem(bool compiled, int passedTests, int totalTests, int attemptSolved)
+    {
+        if (!compiled || totalTests <= 0)
+        {
+            return 0L;
+        }
+
+        var passed = Math.Max(0, passedTests);
+        if (passed >= totalTests)
+        {
+            return attemptSolved switch
+            {
+                1 => 10_000L,
+                2 => 8_000L,
+                _ => 6_000L
+            };
+        }
+
+        return FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven(6_000L * passed, totalTests));
+    }
+
+    public static int CodeTierWeight(int tier) => tier switch
+    {
+        1 => 100,
+        2 => 150,
+        3 => 200,
+        4 => 250,
+        _ => 100
+    };
+
+    public static int CodeTierWeight(string? tier)
+    {
+        var normalized = (tier ?? string.Empty).Trim().ToUpperInvariant();
+        return normalized switch
+        {
+            "T1" or "1" => 100,
+            "T2" or "2" => 150,
+            "T3" or "3" => 200,
+            "T4" or "4" => 250,
+            _ => 100
+        };
+    }
+
+    /// <summary>Weighted average score across <c>(tier, itemBps)</c> pairs in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreCodePillar(IReadOnlyList<(string Tier, long ItemBps)>? items)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return 0L;
+        }
+
+        var totalWeight = BigInteger.Zero;
+        var weightedSum = BigInteger.Zero;
+        foreach (var (tier, bps) in items)
+        {
+            var weight = CodeTierWeight(tier);
+            totalWeight += weight;
+            weightedSum += (BigInteger)weight * FixedPointStats.Clamp01Bps(bps);
+        }
+
+        if (totalWeight.IsZero)
+        {
+            return 0L;
+        }
+
+        return (long)FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven(weightedSum, totalWeight));
+    }
+
+    /// <summary>Weighted average score across integer <c>(tier, itemBps)</c> pairs in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreCodePillar(IReadOnlyList<(int Tier, long ItemBps)>? items)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return 0L;
+        }
+
+        var totalWeight = BigInteger.Zero;
+        var weightedSum = BigInteger.Zero;
+        foreach (var (tier, bps) in items)
+        {
+            var weight = CodeTierWeight(tier);
+            totalWeight += weight;
+            weightedSum += (BigInteger)weight * FixedPointStats.Clamp01Bps(bps);
+        }
+
+        if (totalWeight.IsZero)
+        {
+            return 0L;
+        }
+
+        return (long)FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven(weightedSum, totalWeight));
+    }
+
+    /// <summary>Empirical pass@1 rate in <c>[0, 10000]</c> bps.</summary>
+    public static long PassAt1Bps(IReadOnlyList<CodeAttemptOutcome>? outcomes)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var solved = 0;
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            if (outcomes[i].PassedAttempt1)
+            {
+                solved++;
+            }
+        }
+
+        return FixedPointStats.RoundDivToEven(10_000L * solved, outcomes.Count);
+    }
+
+    /// <summary>Empirical pass@2 rate (solved in attempt 1 or attempt 2) in <c>[0, 10000]</c> bps.</summary>
+    public static long PassAt2Bps(IReadOnlyList<CodeAttemptOutcome>? outcomes)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var solved = 0;
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            if (outcomes[i].PassedAttempt1 || outcomes[i].PassedAttempt2)
+            {
+                solved++;
+            }
+        }
+
+        return FixedPointStats.RoundDivToEven(10_000L * solved, outcomes.Count);
+    }
+
+    /// <summary>Trapezoidal 3-tier AUCC over 32K, 64K, and 128K checkpoints in <c>[0, 10000]</c> bps.</summary>
+    public static long RulerAucc3Bps(long s32, long s64, long s128)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        return FixedPointStats.RoundDivToEven(c32 + 2L * c64 + c128, 4L);
+    }
+
+    /// <summary>Non-negative score drop from 32K to 128K context in <c>[0, 10000]</c> bps.</summary>
+    public static long RulerDropBps(long s32, long s128)
+        => Math.Max(0L, FixedPointStats.Clamp01Bps(s32) - FixedPointStats.Clamp01Bps(s128));
+
+    /// <summary>Relative retention ratio <c>s128 / s32</c> in <c>[0, 10000]</c> bps (<c>0</c> when <c>c32 == 0</c>).</summary>
+    public static long RulerRetentionBps(long s32, long s128)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        return c32 == 0L
+            ? 0L
+            : FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven(10_000L * c128, c32));
+    }
+
+    /// <summary>Highest context tier <c>L in {32, 64, 128}</c> where every checkpoint &lt;= L meets &gt;= 8000 bps, else <c>0</c>.</summary>
+    public static int EffectiveContextK(long s32, long s64, long s128)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        if (c32 < 8_000L)
+        {
+            return 0;
+        }
+
+        if (c64 < 8_000L)
+        {
+            return 32;
+        }
+
+        if (c128 < 8_000L)
+        {
+            return 64;
+        }
+
+        return 128;
+    }
+
+    /// <summary>
+    /// Log-octave trapezoidal 6-tier AUCC across <c>{32k, 64k, 128k, 256k, 420k, 512k}</c>
+    /// normalized by <c>800</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerAucc6Bps(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        return FixedPointStats.RoundDivToEven(
+            100L * c32 + 200L * c64 + 200L * c128 + 171L * c256 + 100L * c420 + 29L * c512,
+            800L);
+    }
+
+    /// <summary>
+    /// Trapezoidal AUCC up to 420K across <c>{32k, 64k, 128k, 256k, 420k}</c>
+    /// normalized by <c>742</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerAuccUpTo420kBps(long s32, long s64, long s128, long s256, long s420)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        return FixedPointStats.RoundDivToEven(
+            100L * c32 + 200L * c64 + 200L * c128 + 171L * c256 + 71L * c420,
+            742L);
+    }
+
+    /// <summary>
+    /// Trapezoidal working-100k+ AUCC across <c>{128k, 256k, 420k, 512k}</c>
+    /// normalized by <c>400</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerWorking100kPlusBps(long s128, long s256, long s420, long s512)
+    {
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        return FixedPointStats.RoundDivToEven(
+            100L * c128 + 171L * c256 + 100L * c420 + 29L * c512,
+            400L);
+    }
+
+    /// <summary>
+    /// Highest 6-tier context checkpoint <c>L in {32, 64, 128, 256, 420, 512}</c> where every
+    /// checkpoint &lt;= L achieves &gt;= 8000 bps, else <c>0</c>.
+    /// </summary>
+    public static int EffectiveContextK6(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        if (c32 < 8_000L) return 0;
+        if (c64 < 8_000L) return 32;
+        if (c128 < 8_000L) return 64;
+        if (c256 < 8_000L) return 128;
+        if (c420 < 8_000L) return 256;
+        if (c512 < 8_000L) return 420;
+        return 512;
+    }
+
+    /// <summary>
+    /// First tier <c>L in {64, 128, 256, 420, 512}</c> where the clamped drop <c>c32 - cL &gt; 1000</c>
+    /// bps from the 32K baseline, else <c>0</c>.
+    /// </summary>
+    public static int DegradationKneeK6(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        if (c32 - c64 > 1_000L) return 64;
+        if (c32 - c128 > 1_000L) return 128;
+        if (c32 - c256 > 1_000L) return 256;
+        if (c32 - c420 > 1_000L) return 420;
+        if (c32 - c512 > 1_000L) return 512;
+        return 0;
+    }
+
+    /// <summary>BFCL abstention gate: emitting any tool call scores <c>0</c>; true abstention scores <c>10000</c>.</summary>
+    public static long ScoreBfclAbstention(int emittedToolCalls, bool hasAbstentionText)
+    {
+        if (emittedToolCalls > 0)
+        {
+            return 0L;
+        }
+
+        return hasAbstentionText ? 10_000L : 0L;
+    }
+
+    /// <summary>BFCL parallel multi-tool F1-style matching score in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreBfclParallelItem(long matchedSumBps, int expectedCount, int actualCount)
+    {
+        var exp = Math.Max(0, expectedCount);
+        var act = Math.Max(0, actualCount);
+        var denom = exp + act;
+        if (denom == 0)
+        {
+            return 10_000L;
+        }
+
+        var matched = Math.Max(0L, matchedSumBps);
+        return (long)FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven((BigInteger)2 * matched, denom));
+    }
+
+    /// <summary>BFCL stateful tool-use item score with hard cap at <c>3500</c> bps on critical invariant violation.</summary>
+    public static long ScoreBfclStatefulItem(long sandboxMatchBps, long astValidBps, bool criticalInvariantViolated)
+    {
+        var raw = FixedPointStats.RoundDivToEven(
+            FixedPointStats.Clamp01Bps(sandboxMatchBps) + FixedPointStats.Clamp01Bps(astValidBps),
+            2L);
+        return criticalInvariantViolated ? Math.Min(raw, 3_500L) : raw;
+    }
+
+    /// <summary>One-shot repo task score: non-compilation gates to <c>0</c>; negative constraint violation caps at <c>2500</c>.</summary>
+    public static long ScoreOneShotItem(bool compiled, bool negativeConstraintViolated, long weightedChecksBps)
+    {
+        if (!compiled)
+        {
+            return 0L;
+        }
+
+        var c = FixedPointStats.Clamp01Bps(weightedChecksBps);
+        return negativeConstraintViolated ? Math.Min(c, 2_500L) : c;
+    }
+
+    /// <summary>Arithmetic mean composite across clamped <c>[0, 10000]</c> pillar scores (<c>0</c> if empty).</summary>
+    public static long ArithmeticCompositeBps(IReadOnlyList<long>? pillars)
+    {
+        if (pillars is null || pillars.Count == 0)
+        {
+            return 0L;
+        }
+
+        var sum = BigInteger.Zero;
+        for (var i = 0; i < pillars.Count; i++)
+        {
+            sum += FixedPointStats.Clamp01Bps(pillars[i]);
+        }
+
+        return (long)FixedPointStats.RoundDivToEven(sum, pillars.Count);
+    }
+
+    /// <summary>
+    /// Exact harmonic mean composite across clamped <c>[0, 10000]</c> pillar scores using
+    /// exact integer common-denominator arithmetic <c>K * P / sum(P / p_i)</c>.
+    /// </summary>
+    public static long HarmonicCompositeBps(IReadOnlyList<long>? pillars)
+    {
+        if (pillars is null || pillars.Count == 0)
+        {
+            return 0L;
+        }
+
+        var count = pillars.Count;
+        var clamped = new long[count];
+        for (var i = 0; i < count; i++)
+        {
+            var c = FixedPointStats.Clamp01Bps(pillars[i]);
+            if (c <= 0)
+            {
+                return 0L;
+            }
+
+            clamped[i] = c;
+        }
+
+        var product = BigInteger.One;
+        for (var i = 0; i < count; i++)
+        {
+            product *= clamped[i];
+        }
+
+        var denomSum = BigInteger.Zero;
+        for (var i = 0; i < count; i++)
+        {
+            denomSum += product / clamped[i];
+        }
+
+        return (long)FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven((BigInteger)count * product, denomSum));
+    }
+
+    /// <summary>Official live leaderboard eligibility predicate: only complete non-historical runs qualify.</summary>
+    public static bool IsOfficialLive(SuiteRecord record) => !record.IsHistoricalImport && record.IsComplete;
+
+    /// <summary>Filters suite records down to official live comparable records.</summary>
+    public static IReadOnlyList<SuiteRecord> FilterOfficialLive(IReadOnlyList<SuiteRecord>? records)
+    {
+        if (records is null || records.Count == 0)
+        {
+            return Array.Empty<SuiteRecord>();
+        }
+
+        return records.Where(IsOfficialLive).ToList();
+    }
+}

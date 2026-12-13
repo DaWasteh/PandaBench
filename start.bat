@@ -3,9 +3,9 @@ setlocal EnableExtensions
 
 pushd "%~dp0" >nul || exit /b 1
 
-set "APP_EXE=%~dp0src\OmniBench.App\bin\Release\net10.0-windows\OmniBench.App.exe"
+set "APP_EXE=%~dp0src\PandaBench.App\bin\Release\net10.0-windows\PandaBench.App.exe"
 if not exist "%APP_EXE%" (
-    echo Baue OmniBench Release-Build...
+    echo Baue PandaBench Release-Build...
     call "%~dp0setup.bat"
     if errorlevel 1 (
         popd >nul

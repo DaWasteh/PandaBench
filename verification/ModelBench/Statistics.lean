@@ -973,7 +973,7 @@ theorem holmBonferroni_ge_input (pValues : List Int) (i : Nat) (hi : i < pValues
 
 /-! ### Pipeline Isolation (`SuiteRecord` & Official Live Filtering) -/
 
-/-- Run record stored in the OmniBench benchmark database / report pipeline. -/
+/-- Run record stored in the PandaBench benchmark database / report pipeline. -/
 structure SuiteRecord where
   isHistoricalImport : Bool
   isComplete : Bool

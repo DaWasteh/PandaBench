@@ -245,7 +245,7 @@ private theorem sumInt_eq_sumNat_natAbs (cs : List Int) (hpos : ∀ c ∈ cs, 0 
     rw [ih hrest, Int.natCast_add]
     omega
 
-/-- Fundamental AM-HM inequality for OmniBench composites: harmonic mean never exceeds arithmetic mean. -/
+/-- Fundamental AM-HM inequality for PandaBench composites: harmonic mean never exceeds arithmetic mean. -/
 theorem am_hm_composite (ps : List Int) :
     harmonicCompositeBps ps ≤ arithmeticCompositeBps ps := by
   have harith := arithmeticComposite_bounds ps

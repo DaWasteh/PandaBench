@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PandaBench.App/PandaBench.App.csproj" />
+    <Project Path="src/PandaBench.Cli/PandaBench.Cli.csproj" />
+    <Project Path="src/PandaBench.Core/PandaBench.Core.csproj" />
+    <Project Path="src/PandaBench.Tests/PandaBench.Tests.csproj" />
+  </Folder>
+</Solution>
