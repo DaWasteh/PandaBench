@@ -42,6 +42,10 @@ public sealed class VerificationCaseEnvelope
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VerificationRulerCtxCase? RulerCtx { get; init; }
 
+    [JsonPropertyName("rulerCtx6")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VerificationRulerCtx6Case? RulerCtx6 { get; init; }
+
     [JsonPropertyName("pillarScores")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VerificationPillarScoresCase? PillarScores { get; init; }
@@ -171,6 +175,48 @@ public sealed class VerificationRulerCtxCase
 
     [JsonPropertyName("expectedEffectiveContextK")]
     public int ExpectedEffectiveContextK { get; init; }
+}
+
+public sealed class VerificationRulerCtx6Case
+{
+    [JsonPropertyName("score32kBps")]
+    public long Score32kBps { get; init; }
+
+    [JsonPropertyName("score64kBps")]
+    public long Score64kBps { get; init; }
+
+    [JsonPropertyName("score128kBps")]
+    public long Score128kBps { get; init; }
+
+    [JsonPropertyName("score256kBps")]
+    public long Score256kBps { get; init; }
+
+    [JsonPropertyName("score420kBps")]
+    public long Score420kBps { get; init; }
+
+    [JsonPropertyName("score512kBps")]
+    public long Score512kBps { get; init; }
+
+    [JsonPropertyName("expectedAucc6Bps")]
+    public long ExpectedAucc6Bps { get; init; }
+
+    [JsonPropertyName("expectedAuccUpTo420kBps")]
+    public long ExpectedAuccUpTo420kBps { get; init; }
+
+    [JsonPropertyName("expectedWorking100kPlusBps")]
+    public long ExpectedWorking100kPlusBps { get; init; }
+
+    [JsonPropertyName("expectedDrop512kBps")]
+    public long ExpectedDrop512kBps { get; init; }
+
+    [JsonPropertyName("expectedRetention512kBps")]
+    public long ExpectedRetention512kBps { get; init; }
+
+    [JsonPropertyName("expectedEffectiveContextK6")]
+    public int ExpectedEffectiveContextK6 { get; init; }
+
+    [JsonPropertyName("expectedDegradationKneeK6")]
+    public int ExpectedDegradationKneeK6 { get; init; }
 }
 
 public sealed class VerificationPillarScoresCase

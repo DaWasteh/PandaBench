@@ -95,6 +95,13 @@ public static class VerificationSuiteExporter
         cases.Add(BuildRulerCtx("zero_at_32k", 0, 9000, 9000));
         cases.Add(BuildRulerCtx("half_to_even_aucc_and_retention", 8000, 8001, 8002));
 
+        // 8b. ruler_ctx6 (5 cases)
+        cases.Add(BuildRulerCtx6("perfect_512k", 10000, 10000, 10000, 10000, 10000, 10000));
+        cases.Add(BuildRulerCtx6("gradual_drop_knee_256k", 9600, 9200, 8800, 8200, 7400, 6100));
+        cases.Add(BuildRulerCtx6("sharp_cliff_420k", 9500, 9300, 9000, 8600, 3200, 1500));
+        cases.Add(BuildRulerCtx6("zero_32k_baseline", 0, 9000, 9000, 8500, 8000, 7500));
+        cases.Add(BuildRulerCtx6("clamped_negative_and_boundary", 12000, 9000, 9000, 8000, 8999, -300));
+
         // 9. pillar_scores (6 cases covering all 4 sections individually and combined)
         cases.Add(BuildCodeHybridPillarCase("code_hybrid_all_tiers", [
             ("T1", true, 5, 5, 1),
@@ -324,6 +331,38 @@ public static class VerificationSuiteExporter
                 ExpectedDropBps = ScoringKernel.RulerDropBps(s32, s128),
                 ExpectedRetentionBps = ScoringKernel.RulerRetentionBps(s32, s128),
                 ExpectedEffectiveContextK = ScoringKernel.EffectiveContextK(s32, s64, s128)
+            }
+        };
+    }
+
+    private static VerificationCaseEnvelope BuildRulerCtx6(
+        string caseId,
+        long s32,
+        long s64,
+        long s128,
+        long s256,
+        long s420,
+        long s512)
+    {
+        return new VerificationCaseEnvelope
+        {
+            CaseKind = "ruler_ctx6",
+            CaseId = caseId,
+            RulerCtx6 = new VerificationRulerCtx6Case
+            {
+                Score32kBps = s32,
+                Score64kBps = s64,
+                Score128kBps = s128,
+                Score256kBps = s256,
+                Score420kBps = s420,
+                Score512kBps = s512,
+                ExpectedAucc6Bps = ScoringKernel.RulerAucc6Bps(s32, s64, s128, s256, s420, s512),
+                ExpectedAuccUpTo420kBps = ScoringKernel.RulerAuccUpTo420kBps(s32, s64, s128, s256, s420),
+                ExpectedWorking100kPlusBps = ScoringKernel.RulerWorking100kPlusBps(s128, s256, s420, s512),
+                ExpectedDrop512kBps = ScoringKernel.RulerDropBps(s32, s512),
+                ExpectedRetention512kBps = ScoringKernel.RulerRetentionBps(s32, s512),
+                ExpectedEffectiveContextK6 = ScoringKernel.EffectiveContextK6(s32, s64, s128, s256, s420, s512),
+                ExpectedDegradationKneeK6 = ScoringKernel.DegradationKneeK6(s32, s64, s128, s256, s420, s512)
             }
         };
     }

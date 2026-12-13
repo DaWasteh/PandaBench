@@ -208,6 +208,95 @@ public static class ScoringKernel
         return 128;
     }
 
+    /// <summary>
+    /// Log-octave trapezoidal 6-tier AUCC across <c>{32k, 64k, 128k, 256k, 420k, 512k}</c>
+    /// normalized by <c>800</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerAucc6Bps(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        return FixedPointStats.RoundDivToEven(
+            100L * c32 + 200L * c64 + 200L * c128 + 171L * c256 + 100L * c420 + 29L * c512,
+            800L);
+    }
+
+    /// <summary>
+    /// Trapezoidal AUCC up to 420K across <c>{32k, 64k, 128k, 256k, 420k}</c>
+    /// normalized by <c>742</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerAuccUpTo420kBps(long s32, long s64, long s128, long s256, long s420)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        return FixedPointStats.RoundDivToEven(
+            100L * c32 + 200L * c64 + 200L * c128 + 171L * c256 + 71L * c420,
+            742L);
+    }
+
+    /// <summary>
+    /// Trapezoidal working-100k+ AUCC across <c>{128k, 256k, 420k, 512k}</c>
+    /// normalized by <c>400</c> in <c>[0, 10000]</c> bps.
+    /// </summary>
+    public static long RulerWorking100kPlusBps(long s128, long s256, long s420, long s512)
+    {
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        return FixedPointStats.RoundDivToEven(
+            100L * c128 + 171L * c256 + 100L * c420 + 29L * c512,
+            400L);
+    }
+
+    /// <summary>
+    /// Highest 6-tier context checkpoint <c>L in {32, 64, 128, 256, 420, 512}</c> where every
+    /// checkpoint &lt;= L achieves &gt;= 8000 bps, else <c>0</c>.
+    /// </summary>
+    public static int EffectiveContextK6(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        if (c32 < 8_000L) return 0;
+        if (c64 < 8_000L) return 32;
+        if (c128 < 8_000L) return 64;
+        if (c256 < 8_000L) return 128;
+        if (c420 < 8_000L) return 256;
+        if (c512 < 8_000L) return 420;
+        return 512;
+    }
+
+    /// <summary>
+    /// First tier <c>L in {64, 128, 256, 420, 512}</c> where the clamped drop <c>c32 - cL &gt; 1000</c>
+    /// bps from the 32K baseline, else <c>0</c>.
+    /// </summary>
+    public static int DegradationKneeK6(long s32, long s64, long s128, long s256, long s420, long s512)
+    {
+        var c32 = FixedPointStats.Clamp01Bps(s32);
+        var c64 = FixedPointStats.Clamp01Bps(s64);
+        var c128 = FixedPointStats.Clamp01Bps(s128);
+        var c256 = FixedPointStats.Clamp01Bps(s256);
+        var c420 = FixedPointStats.Clamp01Bps(s420);
+        var c512 = FixedPointStats.Clamp01Bps(s512);
+        if (c32 - c64 > 1_000L) return 64;
+        if (c32 - c128 > 1_000L) return 128;
+        if (c32 - c256 > 1_000L) return 256;
+        if (c32 - c420 > 1_000L) return 420;
+        if (c32 - c512 > 1_000L) return 512;
+        return 0;
+    }
+
     /// <summary>BFCL abstention gate: emitting any tool call scores <c>0</c>; true abstention scores <c>10000</c>.</summary>
     public static long ScoreBfclAbstention(int emittedToolCalls, bool hasAbstentionText)
     {
