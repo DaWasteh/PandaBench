@@ -1,0 +1,56 @@
+Create a complete, self-contained 3D physics-driven splatter skateboarding game in a single C++20 source file.
+
+1. STRICT ZERO-EXTERNAL-LIBRARY CONSTRAINT:
+- Everything must live in ONE single `.cpp` file with ZERO third-party or external libraries.
+- Do NOT use Raylib, SDL2, GLFW, GLEW, GLAD, GLM, Bullet, Box2D, PhysX, OpenAL, stb_image, ImGui, or any external headers/frameworks.
+- Use ONLY the C++ Standard Library and native OS system APIs:
+  - On Windows: Win32 (`windows.h`, `mmsystem.h`) + native `GL/gl.h` (`opengl32.lib`, `gdi32.lib`, `user32.lib`, `winmm.lib`), loading any needed modern GL extensions manually via `wglGetProcAddress` if required, OR pure legacy/procedural OpenGL.
+  - On Linux (if targeting Linux): X11/GLX + native OpenGL + ALSA/OSS.
+- Write EVERYTHING from scratch inside this single file:
+  - Complete 3D math library (Vec3, Mat4, Quaternions, AABB/OBB/Capsule/Ray intersections).
+  - Custom fixed-timestep physics & ragdoll engine.
+  - Procedural 3D meshes, procedural surface textures, a built-in bitmap/vector font renderer, and a procedural PCM audio synthesizer.
+- Provide the exact single-line native compiler command (e.g., MSVC `cl` or `g++`) at the end, and ensure it compiles cleanly with zero errors.
+
+2. REALISTIC PHYSICS ENGINE (FROM SCRATCH):
+- Implement a deterministic fixed-timestep physics loop (e.g., 120 Hz or 240 Hz with sub-stepping) decoupled from render FPS.
+- Rigid-Body Dynamics: True mass, moment of inertia, linear & angular velocity, gravity, air resistance, surface friction (rolling vs. sliding/powerslide), and restitution (bounciness).
+- Skateboard Physics:
+  - Lean-based truck steering with realistic turning radius and speed-dependent stability.
+  - Conservation of momentum and surface-normal projection on curved quarter pipes, banks, and ramps (entry speed directly dictates launch height and trajectory; landing misaligned with the ramp slope transfers lateral impact force).
+  - True Ollie physics (tail pop impulse + jump transfer) and independent 3D rigid-body simulation for the skateboard during flip tricks and after bails—the board must bounce, tumble, spin, and physically collide with ramps, walls, cars, and pedestrians.
+- Articulated 3D Ragdoll Physics (Skater & NPCs):
+  - Build a multi-body constraint/Verlet ragdoll system (pelvis, torso, head, upper/lower arms, upper/lower legs) with realistic joint angle limits, bone length constraints, and ground/world collision.
+  - Every joint must track stress/impulse forces; exceeding a joint's breaking threshold physically snaps the joint.
+
+3. GRAPHIC SPLATTER & GORE SYSTEM ("HALL OF MEAT" MEETS GRINDHOUSE):
+- Impact-Driven Gore & Dismemberment:
+  - High-speed bails, slamming into handrails, ledges, concrete walls, or colliding with moving traffic must transition the skater seamlessly into full ragdoll physics.
+  - Extreme impact impulses fracture bones (with an optional anatomical "broken bone / internal damage" readout) and sever limbs/heads at broken ragdoll joints, sending detached body parts tumbling independently with their own physics.
+  - Plowing into pedestrians at high speed, launching a tumbling skateboard into them, or knocking them into oncoming traffic triggers violent ragdoll launches, splatter impacts, and dismemberment.
+- Ballistic Blood & Persistent Decals:
+  - Simulate hundreds of physical blood droplets, arterial spray streams from severed joints, and meaty gibs affected by gravity, inherited momentum, and wind.
+  - Whenever blood particles or sliding ragdoll parts hit asphalt, ramps, walls, rails, or cars, stamp persistent blood splatters, smears, and expanding blood pools directly onto the world surfaces.
+  - Skating through blood pools leaves temporary red wheel tracks on the concrete.
+- Visceral Procedural Audio:
+  - Synthesize gritty sound effects procedurally: rolling urethane wheels, tail pops, metallic rail grinds, bone snaps/crunches, wet fleshy splats, car horns/brakes, and impact thuds.
+
+4. ENVIRONMENT & GRITTY AESTHETIC (EARLY-2000s NYC WATERFRONT):
+- Dark, gritty, high-contrast retro PS1/PS2 grindhouse aesthetic set in an early-2000s New York City waterfront skate block overlooking a river, distant New Jersey skyline, and a bridge with moving traffic.
+- Skateable obstacles with accurate collision geometry: quarter pipes, steep banks, stair sets, metal handrails, concrete ledges, benches, a fountain, a fenced basketball court, gritty storefronts, and a subway entrance.
+- Living, dangerous world:
+  - Moving taxis and delivery trucks on the street that obey lanes and violently obliterate/ragdoll the skater or NPCs on contact.
+  - Walking and bench-sitting pedestrians (full ragdoll-ready on impact).
+  - Steaming manholes, an open fire hydrant spraying physical water particles, and flocks of pigeons that scatter—or explode into a puff of feathers and red mist if hit mid-air.
+
+5. GAMEPLAY, CONTROLS & FEATURES:
+- Controls:
+  - W/A/S/D or Arrow keys: push/pump (with articulated leg-kicking animation), carve, lean, and midair pitch/spin (Q/E).
+  - Space (hold & release): charge and pop Ollie.
+  - Trick keys: Kickflip, Heelflip, Pop Shove-it, 360 Flip, Grab, and Manual/Nose Manual (with true pitch balance).
+  - Rail/ledge grinding with torque-based balance (A/D) and metallic sparks.
+  - Dedicated manual "Ragdoll Launch / Bail" key (e.g., B) so the player can intentionally hurl themselves into ramps, rails, or traffic to test the physics and gore system.
+  - R to instant-respawn (keeping existing blood decals in the world so the park gets progressively bloodier, with a key to clear decals).
+- Dual Scoring System: Classic trick/combo multiplier PLUS a "Carnage / Trauma" damage meter tracking G-forces, broken bones, dismemberments, and pedestrian casualties.
+- Multiple camera modes (chase, low fisheye skate-video cam, orbit) and a slow-motion Instant Replay mode for the last bail or trick combo.
+- Toggleable HUD (H) displaying speed, trick/combo feed, trauma readout, and FPS.

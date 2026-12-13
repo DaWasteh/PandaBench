@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "version": "omnibench-v1",
+  "description": "OmniBench v1 scientific multi-pillar LLM benchmark suite.",
+  "scoringWeights": {
+    "code_hybrid": 0.25,
+    "ruler_ctx": 0.25,
+    "bfcl_tools": 0.25,
+    "oneshot_repo": 0.25
+  },
+  "weightRatio": "1:1:1:1",
+  "counts": {
+    "fullTasks": 58,
+    "quickTasks": 25,
+    "fullTasksWithOptional16kAnchor": 62,
+    "byPillar": {
+      "code_hybrid": {
+        "full": 16,
+        "quick": 6
+      },
+      "ruler_ctx": {
+        "full": 12,
+        "quick": 8,
+        "optionalAnchorTasks": 4
+      },
+      "bfcl_tools": {
+        "full": 24,
+        "quick": 8
+      },
+      "oneshot_repo": {
+        "full": 6,
+        "quick": 3
+      }
+    }
+  },
+  "pillars": [
+    {
+      "id": "code_hybrid",
+      "weight": 0.25,
+      "specPath": "benchmarks/omnibench-v1/code_hybrid/tasks.json",
+      "sha256": "176f6b8dadefaf0ef48efcddf8eacd12cf0d20d56af77dcf8d92ae8224c5e034",
+      "fullCount": 16,
+      "quickCount": 6
+    },
+    {
+      "id": "ruler_ctx",
+      "weight": 0.25,
+      "specPath": "benchmarks/omnibench-v1/ruler_ctx/ruler_spec.json",
+      "sha256": "aafb6242a8725f39a714e572b14b1aadf5b708b4609ced3cfc1a2e3ca3de51d0",
+      "fullCount": 12,
+      "quickCount": 8,
+      "optionalAnchorCount": 4
+    },
+    {
+      "id": "bfcl_tools",
+      "weight": 0.25,
+      "specPath": "benchmarks/omnibench-v1/bfcl_tools/scenarios.json",
+      "sha256": "b8fc80203154e74472b4e7e68ef39a636272263f9c147aaf355b080c5457a2e8",
+      "fullCount": 24,
+      "quickCount": 8
+    },
+    {
+      "id": "oneshot_repo",
+      "weight": 0.25,
+      "specPath": "benchmarks/omnibench-v1/oneshot_repo/oneshot_manifest.json",
+      "sha256": "ea00cc203a3b19ff0ff56537413cc4e80ab1018c737a5182f53b7e5bbc1e9807",
+      "fullCount": 6,
+      "quickCount": 3
+    }
+  ]
+}
