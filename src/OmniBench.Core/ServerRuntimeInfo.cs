@@ -248,6 +248,89 @@ public sealed class ServerRuntimeInfo
     [JsonPropertyName("contextSize")]
     public int? ContextSize { get; init; }
 
+    [JsonPropertyName("modelTrainContextSize")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ModelTrainContextSize { get; init; }
+
+    [JsonPropertyName("ropeScaling")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RopeScaling { get; init; }
+
+    [JsonPropertyName("ropeScaleFactor")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RopeScaleFactor { get; init; }
+
+    [JsonPropertyName("autoTunerModelContextWindow")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? AutoTunerModelContextWindow { get; init; }
+
+    [JsonIgnore]
+    public int? EffectiveModelMaxContextSize
+    {
+        get
+        {
+            if (ModelTrainContextSize is not > 0)
+            {
+                return null;
+            }
+
+            var factor = RopeScaling != false
+                && RopeScaleFactor is double scale
+                && double.IsFinite(scale)
+                && scale > 1.0
+                ? scale
+                : 1.0;
+            if (factor <= 1.0)
+            {
+                return ModelTrainContextSize.Value;
+            }
+
+            var scaled = Math.Floor(ModelTrainContextSize.Value * factor);
+            if (!double.IsFinite(scaled) || scaled <= 0)
+            {
+                return ModelTrainContextSize.Value;
+            }
+
+            return scaled >= int.MaxValue ? int.MaxValue : (int)scaled;
+        }
+    }
+
+    [JsonIgnore]
+    public int? EffectiveTestableContextSize
+    {
+        get
+        {
+            var server = ContextSize is > 0 ? ContextSize : null;
+            var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
+            return (server, model) switch
+            {
+                (int s, int m) => Math.Min(s, m),
+                (int s, null) => s,
+                (null, int m) => m,
+                _ => null
+            };
+        }
+    }
+
+    [JsonIgnore]
+    public string ContextLimitReason
+    {
+        get
+        {
+            var server = ContextSize is > 0 ? ContextSize : null;
+            var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
+            return (server, model) switch
+            {
+                (int s, int m) when m < s => "model_native_limit",
+                (int s, int m) when s < m => "server_vram_limit",
+                (int _, int _) => "matched",
+                (int _, null) => "server_only",
+                (null, int _) => "model_only",
+                _ => "unknown"
+            };
+        }
+    }
+
     [JsonPropertyName("gpuLayers")]
     public int? GpuLayers { get; init; }
 
@@ -443,6 +526,19 @@ public sealed class ServerRuntimeInfo
         return value >= 1000 ? $"{value / 1000.0:0.#}k" : value.ToString(CultureInfo.InvariantCulture);
     }
 
+    public string FormatContextSummary()
+    {
+        var server = ContextSize is > 0 ? ContextSize : null;
+        var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
+        return (server, model) switch
+        {
+            (int _, int _) => $"Aktiv {FormatContextSize(server)} / Modell-Max {FormatContextSize(model)} ({ContextLimitReason})",
+            (int _, null) => $"Aktiv {FormatContextSize(server)} / Modell-Max ? (server_only)",
+            (null, int _) => $"Aktiv ? / Modell-Max {FormatContextSize(model)} (model_only)",
+            _ => "Aktiv ? / Modell-Max ? (unknown)"
+        };
+    }
+
     [JsonPropertyName("samplerSettings")]
     public string? SamplerSettings { get; init; }
 
@@ -491,6 +587,8 @@ public sealed class ServerRuntimeInfo
         if (Devices.Count > 0) parts.Add("devices " + string.Join(" | ", Devices));
         if (!string.IsNullOrWhiteSpace(ServerBinary)) parts.Add("binary " + ServerBinary);
         if (ContextSize.HasValue) parts.Add($"ctx {ContextSize}");
+        if (EffectiveModelMaxContextSize is > 0) parts.Add($"model_max {EffectiveModelMaxContextSize}");
+        if (RopeScaling != false && RopeScaleFactor is > 1.0) parts.Add($"rope x{RopeScaleFactor.Value.ToString("0.##", CultureInfo.InvariantCulture)}");
         if (!string.IsNullOrWhiteSpace(KvCacheDisplay)) parts.Add($"kv {KvCacheDisplay}");
         if (!string.IsNullOrWhiteSpace(FlashAttention)) parts.Add($"fa {FlashAttention}");
         if (GpuLayers.HasValue) parts.Add($"ngl {GpuLayers}");

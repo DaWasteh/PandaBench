@@ -102,7 +102,7 @@ public sealed record PillarItemResult
     public long ScoreBps { get; init; }
     public bool Passed { get; init; }
 
-    /// <summary><c>"Passed" | "Partial" | "Failed" | "SkippedContextLimit" | "Error"</c></summary>
+    /// <summary><c>"Passed" | "Partial" | "Failed" | "SkippedContextLimit" | "SkippedServerContextLimit" | "SkippedModelContextLimit" | "Error"</c></summary>
     public string Status { get; init; } = "Failed";
 
     public bool SkippedDueToContextLimit { get; init; }
@@ -153,6 +153,9 @@ public sealed record RulerDiagnosticsSummary
     public int EffectiveContextK { get; init; }
     public int DegradationKneeK { get; init; }
     public int? ServerContextSize { get; init; }
+    public int? ModelNativeContextSize { get; init; }
+    public int? EffectiveMaxContextSize { get; init; }
+    public string ContextCeilingReason { get; init; } = "unknown";
     public int MaxEvaluatedTierTokens { get; init; }
     public long[] DepthQuartilesBps { get; init; } = [0, 0, 0, 0];
 

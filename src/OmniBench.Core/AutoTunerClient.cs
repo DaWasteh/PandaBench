@@ -275,6 +275,9 @@ public sealed class AutoTunerStatusModel
     [JsonPropertyName("lora_adapters")] public List<AutoTunerLoraAdapter>? LoraAdapters { get; init; }
     [JsonPropertyName("profile")] public string? Profile { get; init; }
     [JsonPropertyName("profile_file")] public string? ProfileFile { get; init; }
+    [JsonPropertyName("context_window")] public int? ContextWindow { get; init; }
+    [JsonPropertyName("n_ctx_train")] public int? NCtxTrain { get; init; }
+    [JsonPropertyName("context_length")] public int? ContextLength { get; init; }
 }
 
 public sealed class AutoTunerMemoryPool
@@ -440,7 +443,7 @@ public sealed class AutoTunerStatus
     [JsonIgnore]
     public bool IsReady => Ready ?? string.Equals(Status, "ready", StringComparison.OrdinalIgnoreCase);
 
-    public ServerRuntimeInfo ToRuntimeInfo(string? autoTunerVersion)
+    public ServerRuntimeInfo ToRuntimeInfo(string? autoTunerVersion, AutoTunerModel? catalogModel = null)
     {
         var runtime = Runtime;
         var backend = RuntimeKeys.NormalizeBackend(runtime?.Backend);
@@ -496,6 +499,12 @@ public sealed class AutoTunerStatus
         }
 
         var pleShard = !string.IsNullOrWhiteSpace(Model?.PleShardPath) ? Model.PleShardPath : Launch?.PleShard;
+        var resolvedModelPath = !string.IsNullOrWhiteSpace(Model?.Path) ? Model.Path : catalogModel?.Path;
+        var resolvedModelTrainCtx = FirstPositive(
+            Model?.NCtxTrain,
+            Model?.ContextLength,
+            GgufMetadataInspector.InspectModelContextLength(resolvedModelPath));
+        var resolvedCatalogWindow = FirstPositive(Model?.ContextWindow, catalogModel?.ContextWindow);
 
         return new ServerRuntimeInfo
         {
@@ -509,10 +518,14 @@ public sealed class AutoTunerStatus
             RuntimeLabel = runtime?.Label,
             ProcessId = Pid,
             CommandLine = commandLine.Count == 0 ? null : LocalProcessInspector.Redact(string.Join(' ', commandLine.Select(a => a.Contains(' ') ? "\"" + a + "\"" : a))),
-            ModelPath = Model?.Path,
+            ModelPath = resolvedModelPath,
             ModelAlias = Alias,
             ModelFtype = !string.IsNullOrWhiteSpace(Model?.Ftype) ? Model.Ftype : Model?.Quant,
-            ContextSize = Launch?.CtxSize,
+            ContextSize = Launch?.CtxSize is > 0 ? Launch.CtxSize : null,
+            ModelTrainContextSize = resolvedModelTrainCtx,
+            RopeScaling = Launch?.RopeScaling,
+            RopeScaleFactor = Launch?.RopeScaleFactor,
+            AutoTunerModelContextWindow = resolvedCatalogWindow,
             GpuLayers = Launch?.GpuLayers,
             Threads = Launch?.Threads,
             BatchThreads = Launch?.BatchThreads,
@@ -558,6 +571,19 @@ public sealed class AutoTunerStatus
             ProbedAt = DateTimeOffset.UtcNow,
             ProbeNotes = string.IsNullOrWhiteSpace(LogPath) ? [] : [$"autotuner server log: {LogPath}"]
         };
+    }
+
+    private static int? FirstPositive(params int?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (value is > 0)
+            {
+                return value;
+            }
+        }
+
+        return null;
     }
 
     private static string? NormalizeAutoSentinel(string? value)

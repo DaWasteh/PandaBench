@@ -30,12 +30,14 @@ public sealed class ServerRuntimeProbe : IDisposable
     {
         var notes = new List<string>();
         var props = await TryGetJsonAsync(serverUrl, "/props", notes, cancellationToken).ConfigureAwait(false);
+        var slots = await TryGetJsonAsync(serverUrl, "/slots", notes, cancellationToken).ConfigureAwait(false);
         var models = await TryGetJsonAsync(serverUrl, "/v1/models", notes, cancellationToken).ConfigureAwait(false);
         var health = await TryGetJsonAsync(serverUrl, "/health", notes, cancellationToken).ConfigureAwait(false);
         var loraAdapters = await TryGetJsonAsync(serverUrl, "/lora-adapters", notes, cancellationToken).ConfigureAwait(false);
 
         var observed = new ObservedFacts();
         ReadProps(props, observed);
+        ReadSlots(slots, observed);
         ReadModels(models, observed);
         ReadHealth(health, observed);
         ReadLoraAdapters(loraAdapters, observed);
@@ -234,6 +236,17 @@ public sealed class ServerRuntimeProbe : IDisposable
         var rawKvV = FirstNonEmpty(autoTunerRuntime?.KvTypeV, launch.KvTypeV, observed.KvTypeV);
         var rawFa = FirstNonEmpty(autoTunerRuntime?.FlashAttention, launch.FlashAttention, observed.FlashAttention);
 
+        var resolvedContextSize = FirstPositive(
+            observed.ActiveServerContextSize,
+            autoTunerRuntime?.ContextSize,
+            observed.ContextSize,
+            launch.ContextSize);
+
+        var resolvedModelTrainContextSize = FirstPositive(
+            observed.ModelTrainContextSize,
+            GgufMetadataInspector.InspectModelContextLength(modelPath),
+            autoTunerRuntime?.ModelTrainContextSize);
+
         return new ServerRuntimeInfo
         {
             Engine = engine,
@@ -249,7 +262,11 @@ public sealed class ServerRuntimeProbe : IDisposable
             ModelPath = modelPath,
             ModelAlias = FirstNonEmpty(autoTunerRuntime?.ModelAlias, observed.ModelAlias, launch.Alias),
             ModelFtype = FirstNonEmpty(autoTunerRuntime?.ModelFtype, observed.ModelFtype),
-            ContextSize = autoTunerRuntime?.ContextSize ?? observed.ContextSize ?? launch.ContextSize,
+            ContextSize = resolvedContextSize,
+            ModelTrainContextSize = resolvedModelTrainContextSize,
+            RopeScaling = autoTunerRuntime?.RopeScaling ?? launch.RopeScaling,
+            RopeScaleFactor = autoTunerRuntime?.RopeScaleFactor ?? launch.RopeScaleFactor,
+            AutoTunerModelContextWindow = autoTunerRuntime?.AutoTunerModelContextWindow,
             GpuLayers = autoTunerRuntime?.GpuLayers ?? launch.GpuLayers,
             Threads = autoTunerRuntime?.Threads ?? launch.Threads,
             BatchThreads = autoTunerRuntime?.BatchThreads ?? launch.BatchThreads,
@@ -372,6 +389,8 @@ public sealed class ServerRuntimeProbe : IDisposable
         public bool? ReasoningPreserve { get; set; }
         public string? ReasoningBudgetMessage { get; set; }
         public double? YarnAttnFactor { get; set; }
+        public bool? RopeScaling { get; set; }
+        public double? RopeScaleFactor { get; set; }
         public string? LoadMode { get; set; }
         public int? NCpuMoe { get; set; }
         public int? MoeCacheMib { get; set; }
@@ -566,6 +585,24 @@ public sealed class ServerRuntimeProbe : IDisposable
                 case "--yarn-attn-factor":
                     result.YarnAttnFactor = ParseDouble(Take());
                     break;
+                case "--rope-scaling":
+                    {
+                        var mode = Take()?.Trim().ToLowerInvariant();
+                        if (!string.IsNullOrWhiteSpace(mode))
+                        {
+                            result.RopeScaling = mode is not ("none" or "off" or "false" or "0");
+                        }
+                        break;
+                    }
+                case "--rope-scale":
+                    {
+                        var factor = ParseDouble(Take());
+                        if (factor is > 0)
+                        {
+                            result.RopeScaleFactor = factor;
+                        }
+                        break;
+                    }
                 case "--load-mode":
                     result.LoadMode = Take()?.Trim().ToLowerInvariant();
                     break;
@@ -728,6 +765,8 @@ public sealed class ServerRuntimeProbe : IDisposable
         public string? ModelAlias { get; set; }
         public string? ModelFtype { get; set; }
         public int? ContextSize { get; set; }
+        public int? ActiveServerContextSize { get; set; }
+        public int? ModelTrainContextSize { get; set; }
         public int? TotalSlots { get; set; }
         public string? KvTypeK { get; set; }
         public string? KvTypeV { get; set; }
@@ -843,12 +882,45 @@ public sealed class ServerRuntimeProbe : IDisposable
         observed.KvTypeV ??= ReadFirstStringProp(root, "cache_type_v", "kv_type_v");
         observed.FlashAttention ??= ReadBoolOrStringProp(root, "flash_attn", "flash_attention");
 
+        var propsTrainCtx = LlamaCppClient.TryReadFirstPositiveInt32(
+            root,
+            "model_train_ctx",
+            "n_ctx_train",
+            "max_model_len",
+            "max_position_embeddings",
+            "context_length");
+        if (propsTrainCtx is > 0)
+        {
+            observed.ModelTrainContextSize ??= propsTrainCtx;
+        }
+
+        if (root.TryGetProperty("meta", out var propsMeta) && propsMeta.ValueKind == JsonValueKind.Object)
+        {
+            var metaTrainCtx = LlamaCppClient.TryReadFirstPositiveInt32(
+                propsMeta,
+                "n_ctx_train",
+                "model_train_ctx",
+                "max_model_len",
+                "max_position_embeddings",
+                "context_length");
+            if (metaTrainCtx is > 0)
+            {
+                observed.ModelTrainContextSize ??= metaTrainCtx;
+            }
+        }
+
         if (root.TryGetProperty("default_generation_settings", out var settings)
             && settings.ValueKind == JsonValueKind.Object)
         {
-            if (settings.TryGetProperty("n_ctx", out var nCtx) && nCtx.TryGetInt32(out var contextSize))
+            if (LlamaCppClient.TryReadPositiveInt32(settings, "n_ctx") is int contextSize)
             {
+                observed.ActiveServerContextSize = contextSize;
                 observed.ContextSize = contextSize;
+            }
+
+            if (LlamaCppClient.TryReadFirstPositiveInt32(settings, "n_ctx_train", "model_train_ctx") is int settingsTrainCtx)
+            {
+                observed.ModelTrainContextSize ??= settingsTrainCtx;
             }
 
             observed.KvTypeK ??= ReadFirstStringProp(settings, "cache_type_k", "kv_type_k");
@@ -884,6 +956,35 @@ public sealed class ServerRuntimeProbe : IDisposable
         return parts.Count == 0 ? null : string.Join(' ', parts);
     }
 
+    public static void ReadSlots(JsonDocument? slots, ObservedFacts observed)
+    {
+        if (slots is null)
+        {
+            return;
+        }
+
+        var root = slots.RootElement;
+        var array = root.ValueKind == JsonValueKind.Array
+            ? root
+            : root.ValueKind == JsonValueKind.Object && root.TryGetProperty("slots", out var nested) && nested.ValueKind == JsonValueKind.Array
+                ? nested
+                : default;
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in array.EnumerateArray())
+        {
+            if (LlamaCppClient.TryReadPositiveInt32(item, "n_ctx") is int slotCtx)
+            {
+                observed.ActiveServerContextSize ??= slotCtx;
+                observed.ContextSize = observed.ActiveServerContextSize ?? observed.ContextSize;
+                break;
+            }
+        }
+    }
+
     public static void ReadModels(JsonDocument? models, ObservedFacts observed)
     {
         if (models is null || models.RootElement.ValueKind != JsonValueKind.Object || !models.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
@@ -911,15 +1012,25 @@ public sealed class ServerRuntimeProbe : IDisposable
 
             if (item.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
             {
-                if (meta.TryGetProperty("n_ctx", out var nCtx) && nCtx.TryGetInt32(out var contextSize))
+                if (LlamaCppClient.TryReadPositiveInt32(meta, "n_ctx") is int contextSize)
                 {
                     observed.ContextSize ??= contextSize;
+                }
+
+                if (LlamaCppClient.TryReadFirstPositiveInt32(meta, "n_ctx_train", "model_train_ctx", "max_model_len", "max_position_embeddings", "context_length") is int metaTrainCtx)
+                {
+                    observed.ModelTrainContextSize ??= metaTrainCtx;
                 }
 
                 if (meta.TryGetProperty("ftype", out var ftype) && ftype.ValueKind == JsonValueKind.String)
                 {
                     observed.ModelFtype ??= ftype.GetString();
                 }
+            }
+
+            if (LlamaCppClient.TryReadFirstPositiveInt32(item, "n_ctx_train", "model_train_ctx", "max_model_len", "max_position_embeddings", "context_length") is int itemTrainCtx)
+            {
+                observed.ModelTrainContextSize ??= itemTrainCtx;
             }
         }
     }
@@ -1041,6 +1152,19 @@ public sealed class ServerRuntimeProbe : IDisposable
 
     private static string? FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
+
+    private static int? FirstPositive(params int?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (value is > 0)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
 
     public void Dispose()
     {

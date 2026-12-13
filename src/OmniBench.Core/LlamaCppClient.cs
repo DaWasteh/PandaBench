@@ -188,25 +188,76 @@ public sealed partial class LlamaCppClient : IDisposable
 
     public async Task<int?> GetServerContextSizeAsync(string serverUrl, CancellationToken cancellationToken = default)
     {
-        var endpoints = new[] { "/props", "/v1/models", "/slots" };
+        var endpoints = new[] { "/props", "/slots", "/v1/models" };
         foreach (var endpoint in endpoints)
         {
+            var body = await TryGetOptionalBodyAsync(serverUrl, endpoint, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                continue;
+            }
+
             try
             {
-                using var response = await _httpClient.GetAsync(BuildUri(serverUrl, endpoint), cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    continue;
-                }
-
-                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var nCtx = ParseContextSize(body);
                 if (nCtx is > 0)
                 {
                     return nCtx;
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            catch (JsonException)
+            {
+                // Best-effort diagnostics only.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Queries <c>/v1/models</c>, <c>/models</c>, and <c>/props</c> for the model's native training context
+    /// limit (<c>n_ctx_train</c> / <c>model_train_ctx</c> / <c>max_model_len</c>), without confusing active
+    /// server slot <c>n_ctx</c> for native training context.
+    /// </summary>
+    public async Task<int?> GetModelTrainContextSizeAsync(
+        string serverUrl,
+        string? modelId = null,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var endpoint in new[] { "/v1/models", "/models" })
+        {
+            var body = await TryGetOptionalBodyAsync(serverUrl, endpoint, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                continue;
+            }
+
+            try
+            {
+                var trainCtx = TryExtractModelTrainContextSize(body, modelId);
+                if (trainCtx is > 0)
+                {
+                    return trainCtx;
+                }
+            }
+            catch (JsonException)
+            {
+                // Best-effort diagnostics only.
+            }
+        }
+
+        var propsBody = await TryGetOptionalBodyAsync(serverUrl, "/props", cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(propsBody))
+        {
+            try
+            {
+                var propsTrainCtx = TryExtractTrainContextSizeFromProps(propsBody);
+                if (propsTrainCtx is > 0)
+                {
+                    return propsTrainCtx;
+                }
+            }
+            catch (JsonException)
             {
                 // Best-effort diagnostics only.
             }
@@ -1918,6 +1969,177 @@ public sealed partial class LlamaCppClient : IDisposable
         return ftype.ValueKind == JsonValueKind.String ? ftype.GetString() : null;
     }
 
+    private async Task<string?> TryGetOptionalBodyAsync(string serverUrl, string endpoint, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _httpClient.GetAsync(BuildUri(serverUrl, endpoint), cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            {
+                using var retry = new HttpClient { Timeout = _httpClient.Timeout };
+                using var retryResponse = await retry.GetAsync(BuildUri(serverUrl, endpoint), cancellationToken).ConfigureAwait(false);
+                if (retryResponse.IsSuccessStatusCode)
+                {
+                    return await retryResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // Best-effort diagnostics only.
+        }
+
+        return null;
+    }
+
+    internal static int? TryReadPositiveInt32(JsonElement obj, string propertyName)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(propertyName, out var el))
+        {
+            return null;
+        }
+
+        return el.ValueKind switch
+        {
+            JsonValueKind.Number when el.TryGetInt64(out var val) && val > 0 && val <= int.MaxValue => (int)val,
+            JsonValueKind.String when int.TryParse(el.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0 => parsed,
+            _ => null
+        };
+    }
+
+    internal static int? TryReadFirstPositiveInt32(JsonElement obj, params string[] propertyNames)
+    {
+        foreach (var name in propertyNames)
+        {
+            if (TryReadPositiveInt32(obj, name) is int value)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private static int? TryExtractTrainContextSizeFromModelItem(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        int? fromMeta = null;
+        if (item.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
+        {
+            fromMeta = TryReadFirstPositiveInt32(
+                meta,
+                "n_ctx_train",
+                "model_train_ctx",
+                "max_model_len",
+                "max_position_embeddings",
+                "context_length");
+        }
+
+        return fromMeta ?? TryReadFirstPositiveInt32(
+            item,
+            "n_ctx_train",
+            "model_train_ctx",
+            "max_model_len",
+            "max_position_embeddings",
+            "context_length");
+    }
+
+    private static int? TryExtractModelTrainContextSize(string body, string? requestedModelId)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var array = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
+            ? data
+            : root.ValueKind == JsonValueKind.Array
+                ? root
+                : default;
+
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var requested = (requestedModelId ?? string.Empty).Trim();
+        int? fallback = null;
+
+        foreach (var item in array.EnumerateArray())
+        {
+            var trainCtx = TryExtractTrainContextSizeFromModelItem(item);
+            if (!string.IsNullOrEmpty(requested)
+                && item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("id", out var idEl)
+                && idEl.ValueKind == JsonValueKind.String
+                && string.Equals(idEl.GetString(), requested, StringComparison.OrdinalIgnoreCase))
+            {
+                return trainCtx;
+            }
+
+            if (trainCtx is > 0)
+            {
+                fallback ??= trainCtx;
+            }
+        }
+
+        return fallback;
+    }
+
+    private static int? TryExtractTrainContextSizeFromProps(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var direct = TryReadFirstPositiveInt32(
+            root,
+            "model_train_ctx",
+            "n_ctx_train",
+            "max_model_len",
+            "max_position_embeddings",
+            "context_length");
+        if (direct is > 0)
+        {
+            return direct;
+        }
+
+        if (root.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
+        {
+            var fromMeta = TryReadFirstPositiveInt32(
+                meta,
+                "n_ctx_train",
+                "model_train_ctx",
+                "max_model_len",
+                "max_position_embeddings",
+                "context_length");
+            if (fromMeta is > 0)
+            {
+                return fromMeta;
+            }
+        }
+
+        if (root.TryGetProperty("default_generation_settings", out var settings) && settings.ValueKind == JsonValueKind.Object)
+        {
+            var fromSettings = TryReadFirstPositiveInt32(settings, "n_ctx_train", "model_train_ctx");
+            if (fromSettings is > 0)
+            {
+                return fromSettings;
+            }
+        }
+
+        return null;
+    }
+
     private static IReadOnlyList<ServerModelInfo> ParseModelEntries(string body)
     {
         using var document = JsonDocument.Parse(body);
@@ -1945,10 +2167,7 @@ public sealed partial class LlamaCppClient : IDisposable
             string? ftype = null;
             if (item.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
             {
-                if (meta.TryGetProperty("n_ctx", out var ctxEl) && ctxEl.TryGetInt32(out var parsedCtx))
-                {
-                    nCtx = parsedCtx;
-                }
+                nCtx = TryReadPositiveInt32(meta, "n_ctx");
 
                 if (meta.TryGetProperty("ftype", out var ftypeEl) && ftypeEl.ValueKind == JsonValueKind.String)
                 {
@@ -1956,7 +2175,8 @@ public sealed partial class LlamaCppClient : IDisposable
                 }
             }
 
-            entries.Add(new ServerModelInfo(id, ownedBy, nCtx, ftype));
+            var trainCtx = TryExtractTrainContextSizeFromModelItem(item);
+            entries.Add(new ServerModelInfo(id, ownedBy, nCtx, ftype, trainCtx));
         }
 
         if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
@@ -2006,23 +2226,32 @@ public sealed partial class LlamaCppClient : IDisposable
 
         if (root.ValueKind == JsonValueKind.Object)
         {
-            if (root.TryGetProperty("default_generation_settings", out var settings) &&
-                settings.TryGetProperty("n_ctx", out var settingsContext) &&
-                settingsContext.TryGetInt32(out var nCtx))
+            if (root.TryGetProperty("default_generation_settings", out var settings)
+                && TryReadPositiveInt32(settings, "n_ctx") is int settingsNCtx)
             {
-                return nCtx;
+                return settingsNCtx;
+            }
+
+            if (root.TryGetProperty("slots", out var slots) && slots.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var slot in slots.EnumerateArray())
+                {
+                    if (TryReadPositiveInt32(slot, "n_ctx") is int slotCtx)
+                    {
+                        return slotCtx;
+                    }
+                }
             }
 
             if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in data.EnumerateArray())
                 {
-                    if (item.ValueKind == JsonValueKind.Object &&
-                        item.TryGetProperty("meta", out var meta) &&
-                        meta.TryGetProperty("n_ctx", out var metaContext) &&
-                        metaContext.TryGetInt32(out nCtx))
+                    if (item.ValueKind == JsonValueKind.Object
+                        && item.TryGetProperty("meta", out var meta)
+                        && TryReadPositiveInt32(meta, "n_ctx") is int metaCtx)
                     {
-                        return nCtx;
+                        return metaCtx;
                     }
                 }
             }
@@ -2032,11 +2261,9 @@ public sealed partial class LlamaCppClient : IDisposable
         {
             foreach (var item in root.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.Object &&
-                    item.TryGetProperty("n_ctx", out var slotContext) &&
-                    slotContext.TryGetInt32(out var nCtx))
+                if (TryReadPositiveInt32(item, "n_ctx") is int slotCtx)
                 {
-                    return nCtx;
+                    return slotCtx;
                 }
             }
         }

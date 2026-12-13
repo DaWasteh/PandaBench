@@ -114,6 +114,143 @@ public static class GgufMetadataInspector
         return null;
     }
 
+    /// <summary>
+    /// Reads the native training context length (<c>&lt;architecture&gt;.context_length</c>) from a GGUF v2/v3
+    /// header (or matching <c>-00001-of-NNNNN.gguf</c> split shard) without reading tensor weights.
+    /// </summary>
+    public static int? InspectModelContextLength(string? modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(modelPath))
+        {
+            return null;
+        }
+
+        var trimmed = modelPath.Trim().Trim('"');
+        var fileName = Path.GetFileName(trimmed);
+        var match = SplitPartRegex.Match(fileName);
+
+        if (File.Exists(trimmed))
+        {
+            var primary = TryScanGguf(trimmed, readTensors: false);
+            var primaryArch = primary is not null && primary.Kv.TryGetValue("general.architecture", out var archVal)
+                ? archVal as string
+                : null;
+            var primaryCtx = ExtractContextLength(primary, primaryArch);
+            if (primaryCtx is > 0)
+            {
+                return primaryCtx;
+            }
+
+            if (match.Success
+                && Path.GetDirectoryName(trimmed) is { Length: > 0 } dir
+                && int.TryParse(match.Groups[2].Value, out var currentPart)
+                && int.TryParse(match.Groups[3].Value, out var totalParts)
+                && totalParts > 1)
+            {
+                var stem = match.Groups[1].Value;
+                var inheritedArch = primaryArch;
+                for (var part = 1; part <= Math.Min(totalParts, 16); part++)
+                {
+                    if (part == currentPart)
+                    {
+                        continue;
+                    }
+
+                    var sibling = Path.Combine(dir, $"{stem}-{part:D5}-of-{totalParts:D5}.gguf");
+                    if (!File.Exists(sibling))
+                    {
+                        continue;
+                    }
+
+                    var sibScan = TryScanGguf(sibling, readTensors: false);
+                    if (sibScan is null)
+                    {
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(inheritedArch)
+                        && sibScan.Kv.TryGetValue("general.architecture", out var sibArch))
+                    {
+                        inheritedArch = sibArch as string;
+                    }
+
+                    var sibCtx = ExtractContextLength(sibScan, inheritedArch);
+                    if (sibCtx is > 0)
+                    {
+                        return sibCtx;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        if (match.Success
+            && Path.GetDirectoryName(trimmed) is { Length: > 0 } fallbackDir
+            && int.TryParse(match.Groups[3].Value, out var fallbackTotal)
+            && fallbackTotal >= 1)
+        {
+            var shardOne = Path.Combine(fallbackDir, $"{match.Groups[1].Value}-00001-of-{fallbackTotal:D5}.gguf");
+            if (File.Exists(shardOne))
+            {
+                var shardScan = TryScanGguf(shardOne, readTensors: false);
+                return ExtractContextLength(shardScan, null);
+            }
+        }
+
+        return null;
+    }
+
+    private static int? ExtractContextLength(GgufScanSummary? summary, string? fallbackArch)
+    {
+        if (summary is null || summary.Kv.Count == 0)
+        {
+            return null;
+        }
+
+        var arch = summary.Kv.TryGetValue("general.architecture", out var archObj) && archObj is string a && !string.IsNullOrWhiteSpace(a)
+            ? a.Trim()
+            : fallbackArch?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(arch)
+            && summary.Kv.TryGetValue($"{arch}.context_length", out var exactRaw)
+            && TryExtractPositiveInt(exactRaw) is int exactCtx)
+        {
+            return exactCtx;
+        }
+
+        int? fallback = null;
+        foreach (var kvp in summary.Kv.OrderBy(k => k.Key.Count(c => c == '.')).ThenBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (kvp.Key.EndsWith(".context_length", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(kvp.Key, "context_length", StringComparison.OrdinalIgnoreCase))
+            {
+                var parsed = TryExtractPositiveInt(kvp.Value);
+                if (parsed is > 0)
+                {
+                    fallback = parsed;
+                    break;
+                }
+            }
+        }
+
+        return fallback;
+    }
+
+    private static int? TryExtractPositiveInt(object? raw) => raw switch
+    {
+        int v when v > 0 => v,
+        uint v when v is > 0 and <= int.MaxValue => (int)v,
+        long v when v is > 0 and <= int.MaxValue => (int)v,
+        ulong v when v is > 0 and <= int.MaxValue => (int)v,
+        short v when v > 0 => v,
+        ushort v when v > 0 => v,
+        sbyte v when v > 0 => v,
+        byte v when v > 0 => v,
+        string s when int.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0 => parsed,
+        _ => null
+    };
+
     public static EngramTableInfo? InspectModelEngram(string? modelPath, string? pleShardPath)
     {
         if (!string.IsNullOrWhiteSpace(pleShardPath))
@@ -254,7 +391,7 @@ public static class GgufMetadataInspector
         };
     }
 
-    private static GgufScanSummary? TryScanGguf(string path)
+    private static GgufScanSummary? TryScanGguf(string path, bool readTensors = true)
     {
         try
         {
@@ -296,48 +433,51 @@ public static class GgufMetadataInspector
                 }
             }
 
-            for (ulong i = 0; i < tensorCount; i++)
+            if (readTensors)
             {
-                var tname = ReadGgufString(br);
-                var ndims = br.ReadUInt32();
-                if (ndims > 8)
+                for (ulong i = 0; i < tensorCount; i++)
                 {
-                    break;
-                }
-
-                ulong dim0 = 0;
-                ulong dim1 = 0;
-                for (uint d = 0; d < ndims; d++)
-                {
-                    var dim = br.ReadUInt64();
-                    if (d == 0) dim0 = dim;
-                    else if (d == 1) dim1 = dim;
-                }
-
-                var ggmlType = (int)br.ReadUInt32();
-                _ = br.ReadUInt64();
-
-                if (ReadLazyTensorNames.Contains(tname))
-                {
-                    summary.HasPleTensor = true;
-                    summary.PleTensorType = ggmlType;
-                }
-
-                if (tname.EndsWith(".lora_a", StringComparison.OrdinalIgnoreCase)
-                    || tname.EndsWith(".lora_b", StringComparison.OrdinalIgnoreCase))
-                {
-                    summary.LoraTensorCount++;
-                    summary.LoraTensorType ??= ggmlType;
-                    if (summary.LoraRank is null
-                        && tname.EndsWith(".lora_a", StringComparison.OrdinalIgnoreCase)
-                        && ndims >= 2
-                        && dim1 > 0 && dim1 <= int.MaxValue)
+                    var tname = ReadGgufString(br);
+                    var ndims = br.ReadUInt32();
+                    if (ndims > 8)
                     {
-                        summary.LoraRank = (int)dim1;
+                        break;
                     }
-                    else if (summary.LoraRank is null && ndims == 1 && dim0 > 0 && dim0 <= int.MaxValue)
+
+                    ulong dim0 = 0;
+                    ulong dim1 = 0;
+                    for (uint d = 0; d < ndims; d++)
                     {
-                        summary.LoraRank = (int)dim0;
+                        var dim = br.ReadUInt64();
+                        if (d == 0) dim0 = dim;
+                        else if (d == 1) dim1 = dim;
+                    }
+
+                    var ggmlType = (int)br.ReadUInt32();
+                    _ = br.ReadUInt64();
+
+                    if (ReadLazyTensorNames.Contains(tname))
+                    {
+                        summary.HasPleTensor = true;
+                        summary.PleTensorType = ggmlType;
+                    }
+
+                    if (tname.EndsWith(".lora_a", StringComparison.OrdinalIgnoreCase)
+                        || tname.EndsWith(".lora_b", StringComparison.OrdinalIgnoreCase))
+                    {
+                        summary.LoraTensorCount++;
+                        summary.LoraTensorType ??= ggmlType;
+                        if (summary.LoraRank is null
+                            && tname.EndsWith(".lora_a", StringComparison.OrdinalIgnoreCase)
+                            && ndims >= 2
+                            && dim1 > 0 && dim1 <= int.MaxValue)
+                        {
+                            summary.LoraRank = (int)dim1;
+                        }
+                        else if (summary.LoraRank is null && ndims == 1 && dim0 > 0 && dim0 <= int.MaxValue)
+                        {
+                            summary.LoraRank = (int)dim0;
+                        }
                     }
                 }
             }
@@ -356,6 +496,8 @@ public static class GgufMetadataInspector
         || key.Contains(".ple.", StringComparison.OrdinalIgnoreCase)
         || key.Contains(".engram.", StringComparison.OrdinalIgnoreCase)
         || key.EndsWith(".embedding_length_per_layer_input", StringComparison.OrdinalIgnoreCase)
+        || key.EndsWith(".context_length", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(key, "context_length", StringComparison.OrdinalIgnoreCase)
         || key.StartsWith("split.", StringComparison.OrdinalIgnoreCase);
 
     private static string ReadGgufString(BinaryReader br)

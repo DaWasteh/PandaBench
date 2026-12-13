@@ -116,7 +116,8 @@ public sealed record ServerModelInfo(
     string Id,
     string? OwnedBy,
     int? ContextSize,
-    string? Ftype);
+    string? Ftype,
+    int? TrainContextSize = null);
 
 public sealed record ServerPropsInfo(
     string? BuildInfo,
