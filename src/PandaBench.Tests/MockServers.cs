@@ -1,0 +1,988 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using PandaBench.Core;
+
+namespace PandaBench.Tests;
+
+internal sealed record RecordedChatRequest(
+    string RawJson,
+    string Model,
+    string UserPrompt,
+    string SystemPrompt,
+    bool Stream,
+    bool HasChatTemplateKwargs,
+    bool? EnableThinking,
+    string? ReasoningEffort,
+    int? ReasoningBudget,
+    int ToolsCount,
+    int MessagesCount,
+    int? LastToolResultCount);
+
+internal sealed record MockChatReply(
+    string AssistantContent = "",
+    string ReasoningContent = "",
+    IReadOnlyList<MockToolCallReply>? ToolCalls = null,
+    string FinishReason = "stop",
+    int HttpStatus = 200,
+    string? ErrorJson = null,
+    int PromptTokens = 128,
+    int CompletionTokens = 32);
+
+internal sealed record MockToolCallReply(string Id, string Name, string ArgumentsJson);
+
+internal sealed class MockLlamaServer : IAsyncDisposable
+{
+    private readonly HttpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Task _acceptLoop;
+    private readonly ConcurrentQueue<RecordedChatRequest> _chatRequests = new();
+    private int _tokenizeCalls;
+
+    public MockLlamaServer()
+    {
+        Port = AllocateEphemeralPort();
+        BaseUrl = $"http://127.0.0.1:{Port}";
+        _listener = new HttpListener();
+        _listener.Prefixes.Add(BaseUrl + "/");
+        _listener.Start();
+        _acceptLoop = Task.Run(() => ServeLoopAsync(_cts.Token));
+    }
+
+    public int Port { get; }
+    public string BaseUrl { get; }
+
+    public string ModelId { get; set; } = "Qwen3-32B-Q8_0";
+    public string OwnedBy { get; set; } = "llama.cpp";
+    public string ModelFtype { get; set; } = "Q8_0";
+    public int ContextSize { get; set; } = 262_144;
+    public int ModelTrainContextSize { get; set; } = 262_144;
+    public string KvTypeK { get; set; } = "f16";
+    public string KvTypeV { get; set; } = "f16";
+    public string FlashAttention { get; set; } = "on";
+    public string SystemInfo { get; set; } = "CUDA : RTX PRO 6000 | CPU : AVX2";
+    public string? ServerReasoningEffort { get; set; }
+    public int? ServerReasoningBudget { get; set; }
+    public int? DynamicContextErrorPromptCharsThreshold { get; set; }
+    public bool RejectChatTemplateKwargs { get; set; }
+    public bool RejectReasoningEffort { get; set; }
+
+    public Func<RecordedChatRequest, JsonElement, MockChatReply>? ChatResponder { get; set; }
+
+    public IReadOnlyList<RecordedChatRequest> ChatRequests => _chatRequests.ToArray();
+    public int TokenizeCallCount => Volatile.Read(ref _tokenizeCalls);
+
+    public void ClearRecordedRequests()
+    {
+        while (_chatRequests.TryDequeue(out _)) { }
+        Interlocked.Exchange(ref _tokenizeCalls, 0);
+    }
+
+    private async Task ServeLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && _listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await _listener.GetContextAsync().ConfigureAwait(false);
+            }
+            catch (HttpListenerException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            _ = Task.Run(() => HandleRequestAsync(ctx), CancellationToken.None);
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext ctx)
+    {
+        try
+        {
+            var path = ctx.Request.Url?.AbsolutePath ?? "/";
+            if (string.Equals(path, "/health", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new { status = "ok" }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/v1/models", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(path, "/models", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    @object = "list",
+                    data = new[]
+                    {
+                        new
+                        {
+                            id = ModelId,
+                            @object = "model",
+                            owned_by = OwnedBy,
+                            meta = new
+                            {
+                                n_ctx = ContextSize,
+                                n_ctx_train = ModelTrainContextSize,
+                                ftype = ModelFtype
+                            }
+                        }
+                    }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/props", StringComparison.OrdinalIgnoreCase))
+            {
+                var props = new Dictionary<string, object>
+                {
+                    ["build_info"] = "b5420-mock",
+                    ["system_info"] = SystemInfo,
+                    ["model_alias"] = ModelId,
+                    ["model_ftype"] = ModelFtype,
+                    ["model_train_ctx"] = ModelTrainContextSize,
+                    ["total_slots"] = 1,
+                    ["cache_type_k"] = KvTypeK,
+                    ["cache_type_v"] = KvTypeV,
+                    ["flash_attn"] = FlashAttention == "on",
+                    ["default_generation_settings"] = new
+                    {
+                        n_ctx = ContextSize,
+                        n_ctx_train = ModelTrainContextSize,
+                        cache_type_k = KvTypeK,
+                        cache_type_v = KvTypeV,
+                        flash_attn = FlashAttention == "on",
+                        temperature = 0.6,
+                        top_p = 0.95
+                    }
+                };
+                if (!string.IsNullOrWhiteSpace(ServerReasoningEffort))
+                {
+                    props["reasoning_effort"] = ServerReasoningEffort;
+                }
+
+                if (ServerReasoningBudget is int budgetVal)
+                {
+                    props["reasoning_budget"] = budgetVal;
+                }
+
+                await WriteJsonAsync(ctx.Response, 200, props).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/slots", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new[]
+                {
+                    new { id = 0, n_ctx = ContextSize, is_processing = false }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/lora-adapters", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, Array.Empty<object>()).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/tokenize", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _tokenizeCalls);
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                var content = doc.RootElement.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String
+                    ? cEl.GetString() ?? string.Empty
+                    : string.Empty;
+                var estTokens = Math.Max(1, (int)Math.Ceiling(content.Length / 3.8));
+                var dummyTokens = new int[estTokens];
+                await WriteJsonAsync(ctx.Response, 200, new { tokens = dummyTokens }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/v1/chat/completions", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var recorded = ParseChatRequest(body, root);
+                _chatRequests.Enqueue(recorded);
+
+                if (DynamicContextErrorPromptCharsThreshold is int threshold
+                    && (recorded.SystemPrompt.Length + recorded.UserPrompt.Length) >= threshold)
+                {
+                    await WriteRawJsonAsync(
+                        ctx.Response,
+                        400,
+                        "{\"error\":{\"code\":400,\"message\":\"the request exceeds the available context size\",\"type\":\"exceed_context_size_error\"}}")
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                if (RejectChatTemplateKwargs && recorded.HasChatTemplateKwargs)
+                {
+                    await WriteRawJsonAsync(
+                        ctx.Response,
+                        400,
+                        "{\"error\":{\"code\":400,\"message\":\"unsupported field: chat_template_kwargs\",\"type\":\"invalid_request_error\"}}")
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                if (RejectReasoningEffort && !string.IsNullOrWhiteSpace(recorded.ReasoningEffort))
+                {
+                    await WriteRawJsonAsync(
+                        ctx.Response,
+                        400,
+                        "{\"error\":{\"code\":400,\"message\":\"unsupported field: reasoning_effort\",\"type\":\"invalid_request_error\"}}")
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                var reply = ChatResponder is not null
+                    ? ChatResponder(recorded, root)
+                    : DefaultRulerAwareReply(recorded);
+
+                if (reply.HttpStatus != 200)
+                {
+                    await WriteRawJsonAsync(
+                        ctx.Response,
+                        reply.HttpStatus,
+                        reply.ErrorJson ?? "{\"error\":{\"code\":400,\"message\":\"mock error\"}}").ConfigureAwait(false);
+                    return;
+                }
+
+                if (recorded.Stream)
+                {
+                    await WriteSseReplyAsync(ctx.Response, reply).ConfigureAwait(false);
+                }
+                else
+                {
+                    await WriteChatJsonReplyAsync(ctx.Response, reply).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                await WriteRawJsonAsync(ctx.Response, 500, JsonSerializer.Serialize(new { error = ex.Message })).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore closed response stream.
+            }
+        }
+    }
+
+    private static MockChatReply DefaultRulerAwareReply(RecordedChatRequest req)
+    {
+        var reasoning = req.ReasoningEffort switch
+        {
+            "off" => string.Empty,
+            "minimal" => "Quick minimal check.",
+            "low" => new string('a', 160),
+            "medium" => new string('b', 400),
+            "high" => new string('c', 800),
+            "xhigh" => new string('d', 1200),
+            _ => string.Empty
+        };
+
+        var answer = SolveRulerPromptOrFallback(req.UserPrompt);
+        return new MockChatReply(
+            AssistantContent: answer,
+            ReasoningContent: reasoning,
+            PromptTokens: Math.Max(64, (req.SystemPrompt.Length + req.UserPrompt.Length) / 4),
+            CompletionTokens: Math.Max(16, (reasoning.Length + answer.Length) / 4));
+    }
+
+    public static string SolveRulerPromptOrFallback(string userPrompt)
+    {
+        if (userPrompt.Contains("--- BEGIN TECHNICAL ARCHIVE ---", StringComparison.Ordinal))
+        {
+            // 1. MK-NIAH
+            var mkHeader = Regex.Match(userPrompt, @"target keys[^:]*:\s*([^\r\n.]+)", RegexOptions.IgnoreCase);
+            if (mkHeader.Success && userPrompt.Contains("[AUDIT-RECORD", StringComparison.Ordinal))
+            {
+                var targetKeys = mkHeader.Groups[1].Value
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var key in targetKeys)
+                {
+                    var m = Regex.Match(
+                        userPrompt,
+                        $@"Key identifier `{Regex.Escape(key)}` resolves strictly to verification token `([^`]+)`",
+                        RegexOptions.CultureInvariant);
+                    if (m.Success)
+                    {
+                        dict[key] = m.Groups[1].Value;
+                    }
+                }
+
+                if (dict.Count > 0)
+                {
+                    return JsonSerializer.Serialize(dict);
+                }
+            }
+
+            // 2. MV-HOP
+            var mvRoot = Regex.Match(userPrompt, @"root register `([^`]+)`", RegexOptions.IgnoreCase);
+            if (mvRoot.Success && userPrompt.Contains("[BINDING-LOG]", StringComparison.Ordinal))
+            {
+                var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (Match m in Regex.Matches(
+                    userPrompt,
+                    @"\[BINDING-LOG\][^\r\n]*?`(?<lhs>[^`]+)`[^\r\n]*?`(?<rhs>[^`]+)`",
+                    RegexOptions.CultureInvariant))
+                {
+                    bindings[m.Groups["lhs"].Value] = m.Groups["rhs"].Value;
+                }
+
+                var curr = mvRoot.Groups[1].Value;
+                var hops = new List<string>();
+                for (var step = 0; step < 8 && bindings.TryGetValue(curr, out var next); step++)
+                {
+                    hops.Add(next);
+                    curr = next;
+                }
+
+                return JsonSerializer.Serialize(new
+                {
+                    root = mvRoot.Groups[1].Value,
+                    hops,
+                    terminal = curr
+                });
+            }
+
+            // 3. FREQ-AGG
+            if (userPrompt.Contains("[TELEMETRY-FRAME]", StringComparison.Ordinal))
+            {
+                var archiveStart = userPrompt.IndexOf("--- BEGIN TECHNICAL ARCHIVE ---", StringComparison.Ordinal);
+                var archiveSlice = archiveStart >= 0 ? userPrompt[archiveStart..] : userPrompt;
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (Match m in Regex.Matches(archiveSlice, @"\[TELEMETRY-FRAME\][^\r\n]*`(TLM-SIGMA-\d{2})`", RegexOptions.CultureInvariant))
+                {
+                    var code = m.Groups[1].Value;
+                    counts[code] = counts.GetValueOrDefault(code) + 1;
+                }
+
+                var top3 = counts
+                    .OrderByDescending(kv => kv.Value)
+                    .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Take(3)
+                    .Select(kv => kv.Key)
+                    .ToList();
+
+                return JsonSerializer.Serialize(new { top3, counts });
+            }
+
+            // 4. QA-SYNTH
+            if (userPrompt.Contains("Question:", StringComparison.Ordinal))
+            {
+                if (userPrompt.Contains("RFC-MEMO-401", StringComparison.Ordinal))
+                    return "{\"answer\": 650, \"docIdsUsed\": [\"RFC-MEMO-401\",\"SCHED-AUDIT-402\",\"CONSENSUS-NOTE-403\",\"TELEMETRY-DIRECTIVE-404\"]}";
+                if (userPrompt.Contains("RFC-MEMO-511", StringComparison.Ordinal))
+                    return "{\"answer\": 400, \"docIdsUsed\": [\"RFC-MEMO-511\",\"SCHED-AUDIT-512\",\"CONSENSUS-NOTE-513\",\"TELEMETRY-DIRECTIVE-514\"]}";
+                if (userPrompt.Contains("RFC-MEMO-621", StringComparison.Ordinal))
+                    return "{\"answer\": 132, \"docIdsUsed\": [\"RFC-MEMO-621\",\"SCHED-AUDIT-622\",\"CONSENSUS-NOTE-623\",\"TELEMETRY-DIRECTIVE-624\"]}";
+                if (userPrompt.Contains("RFC-MEMO-731", StringComparison.Ordinal))
+                    return "{\"answer\": 5000, \"docIdsUsed\": [\"RFC-MEMO-731\",\"SCHED-AUDIT-732\",\"CONSENSUS-NOTE-733\",\"TELEMETRY-DIRECTIVE-734\"]}";
+                if (userPrompt.Contains("RFC-MEMO-841", StringComparison.Ordinal))
+                    return "{\"answer\": 2100, \"docIdsUsed\": [\"RFC-MEMO-841\",\"SCHED-AUDIT-842\",\"CONSENSUS-NOTE-843\",\"TELEMETRY-DIRECTIVE-844\"]}";
+                if (userPrompt.Contains("RFC-MEMO-951", StringComparison.Ordinal))
+                    return "{\"answer\": 500, \"docIdsUsed\": [\"RFC-MEMO-951\",\"SCHED-AUDIT-952\",\"CONSENSUS-NOTE-953\",\"TELEMETRY-DIRECTIVE-954\"]}";
+            }
+        }
+
+        return "{\"ok\":true}";
+    }
+
+    private static RecordedChatRequest ParseChatRequest(string rawJson, JsonElement root)
+    {
+        var model = root.TryGetProperty("model", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() ?? "" : "";
+        var stream = root.TryGetProperty("stream", out var stEl) && stEl.ValueKind == JsonValueKind.True;
+        var hasKwargs = root.TryGetProperty("chat_template_kwargs", out var kwEl) && kwEl.ValueKind == JsonValueKind.Object;
+        bool? enableThinking = null;
+        if (hasKwargs && kwEl.TryGetProperty("enable_thinking", out var etEl) && etEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            enableThinking = etEl.GetBoolean();
+        }
+
+        var effort = root.TryGetProperty("reasoning_effort", out var reEl) && reEl.ValueKind == JsonValueKind.String
+            ? reEl.GetString()
+            : null;
+        int? budget = root.TryGetProperty("reasoning_budget", out var rbEl) && rbEl.TryGetInt32(out var bVal) ? bVal : null;
+        var toolsCount = root.TryGetProperty("tools", out var toolsEl) && toolsEl.ValueKind == JsonValueKind.Array ? toolsEl.GetArrayLength() : 0;
+
+        var sysPrompt = "";
+        var userPrompt = "";
+        var msgCount = 0;
+        var toolMsgs = 0;
+
+        if (root.TryGetProperty("messages", out var msgsEl) && msgsEl.ValueKind == JsonValueKind.Array)
+        {
+            msgCount = msgsEl.GetArrayLength();
+            foreach (var msg in msgsEl.EnumerateArray())
+            {
+                var role = msg.TryGetProperty("role", out var rEl) ? rEl.GetString() ?? "" : "";
+                var content = msg.TryGetProperty("content", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString() ?? "" : "";
+                if (role == "system") sysPrompt = content;
+                else if (role == "user") userPrompt = content;
+                else if (role == "tool") toolMsgs++;
+            }
+        }
+
+        return new RecordedChatRequest(
+            RawJson: rawJson,
+            Model: model,
+            UserPrompt: userPrompt,
+            SystemPrompt: sysPrompt,
+            Stream: stream,
+            HasChatTemplateKwargs: hasKwargs,
+            EnableThinking: enableThinking,
+            ReasoningEffort: effort,
+            ReasoningBudget: budget,
+            ToolsCount: toolsCount,
+            MessagesCount: msgCount,
+            LastToolResultCount: toolMsgs);
+    }
+
+    private async Task WriteSseReplyAsync(HttpListenerResponse response, MockChatReply reply)
+    {
+        response.StatusCode = 200;
+        response.ContentType = "text/event-stream; charset=utf-8";
+
+        var sb = new StringBuilder();
+        if (!string.IsNullOrEmpty(reply.ReasoningContent))
+        {
+            var chunk = new
+            {
+                id = "chatcmpl-mock",
+                @object = "chat.completion.chunk",
+                choices = new[]
+                {
+                    new
+                    {
+                        index = 0,
+                        delta = new { role = "assistant", reasoning_content = reply.ReasoningContent },
+                        finish_reason = (string?)null
+                    }
+                }
+            };
+            sb.Append("data: ").AppendLine(JsonSerializer.Serialize(chunk)).AppendLine();
+        }
+
+        if (reply.ToolCalls is { Count: > 0 })
+        {
+            var tcDeltas = reply.ToolCalls.Select((tc, idx) => new
+            {
+                index = idx,
+                id = tc.Id,
+                type = "function",
+                function = new { name = tc.Name, arguments = tc.ArgumentsJson }
+            }).ToList();
+
+            var chunk = new
+            {
+                id = "chatcmpl-mock",
+                @object = "chat.completion.chunk",
+                choices = new[]
+                {
+                    new
+                    {
+                        index = 0,
+                        delta = new
+                        {
+                            role = "assistant",
+                            content = string.IsNullOrEmpty(reply.AssistantContent) ? (string?)null : reply.AssistantContent,
+                            tool_calls = tcDeltas
+                        },
+                        finish_reason = (string?)null
+                    }
+                }
+            };
+            sb.Append("data: ").AppendLine(JsonSerializer.Serialize(chunk)).AppendLine();
+        }
+        else if (!string.IsNullOrEmpty(reply.AssistantContent))
+        {
+            var chunk = new
+            {
+                id = "chatcmpl-mock",
+                @object = "chat.completion.chunk",
+                choices = new[]
+                {
+                    new
+                    {
+                        index = 0,
+                        delta = new { role = "assistant", content = reply.AssistantContent },
+                        finish_reason = (string?)null
+                    }
+                }
+            };
+            sb.Append("data: ").AppendLine(JsonSerializer.Serialize(chunk)).AppendLine();
+        }
+
+        var finalChunk = new
+        {
+            id = "chatcmpl-mock",
+            @object = "chat.completion.chunk",
+            choices = new[]
+            {
+                new
+                {
+                    index = 0,
+                    delta = new { },
+                    finish_reason = reply.ToolCalls is { Count: > 0 } ? "tool_calls" : reply.FinishReason
+                }
+            },
+            usage = new
+            {
+                prompt_tokens = reply.PromptTokens,
+                completion_tokens = reply.CompletionTokens
+            },
+            timings = new
+            {
+                prompt_n = reply.PromptTokens,
+                prompt_per_second = 500.0,
+                predicted_n = reply.CompletionTokens,
+                predicted_per_second = 45.0
+            }
+        };
+        sb.Append("data: ").AppendLine(JsonSerializer.Serialize(finalChunk)).AppendLine();
+        sb.AppendLine("data: [DONE]").AppendLine();
+
+        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+        response.Close();
+    }
+
+    private static async Task WriteChatJsonReplyAsync(HttpListenerResponse response, MockChatReply reply)
+    {
+        object messageObj = reply.ToolCalls is { Count: > 0 }
+            ? new
+            {
+                role = "assistant",
+                content = string.IsNullOrEmpty(reply.AssistantContent) ? null : reply.AssistantContent,
+                reasoning_content = string.IsNullOrEmpty(reply.ReasoningContent) ? null : reply.ReasoningContent,
+                tool_calls = reply.ToolCalls.Select((tc, idx) => new
+                {
+                    index = idx,
+                    id = tc.Id,
+                    type = "function",
+                    function = new { name = tc.Name, arguments = tc.ArgumentsJson }
+                }).ToList()
+            }
+            : new
+            {
+                role = "assistant",
+                content = reply.AssistantContent,
+                reasoning_content = string.IsNullOrEmpty(reply.ReasoningContent) ? null : reply.ReasoningContent
+            };
+
+        var payload = new
+        {
+            id = "chatcmpl-mock",
+            @object = "chat.completion",
+            choices = new[]
+            {
+                new
+                {
+                    index = 0,
+                    message = messageObj,
+                    finish_reason = reply.ToolCalls is { Count: > 0 } ? "tool_calls" : reply.FinishReason
+                }
+            },
+            usage = new
+            {
+                prompt_tokens = reply.PromptTokens,
+                completion_tokens = reply.CompletionTokens
+            },
+            timings = new
+            {
+                prompt_n = reply.PromptTokens,
+                prompt_per_second = 500.0,
+                predicted_n = reply.CompletionTokens,
+                predicted_per_second = 45.0
+            }
+        };
+
+        await WriteJsonAsync(response, 200, payload).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ReadBodyAsync(HttpListenerRequest request)
+    {
+        using var reader = new StreamReader(request.InputStream, request.ContentEncoding ?? Encoding.UTF8);
+        return await reader.ReadToEndAsync().ConfigureAwait(false);
+    }
+
+    private static Task WriteJsonAsync(HttpListenerResponse response, int statusCode, object obj)
+        => WriteRawJsonAsync(response, statusCode, JsonSerializer.Serialize(obj));
+
+    private static async Task WriteRawJsonAsync(HttpListenerResponse response, int statusCode, string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        response.StatusCode = statusCode;
+        response.ContentType = "application/json; charset=utf-8";
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+        response.Close();
+    }
+
+    private static int AllocateEphemeralPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch { /* ignore */ }
+        try { _listener.Close(); } catch { /* ignore */ }
+        try { await _acceptLoop.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { /* ignore */ }
+        _cts.Dispose();
+    }
+}
+
+internal sealed record MockAutoTunerModelDef(
+    string Id,
+    string Quant,
+    double ParamsB,
+    int DefaultContextWindow,
+    int NCtxTrain,
+    bool Reasoning = true);
+
+internal sealed record RecordedSwitchCall(
+    string ModelId,
+    string? RuntimeId,
+    Dictionary<string, JsonElement> Settings,
+    bool ForceRestart);
+
+internal sealed class MockAutoTunerServer : IAsyncDisposable
+{
+    private readonly HttpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Task _acceptLoop;
+    private readonly MockLlamaServer _llama;
+    private readonly ConcurrentQueue<RecordedSwitchCall> _switchCalls = new();
+    private readonly ConcurrentQueue<string> _resetModelIds = new();
+    private int _stopCalls;
+
+    private string _activeModelId;
+    private string _activeRuntimeId = "llama-vulkan";
+    private string _kvK = "f16";
+    private string _kvV = "f16";
+    private int _activeCtxSize = 262_144;
+    private string? _reasoningEffort;
+
+    public MockAutoTunerServer(MockLlamaServer llama, IReadOnlyList<MockAutoTunerModelDef> models)
+    {
+        _llama = llama;
+        Models = models.ToList();
+        _activeModelId = Models[0].Id;
+
+        Port = AllocateEphemeralPort();
+        BaseUrl = $"http://127.0.0.1:{Port}";
+        _listener = new HttpListener();
+        _listener.Prefixes.Add(BaseUrl + "/");
+        _listener.Start();
+        _acceptLoop = Task.Run(() => ServeLoopAsync(_cts.Token));
+    }
+
+    public int Port { get; }
+    public string BaseUrl { get; }
+    public IReadOnlyList<MockAutoTunerModelDef> Models { get; }
+
+    public IReadOnlyList<RecordedSwitchCall> SwitchCalls => _switchCalls.ToArray();
+    public IReadOnlyList<string> ResetModelIds => _resetModelIds.ToArray();
+    public int StopCalls => Volatile.Read(ref _stopCalls);
+
+    private async Task ServeLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && _listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await _listener.GetContextAsync().ConfigureAwait(false);
+            }
+            catch (HttpListenerException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            _ = Task.Run(() => HandleRequestAsync(ctx), CancellationToken.None);
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext ctx)
+    {
+        try
+        {
+            var path = ctx.Request.Url?.AbsolutePath ?? "/";
+
+            if (string.Equals(path, "/health", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    status = "ok",
+                    service = "autotuner",
+                    version = "5.7.1"
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/api/v1/models", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    models = Models.Select(m => new
+                    {
+                        id = m.Id,
+                        name = m.Id,
+                        path = $"C:\\models\\{m.Id}.gguf",
+                        context_window = m.DefaultContextWindow,
+                        max_tokens = 8192,
+                        reasoning = m.Reasoning,
+                        runnable = true,
+                        default_runtime_id = "llama-vulkan",
+                        quant = m.Quant,
+                        params_b = m.ParamsB
+                    }).ToList()
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/api/v1/runtimes", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    runtimes = new[]
+                    {
+                        new
+                        {
+                            id = "llama-vulkan",
+                            label = "llama.cpp Vulkan b5420",
+                            server_binary = "llama-server.exe",
+                            backend = "vulkan",
+                            build = "b5420",
+                            build_info = "b5420-vulkan",
+                            is_default = true,
+                            available = true
+                        }
+                    }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/api/v1/status", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx.Response, 200, BuildStatusObject()).ConfigureAwait(false);
+                return;
+            }
+
+            if (path.StartsWith("/api/v1/models/", StringComparison.OrdinalIgnoreCase)
+                && path.EndsWith("/settings", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ctx.Request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
+            {
+                var segment = path["/api/v1/models/".Length..^"/settings".Length];
+                var modelId = Uri.UnescapeDataString(segment);
+                var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    model_id = def.Id,
+                    model_name = def.Id,
+                    runtime_id = _activeRuntimeId,
+                    values = new { ctx_size = def.DefaultContextWindow },
+                    launch_options = new { ctx_size = def.DefaultContextWindow },
+                    capabilities = new { n_ctx_train = def.NCtxTrain }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (path.StartsWith("/api/v1/models/", StringComparison.OrdinalIgnoreCase)
+                && path.EndsWith("/settings/reset", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+            {
+                var segment = path["/api/v1/models/".Length..^"/settings/reset".Length];
+                var modelId = Uri.UnescapeDataString(segment);
+                _resetModelIds.Enqueue(modelId);
+                await WriteJsonAsync(ctx.Response, 200, new { model_id = modelId, restarted = false }).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/api/v1/switch", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+
+                var modelId = root.GetProperty("model_id").GetString()!;
+                var runtimeId = root.TryGetProperty("runtime_id", out var rtEl) && rtEl.ValueKind == JsonValueKind.String
+                    ? rtEl.GetString()
+                    : "llama-vulkan";
+                var forceRestart = root.TryGetProperty("force_restart", out var frEl) && frEl.ValueKind == JsonValueKind.True;
+
+                var settingsDict = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                if (root.TryGetProperty("settings", out var sEl) && sEl.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var p in sEl.EnumerateObject())
+                    {
+                        settingsDict[p.Name] = p.Value.Clone();
+                    }
+                }
+
+                _switchCalls.Enqueue(new RecordedSwitchCall(modelId, runtimeId, settingsDict, forceRestart));
+
+                var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                _activeModelId = def.Id;
+                _activeRuntimeId = string.IsNullOrWhiteSpace(runtimeId) ? "llama-vulkan" : runtimeId;
+                _activeCtxSize = settingsDict.TryGetValue("ctx_size", out var cEl) && cEl.TryGetInt32(out var patchedCtx)
+                    ? patchedCtx
+                    : def.DefaultContextWindow;
+                _kvK = settingsDict.TryGetValue("kv_type_k", out var kkEl) && kkEl.ValueKind == JsonValueKind.String
+                    ? kkEl.GetString() ?? "f16"
+                    : "f16";
+                _kvV = settingsDict.TryGetValue("kv_type_v", out var kvEl) && kvEl.ValueKind == JsonValueKind.String
+                    ? kvEl.GetString() ?? _kvK
+                    : _kvK;
+                _reasoningEffort = settingsDict.TryGetValue("reasoning_effort", out var reEl) && reEl.ValueKind == JsonValueKind.String
+                    ? reEl.GetString()
+                    : null;
+
+                _llama.ModelId = def.Id;
+                _llama.ModelFtype = def.Quant;
+                _llama.ContextSize = _activeCtxSize;
+                _llama.ModelTrainContextSize = def.NCtxTrain;
+                _llama.KvTypeK = _kvK;
+                _llama.KvTypeV = _kvV;
+                _llama.ServerReasoningEffort = _reasoningEffort;
+
+                await WriteJsonAsync(ctx.Response, 200, BuildStatusObject()).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(path, "/api/v1/stop", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _stopCalls);
+                await WriteJsonAsync(ctx.Response, 200, new { stopped = true }).ConfigureAwait(false);
+                return;
+            }
+
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                await WriteJsonAsync(ctx.Response, 500, new { error = new { code = "internal_error", message = ex.Message } }).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore closed response stream.
+            }
+        }
+    }
+
+    private object BuildStatusObject()
+    {
+        var def = Models.FirstOrDefault(m => string.Equals(m.Id, _activeModelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+        return new
+        {
+            status = "ready",
+            ready = true,
+            active_model = def.Id,
+            alias = def.Id,
+            backend_url = _llama.BaseUrl,
+            active_runtime = _activeRuntimeId,
+            default_runtime_id = "llama-vulkan",
+            pid = Environment.ProcessId,
+            runtime = new
+            {
+                id = _activeRuntimeId,
+                label = "llama.cpp Vulkan b5420",
+                server_binary = "llama-server.exe",
+                backend = "vulkan",
+                build = "b5420",
+                build_info = "b5420-vulkan",
+                is_default = true,
+                available = true
+            },
+            model = new
+            {
+                id = def.Id,
+                name = def.Id,
+                quant = def.Quant,
+                ftype = def.Quant,
+                params_b = def.ParamsB,
+                context_window = def.DefaultContextWindow,
+                n_ctx_train = def.NCtxTrain
+            },
+            launch = new
+            {
+                ctx_size = _activeCtxSize,
+                kv_type_k = _kvK,
+                kv_type_v = _kvV,
+                flash_attention = "on",
+                reasoning_effort = _reasoningEffort
+            }
+        };
+    }
+
+    private static async Task<string> ReadBodyAsync(HttpListenerRequest request)
+    {
+        using var reader = new StreamReader(request.InputStream, request.ContentEncoding ?? Encoding.UTF8);
+        return await reader.ReadToEndAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, object obj)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(obj));
+        response.StatusCode = statusCode;
+        response.ContentType = "application/json; charset=utf-8";
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+        response.Close();
+    }
+
+    private static int AllocateEphemeralPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch { /* ignore */ }
+        try { _listener.Close(); } catch { /* ignore */ }
+        try { await _acceptLoop.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { /* ignore */ }
+        _cts.Dispose();
+    }
+}

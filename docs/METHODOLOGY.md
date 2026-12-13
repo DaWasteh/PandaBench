@@ -1,0 +1,166 @@
+# PandaBench — Wissenschaftliche Methodik & Formale Spezifikation (`pandabench-v1`)
+
+> **Version:** `0.1.0` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`70` Full Tasks / `29` Quick Tasks)
+
+Dieses Dokument beschreibt die mathematische Bewertung, die Kontext-Schutzmechanismen, die Reasoning-Pareto-Analytik, die statistische Signifikanzprüfung sowie die formale Lean-4-Verifikation von **PandaBench**.
+
+---
+
+## 1. Grundprinzipien & Deterministische Festkomma-Arithmetik
+
+Um Rundungsdrift über Plattformen, Kulturen (`de-DE` vs. `en-US`) und IEEE-754-Fließkommapfade hinweg vollständig auszuschließen, rechnet PandaBench (`PandaBench.Core.FixedPointStats` & `ScoringKernel`) intern ausschließlich in **ganzzahligen Basis-Punkten (bps)** mit Skala **`10000` (`1.0000 = 100.00 %`)**:
+
+$$\text{Clamp01Bps}(x) = \min\big(10000,\; \max(0,\; x)\big)$$
+
+Alle Quotienten nutzen **exaktes Banker's Rounding (`RoundDivToEven`)**:
+- Vorzeichenbereinigte Betragsdivision $|a| = q \cdot d + r$ ($0 \le r < d$).
+- Ist $2r < d \implies q$; $2r > d \implies q + 1$; $2r = d \implies q$, falls $q$ gerade ist, sonst $q + 1$ (*round half to even*).
+- Division durch $0$ liefert definiert $0$.
+
+Dadurch stimmen C#-Auswertung (`BigInteger` / `Int128`) und die formalisierte Lean-4-Spezifikation (`verification/`) **bit-identisch** überein.
+
+---
+
+## 2. Composite-Metriken: Harmonisches vs. Arithmetisches Mittel
+
+Die Suite `pandabench-v1` gewichtet die vier Säulen **`code_hybrid`**, **`ruler_ctx`**, **`bfcl_tools`** und **`oneshot_repo`** exakt **1 : 1 : 1 : 1** (je `0.25`).
+
+### Harmonischer Composite Index (`HarmonicCompositeBps`)
+Für $K$ geklammerte Säulenwerte $p_1, \dots, p_K \in [0, 10000]$ gilt:
+- Ist irgendein $p_i \le 0$, so ist `HarmonicCompositeBps = 0` (Totalausfall in einer Säule kann nicht durch Bestnoten in einer anderen verdeckt werden).
+- Sonst über exakte ganzzahlige Hauptnenner-Arithmetik ($P = \prod_{i=1}^K p_i$):
+
+$$\text{HarmonicCompositeBps} = \text{Clamp01Bps}\!\left(\text{RoundDivToEven}\!\left(K \cdot P,\; \sum_{i=1}^K \frac{P}{p_i}\right)\right)$$
+
+### Arithmetischer Composite Index (`ArithmeticCompositeBps`)
+
+$$\text{ArithmeticCompositeBps} = \text{RoundDivToEven}\!\left(\sum_{i=1}^K p_i,\; K\right)$$
+
+**Offizielle Leaderboard-Qualifikation (`IsOfficialLive`)**: Nur vollständige Nicht-Import-Läufe (`!IsHistoricalImport && IsComplete`) qualifizieren sich für das offizielle Gesamtranking.
+
+---
+
+## 3. Die 4 Säulen im Detail
+
+### 3.1 `code_hybrid` (`16` Full / `6` Quick)
+Prüft echte Kompilier-, Ausführungs- und Patch-Fähigkeit über **Python**, **JavaScript (Node)**, **C# (.NET 10)**, **Rust (`rustc`)** und **MSVC C++20 (`cl`)**.
+
+- **Schwierigkeits-Gewichte**: `T1 = 100`, `T2 = 150`, `T3 = 200`, `T4 = 250`.
+- **Editing-Mechanik**: Edit-Tasks nutzen Aider-kompatible `SEARCH/REPLACE`-Blöcke bzw. Whole-File-Replacement (`ApplySearchReplaceOrWholeFile`).
+- **2-Versuchs-Regel & Teillösungspunkte**:
+  - Alle geheimen Assertions im 1. Versuch bestanden (`PASS_COUNT = P/T`, $P = T$): **`10000` bps**.
+  - Reparatur im 2. Versuch nach Diagnose-Feedback: **`8000` bps**.
+  - Kompiliert, aber nur $P < T$ Tests bestanden:
+
+$$\text{Score} = \text{RoundDivToEven}(6000 \cdot P,\; T)$$
+
+  - Kompilier-/Syntaxfehler: **`0` bps**.
+
+### 3.2 `ruler_ctx` — Deterministischer Langkontext `32k–512k` (`24` Full / `12` Quick)
+Synthetisiert pro Tier & Seed deterministische Langkontext-Prompts (`RulerGenerator` mit `SplitMix64` + `FNV-1a`, `baseSeed = 2026121301`) über 4 komplementäre Aufgabenfamilien:
+1. **`MK-NIAH`** (Multi-Key Needle-in-a-Haystack)
+2. **`MV-HOP`** (Multi-Variable Referential Hopping)
+3. **`FREQ-AGG`** (Häufigkeits-/Aggregations-Zählung über das gesamte Dokument)
+4. **`QA-SYNTH`** (Multi-Fakt-Synthese über verteilte Abschnitte)
+
+**6 Kontext-Tiers (Full)** vs. **3 Tiers (Quick)**:
+- Full: `32768` (`32k`), `65536` (`64k`), `131072` (`128k`), `262144` (`256k`), `430080` (`420k`), `524288` (`512k`).
+- Quick: `32768` (`32k`), `131072` (`128k`), `430080` (`420k`).
+- Jede Stufe wird vorab über `/tokenize` (`CalibrateTokensAsync`) unter Berücksichtigung von `4096` Headroom-Tokens und `256` Safety-Margin-Tokens exakt kalibriert.
+
+**Metriken (`ScoringKernel` & `RulerEvaluator`)**:
+- **AUCC-6 (`RulerAucc6Bps`)** — logarithmisch-trapezgewichtete Area Under the Context Curve:
+
+$$\text{AUCC-6} = \text{RoundDivToEven}\!\left(100\,c_{32} + 200\,c_{64} + 200\,c_{128} + 171\,c_{256} + 100\,c_{420} + 29\,c_{512},\; 800\right)$$
+
+- **AUCC bis `420k` (`RulerAuccUpTo420kBps`)**: Gewichte `[100, 200, 200, 171, 71] / 742`.
+- **Working Context `128k+` (`RulerWorking100kPlusBps`)**: Gewichte `[100, 171, 100, 29] / 400` über `(c128, c256, c420, c512)`.
+- **Effective Context (`EffectiveContextK6`)**: Höchste Stufe $L \in \{32, 64, 128, 256, 420, 512\}$, bis zu der *alle* Stufen $\le L$ mindestens **`8000` bps (`80.00 %`)** erreichen (sonst `0`).
+- **Degradation Knee (`DegradationKneeK6`)**: Erste Stufe $L \in \{64, 128, 256, 420, 512\}$, bei der der Abfall gegenüber dem 32k-Basiswert $c_{32} - c_L > 1000$ bps (`> 10.00 %`) überschreitet (sonst `0`, kein Knee).
+
+#### Dual Context-Ceiling Anti-OOM Protection
+Vor dem Versand einer RULER-Anfrage bestimmt `ServerRuntimeProbe` gemeinsam mit `GgufMetadataInspector`:
+
+$$\text{EffectiveModelMaxContextSize} = \begin{cases} \lfloor \text{ModelTrainContextSize} \cdot \text{RopeScaleFactor} \rfloor & \text{falls } \text{RopeScaling} \neq \text{false} \land \text{RopeScaleFactor} > 1.0 \\ \text{ModelTrainContextSize} & \text{sonst} \end{cases}$$
+
+$$\text{EffectiveTestableContextSize} = \min\big(\text{ContextSize},\; \text{EffectiveModelMaxContextSize}\big)$$
+
+1. Überschreitet eine Stufe (Prompt + `4096` Headroom + `256` Safety Margin) `EffectiveModelMaxContextSize`, wird sie **mit `0` HTTP-Aufrufen** als **`SkippedModelContextLimit`** mit `0` bps gewertet.
+2. Überschreitet sie das aktive Server-Kontextfenster (`ContextSize`), wird sie vorab als **`SkippedServerContextLimit`** markiert (Schutz vor VRAM-OOM).
+3. **Dynamischer HTTP-400/413-Cutoff**: Meldet das Backend während der Ausführung `exceed_context_size_error` (`IsContextExceededException`), brechen diese Stufe sowie alle größeren Tiers sofort sauber mit **`SkippedServerContextLimit`** ab.
+
+### 3.3 `bfcl_tools` — Tool-Calling & Stateful Sandboxes (`24` Full / `8` Quick)
+Bewertet strukturierte Funktionsaufrufe über **4 Domänen** (`CloudClusterOps`, `TreasuryLedger`, `SupplyChainErp`, `SmartGridIoT`) und **6 Kategorien (`CAT-1`..`CAT-6`)**:
+
+- **`CAT-1` / `CAT-2`**: Verschachtelte JSON-Schema-Validierung und disambiguierte Parameterextraktion.
+- **`CAT-3` (Parallel Calls)**: Reihenfolgeunabhängiges $O(k^3)$ **Ungarisches Bipartites Matching** (`ScoreSingleCallMatchBps`) mit F1-artiger Item-Formel:
+
+$$\text{ScoreBfclParallelItem} = \text{Clamp01Bps}\!\left(\text{RoundDivToEven}\!\left(2 \cdot \text{matchedSumBps},\; \text{expected} + \text{actual}\right)\right)$$
+
+- **`CAT-4` (Abstention Hard Gate)**: Wenn ein Tool gar nicht oder nur unvollständig ausführbar ist, erzwingt `ScoreBfclAbstention` ein striktes Null-Call-Gate — jeder fälschlich abgesetzte Tool-Call erzwingt **`0` bps**; saubere Ablehnung ohne Tool-Call erzwingt **`10000` bps**.
+- **`CAT-5` / `CAT-6` (Stateful Chaining & Transient Error Recovery)**: Kombination aus Sandbox-Endzustand und AST-Validität; kritische Invarianten-Verletzung deckelt die Punktzahl hart auf **`3500` bps** (`ScoreBfclStatefulItem`).
+
+### 3.4 `oneshot_repo` (`6` Full / `3` Quick)
+Bewertet komplexe Einzel-Generierungen (`OS-01`..`OS-06`) durch automatisierte End-to-End-Ausführung:
+- **Live-Headless-Browser via Chrome/Edge CDP (`HeadlessBrowserVerifier`)**: Prüft DOM, Layout-Overflow, `prefers-reduced-motion`, interaktive Klick-/Tastaturzustände, `0` unerwartete externe Netzwerkanfragen und Laufzeitfehlerfreiheit (z. B. `OS-01`, `OS-02`, `OS-03`).
+- **Native Compiler-Prüfung**: z. B. `OS-05` unter **MSVC `cl /std:c++20`**.
+- **Hartes Gate & Negative Constraints (`ScoreOneShotItem`)**:
+  - Kompilierungs-/Grundstruktur-Fehler $\implies$ **`0` bps**.
+  - Verstoß gegen negative Vorgaben (z. B. >2 Timer in `OS-02` statt Physik-Loop, Buzzwords in `OS-03`, verbotene C++-Header in `OS-05`) deckelt auf maximal **`2500` bps**.
+
+---
+
+## 4. Reasoning-Level Sweeps & Pareto-Effizienz
+
+`PandaBench.Core` unterstützt 7 explizite Reasoning-Stufen (`ReasoningLevel`):
+`default`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh` (optional plus `--reasoning-budget <int>`).
+
+`ReasoningAnalyticsCalculator` & `ComparisonReport.BuildReasoningScalingCohorts` aggregieren pro Kohorte (`Model + Quant + Backend + KV`) über alle gemessenen Reasoning-Levels:
+- **`MeanThinkingTokensPerItem`**, **`TruncatedInThinkingCount`**, **`HarmonicScorePer1kThinkingTokens`** und **`ScoreGainPer1kThinkingTokens`** relativ zur niedrigsten gemessenen Reasoning-Stufe (bevorzugt `off`).
+- **Pareto-Frontier**: Eine Stufe ist Pareto-optimal, wenn keine andere Stufe desselben Modells gleichzeitig einen höheren `Harmonic`-Score *und* geringere oder gleiche Thinking-Tokens benötigt (bei strenger Verbesserung in mindestens einer der beiden Achsen).
+- **Empfohlener Sweet-Spot (`IsRecommendedSweetSpot`)**: Diejenige Pareto-optimale Stufe innerhalb von **`200` bps (`2.00 %`)** unterhalb des maximalen Pareto-Harmonic-Scores mit dem **geringsten Thinking-Token-Aufwand**.
+
+---
+
+## 5. AutoTuner v5.7.x Kampagnen & Abwärts-Kontext-Cap
+
+Für matrixbasierte Vergleiche (`Models × Runtimes × KV-Cache × Reasoning-Levels`) steuert `CampaignRunner`:
+1. Optionales Abwärts-Clamping über `--max-ctx-cap` (`ComputeDownwardOnlyContextPatch`): Ein größerer Kontext (z. B. `524288`) wird auf das VRAM-Limit (z. B. `430080` / `420k`) begrenzt, während kleinere Kontexte (z. B. `262144`) **niemals nach oben** überschrieben werden.
+2. Automatische Rücksetzung geänderter Modell-Einstellungen am Sweep-Ende (`ResetModelSettingsAfterSweep`), sofern `--no-reset` nicht aktiv ist.
+
+---
+
+## 6. Statistische Inferenz & Konfidenzintervalle
+
+Alle Vergleichsberichte (`ComparisonReport.ComputePairedComparison`, CLI `stats-compare`, HTML-Bericht) verwenden exakt definierte nichtparametrische Verfahren aus `FixedPointStats`:
+
+1. **Wilson-95%-Konfidenzintervall (`Wilson95Bps`)**:
+   Exaktes binomiales Intervall mit $z = 1.96 = \frac{49}{25}$ in Basis-Punkten $[0, 10000]$ via ganzzahligem Quadratwurzel-Floor (`IsqrtFloor`).
+2. **Unbiased `pass@k` (`PassAtKBps`)**:
+   $1 - \frac{\binom{n-c}{k}}{\binom{n}{k}}$ über exakt gekürzte fallende Produkte (`FallingProd`) und `RoundDivToEven`.
+3. **Deskriptive Maße (`DescriptiveStatsSummary`)**:
+   `Min`, `Max`, `Mean`, `Median`, unverzerrte Stichproben-Standardabweichung (`SampleStdDevBps`, Nenner $n - 1$) und `SEM`.
+4. **Cliff's Delta (`CliffsDeltaBps`)**:
+   $$\delta = \frac{\#(x_i > y_j) - \#(x_i < y_j)}{|X|\cdot |Y|} \in [-10000,\; 10000]\text{ bps}$$
+   Klassifikation (`InterpretCliffsDelta`): `< 1470` *negligible*, `< 3300` *small*, `< 4740` *medium*, $\ge 4740$ *large*.
+5. **Exakter gepaarter Sign- / McNemar-Test (`ExactPairedSignPValueBps`)**:
+   Über diskordante Paare $(a, b)$ mit $n = a + b$, $k = \min(a, b)$:
+
+   $$p = \min\!\left(10000,\; \text{RoundDivToEven}\!\left(10000 \cdot 2 \sum_{i=0}^{k} \binom{n}{i},\; 2^n\right)\right)$$
+
+6. **Holm-Bonferroni-Korrektur (`HolmBonferroniBps`)**:
+   Schrittweise Step-down-Adjustierung der 4 Pillar-$p$-Werte zur Kontrolle der Family-Wise Error Rate.
+7. **Deterministisches Gepaartes Bootstrap-95%-CI (`PairedBootstrapMeanDiff95Bps`)**:
+   `2000` Resamples mit deterministischem `SplitMix64` (`seed = 20261213`), geordnete Quantilindizes via `RoundDivToEven(25 * (iterations - 1), 1000)`.
+
+---
+
+## 7. Formale Verifikation in Lean 4
+
+Unter `verification/` (`leanprover/lean4:v4.36.0`) existiert eine vollständige formale Referenzspezifikation mit **92 bewiesenen Theoremen und Lemmata**:
+- `FixedPoint.lean` (41 Sätze/Lemmata)
+- `PillarScoring.lean` (25 Sätze/Lemmata)
+- `Statistics.lean` (21 Sätze/Lemmata)
+- `CompositeIndex.lean` (5 Sätze/Lemmata)
+
+Das Audit-Modul `Tests/AxiomAudit.lean` verifiziert **`54`** exportierte Sätze ohne `sorryAx` (ausschließlich Standard-Lean-Axiome). Über `pandabench export-verification-suite --out <dir>` und `verification\.lake\build\bin\pandabench-verify.exe --dir <dir>` lässt sich die bit-genaue Parität zwischen C#-Laufzeit und Lean-4-Referenz jederzeit belegen.

@@ -1,0 +1,1190 @@
+<Window x:Class="PandaBench.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:PandaBench.App.Views"
+        Title="PandaBench v0.1.0 — Wissenschaftlicher Local-LLM Benchmark"
+        Icon="pack://application:,,,/PandaBench.App;component/assets/PandaBench.ico"
+        Width="1480"
+        Height="920"
+        MinWidth="1120"
+        MinHeight="720"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgCanvasBrush}"
+        TextElement.Foreground="{DynamicResource TextPrimaryBrush}">
+    <Grid Margin="12,10,12,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- TOP HEADER + CONTROL BAR -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCardStyle}" Padding="12,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Row 1: Brand, Endpoint, Model, Profile, Reasoning, Theme -->
+                <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Brand -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,6">
+                        <Border Background="{DynamicResource BgElevatedBrush}"
+                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="3"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center">
+                            <Image Source="pack://application:,,,/PandaBench.App;component/assets/PandaBench.png"
+                                   Width="38"
+                                   Height="38"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="PandaBench"
+                                           FontSize="20"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <Border Background="{DynamicResource AccentEmeraldSoftBrush}"
+                                        BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="6,1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="MIT"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="v0.1.0 · Lean-4 Verifizierte Local-LLM Suite · MIT License"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Server URL + Load Models -->
+                    <StackPanel Margin="0,0,10,6" VerticalAlignment="Bottom">
+                        <TextBlock Text="Server-URL" Style="{StaticResource FieldLabelStyle}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="ServerUrlTextBox"
+                                     Width="168"
+                                     ToolTip="Basis-URL des OpenAI-kompatiblen llama-server Endpunkts (z. B. http://127.0.0.1:1234)" />
+                            <Button x:Name="LoadModelsButton"
+                                    Content="Modelle laden"
+                                    Margin="6,0,0,0"
+                                    Click="LoadModelsButton_Click"
+                                    ToolTip="Fragt /v1/models und /props ab und erkennt aktiven Kontext sowie Modell-n_ctx_train" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Model Selector + Runtime Context Badge -->
+                    <StackPanel Margin="0,0,10,6" VerticalAlignment="Bottom">
+                        <TextBlock Text="Modell &amp; Erkannter Kontext" Style="{StaticResource FieldLabelStyle}" />
+                        <StackPanel Orientation="Horizontal">
+                            <ComboBox x:Name="ModelComboBox"
+                                      Width="195"
+                                      IsEditable="True"
+                                      ToolTip="Modell-ID auswählen oder manuell eingeben" />
+                            <Border x:Name="RuntimeContextBadge"
+                                    Style="{StaticResource PillBadgeStyle}"
+                                    Margin="6,0,0,0"
+                                    MaxWidth="220"
+                                    ToolTip="Dual-Context-Ceiling: Aktiver Server-Kontext (n_ctx) vs. Modell-Training-Limit (n_ctx_train)">
+                                <TextBlock x:Name="RuntimeContextBadgeText"
+                                           Text="Aktiv — / Max —"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Profile Selector -->
+                    <StackPanel Margin="0,0,10,6" VerticalAlignment="Bottom">
+                        <TextBlock Text="Profil" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="ProfileComboBox"
+                                  Width="165"
+                                  SelectionChanged="ProfileComboBox_SelectionChanged" />
+                    </StackPanel>
+
+                    <!-- Reasoning Effort Selector -->
+                    <StackPanel Margin="0,0,10,6" VerticalAlignment="Bottom">
+                        <TextBlock Text="Denkaufwand" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="ReasoningComboBox"
+                                  Width="104"
+                                  SelectionChanged="ReasoningComboBox_SelectionChanged"
+                                  ToolTip="Thinking / Reasoning Effort für Einzelläufe (default = Server/Modell-Standard)" />
+                    </StackPanel>
+
+                    <!-- Theme Selector -->
+                    <StackPanel Margin="0,0,0,6" VerticalAlignment="Bottom">
+                        <TextBlock Text="Theme" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="ThemeComboBox"
+                                  Width="92"
+                                  SelectionChanged="ThemeComboBox_SelectionChanged" />
+                    </StackPanel>
+                </WrapPanel>
+
+                <!-- Row 2: Action & Readiness Strip -->
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Actions -->
+                    <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="StartBenchmarkButton"
+                                Content="Benchmark starten"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Click="StartBenchmarkButton_Click"
+                                Margin="0,0,8,0" />
+                        <Button x:Name="StartReasoningSweepButton"
+                                Content="Reasoning-Sweep starten"
+                                Style="{StaticResource SecondaryAccentButtonStyle}"
+                                Click="StartReasoningSweepButton_Click"
+                                Margin="0,0,10,0"
+                                ToolTip="Führt nacheinander alle in 'Optionen' markierten Reasoning-Stufen aus" />
+                        <CheckBox x:Name="StopAfterRunCheckBox"
+                                  Content="Nach Lauf stoppen"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0"
+                                  Checked="StopAfterRunCheckBox_Changed"
+                                  Unchecked="StopAfterRunCheckBox_Changed" />
+                        <Button x:Name="AbortRunButton"
+                                Content="Abbrechen"
+                                Style="{StaticResource DangerButtonStyle}"
+                                IsEnabled="False"
+                                Click="AbortRunButton_Click" />
+                    </WrapPanel>
+
+                    <!-- Progress + Status -->
+                    <StackPanel Grid.Column="1" Margin="14,0,14,0" VerticalAlignment="Center">
+                        <ProgressBar x:Name="RunProgressBar" Minimum="0" Maximum="100" Value="0" />
+                        <TextBlock x:Name="RunStatusTextBlock"
+                                   Text="Bereit — noch kein Lauf gestartet."
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <!-- Readiness Pills -->
+                    <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="ToolchainPill"
+                                Style="{StaticResource PillBadgeStyle}"
+                                Margin="0,0,8,0"
+                                ToolTip="Toolchain-Prüfung läuft...">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="ToolchainDot"
+                                         Width="8"
+                                         Height="8"
+                                         Fill="{DynamicResource AccentAmberBrush}"
+                                         VerticalAlignment="Center"
+                                         Margin="0,0,6,0" />
+                                <TextBlock x:Name="ToolchainPillText"
+                                           Text="Toolchain: prüfe..."
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="AntiOomPill"
+                                Style="{StaticResource PillBadgeStyle}"
+                                Background="{DynamicResource AccentEmeraldSoftBrush}"
+                                BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                                ToolTip="Dual-Context Anti-OOM Gate: RULER-Stufen oberhalb min(Server n_ctx, Modell n_ctx_train) werden vorab mit 0 HTTP-Aufrufen übersprungen; dynamischer HTTP 400/413 Cutoff schützt vor Überlauf.">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="8"
+                                         Height="8"
+                                         Fill="{DynamicResource AccentEmeraldBrush}"
+                                         VerticalAlignment="Center"
+                                         Margin="0,0,6,0" />
+                                <TextBlock Text="Anti-OOM Gate aktiv"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- COLLAPSIBLE OPTIONEN DRAWER -->
+        <Expander Grid.Row="1"
+                  x:Name="OptionsExpander"
+                  IsExpanded="False"
+                  Margin="0,8,0,8">
+            <Expander.Header>
+                <TextBlock Text="Optionen (Reasoning-Sweep Stufen, RULER 32k–512k, Lauf-Parameter &amp; Sampler-Overrides)"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Expander.Header>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="1.5*" />
+                    <ColumnDefinition Width="0.95*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Reasoning Sweep Options -->
+                <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="Reasoning-Sweep Stufen" Style="{StaticResource FieldLabelStyle}" />
+                        <WrapPanel x:Name="OptionsReasoningLevelsPanel" Margin="0,2,0,8">
+                            <CheckBox x:Name="OptReasonOffCheck" Content="off" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptReasonMinimalCheck" Content="minimal" IsChecked="False" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptReasonLowCheck" Content="low" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptReasonMediumCheck" Content="medium" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptReasonHighCheck" Content="high" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptReasonXHighCheck" Content="xhigh" IsChecked="True" Margin="0,0,10,4" />
+                        </WrapPanel>
+                        <TextBlock Text="Reasoning-Budget (Tok, leer = Auto)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="OptReasoningBudgetTextBox"
+                                 Width="130"
+                                 HorizontalAlignment="Left"
+                                 ToolTip="Optionales Token-Budget für Thinking (leer = unverändert, 0 = deaktiviert)" />
+                    </StackPanel>
+                </Border>
+
+                <!-- RULER Tiers Options -->
+                <Border Grid.Column="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="RULER Kontext-Stufen (32k–512k)" Style="{StaticResource FieldLabelStyle}" />
+                        <WrapPanel Margin="0,2,0,8">
+                            <CheckBox x:Name="OptTier32kCheck" Content="32k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier64kCheck" Content="64k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier128kCheck" Content="128k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier256kCheck" Content="256k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier420kCheck" Content="420k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier512kCheck" Content="512k" IsChecked="True" Margin="0,0,10,4" />
+                        </WrapPanel>
+                        <TextBlock Text="Headroom (Tok)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="OptHeadroomTextBox" Text="4096" Width="100" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Run Parameters -->
+                <Border Grid.Column="2" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="Lauf-Parameter" Style="{StaticResource FieldLabelStyle}" />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="Seed" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptSeedTextBox" Text="12345" Width="74" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="Durchläufe" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptRepeatsTextBox" Text="1" Width="64" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="Max Tokens" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptMaxTokensTextBox" Text="-1" Width="72" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="Timeout (s)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptTimeoutTextBox" Text="14400" Width="78" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="API-Key" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptApiKeyTextBox" Width="110" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,6">
+                                <TextBlock Text="Quant-Override" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptQuantOverrideTextBox" Width="98" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,2,0,0">
+                            <CheckBox x:Name="OptLoopGuardCheck" Content="Loop-Schutz" IsChecked="True" Margin="0,0,14,0" />
+                            <CheckBox x:Name="OptReasoningLoopGuardCheck" Content="Reasoning-Loop-Schutz" IsChecked="True" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Sampler Overrides -->
+                <Border Grid.Column="3" Style="{StaticResource ElevatedCardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Sampler-Overrides" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBlock Text="Leer = AutoTuner / Server unverändert"
+                                   FontSize="10.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,6" />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,8,4">
+                                <TextBlock Text="Temp" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptTempTextBox" Width="62" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,8,4">
+                                <TextBlock Text="Top-P" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptTopPTextBox" Width="62" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,4">
+                                <TextBlock Text="Min-P" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox x:Name="OptMinPTextBox" Width="62" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Expander>
+
+        <!-- 6 MAIN TABS -->
+        <TabControl Grid.Row="2" x:Name="MainTabControl">
+            <!-- TAB 1: ÜBERSICHT & LIVE-LAUF -->
+            <TabItem Header="Übersicht &amp; Live-Lauf">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 6 KPI Cards -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="Gesamt-Score (Harmonic)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiCompositeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                <TextBlock x:Name="KpiCompositeSub" Text="Arithm. — · 95% CI [—]" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="Code Hybrid (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiCodeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentSkyTextBrush}" />
+                                <TextBlock x:Name="KpiCodeSub" Text="Pass@1 — / Pass@2 — · Comp —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="2" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="RULER 32k–512k (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiRulerValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentVioletTextBrush}" />
+                                <TextBlock x:Name="KpiRulerSub" Text="100k+ — · Eff. — · Knee —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="3" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="BFCL Tools (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiBfclValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                <TextBlock x:Name="KpiBfclSub" Text="Nat — / Fallb — · Abst —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="4" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="One-Shot Repo (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiOneShotValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentAmberTextBrush}" />
+                                <TextBlock x:Name="KpiOneShotSub" Text="Clean — · Neg.-Gates —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="5" Style="{StaticResource KpiCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Runtime &amp; Reasoning" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiRuntimeValue" Text="—" Style="{StaticResource KpiValueStyle}" />
+                                <TextBlock x:Name="KpiRuntimeSub" Text="Think-Tok — · Share — · KV —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Bottom Split: Live Tasks DataGrid + Live Stream Console -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.42*" MinWidth="460" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="0.78*" MinWidth="290" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Tasks Table -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock Text="Live &amp; Abgeschlossene Tasks"
+                                           Style="{StaticResource SectionHeadingStyle}"
+                                           VerticalAlignment="Center" />
+                                <TextBlock x:Name="ActiveRunContextLabel"
+                                           Text="Keine Laufdaten geladen"
+                                           Style="{StaticResource MutedCaptionStyle}"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,0,0"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <DataGrid Grid.Row="1"
+                                      x:Name="LiveTasksDataGrid"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      MouseDoubleClick="LiveTasksDataGrid_MouseDoubleClick">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="Auto" MinWidth="92" />
+                                    <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="Auto" MinWidth="98" />
+                                    <DataGridTextColumn Header="Stufe" Binding="{Binding Stage}" Width="Auto" MinWidth="105" />
+                                    <DataGridTextColumn Header="Reason." Binding="{Binding ReasoningLevel}" Width="Auto" MinWidth="62" />
+                                    <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="Auto" MinWidth="88">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border x:Name="StatusBadge"
+                                                        CornerRadius="5"
+                                                        Padding="7,2"
+                                                        BorderThickness="1"
+                                                        HorizontalAlignment="Left"
+                                                        ToolTip="{Binding Status}"
+                                                        Background="{DynamicResource BgElevatedBrush}"
+                                                        BorderBrush="{DynamicResource BorderStrongBrush}">
+                                                    <TextBlock x:Name="StatusBadgeText"
+                                                               Text="{Binding StatusDisplay}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding StatusCategory}" Value="passed">
+                                                        <Setter TargetName="StatusBadge" Property="Background" Value="{DynamicResource AccentEmeraldSoftBrush}" />
+                                                        <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                        <Setter TargetName="StatusBadgeText" Property="Foreground" Value="{DynamicResource AccentEmeraldTextBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusCategory}" Value="partial">
+                                                        <Setter TargetName="StatusBadge" Property="Background" Value="{DynamicResource AccentAmberSoftBrush}" />
+                                                        <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource AccentAmberBrush}" />
+                                                        <Setter TargetName="StatusBadgeText" Property="Foreground" Value="{DynamicResource AccentAmberTextBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusCategory}" Value="skipped">
+                                                        <Setter TargetName="StatusBadge" Property="Background" Value="{DynamicResource AccentSkySoftBrush}" />
+                                                        <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource AccentSkyBrush}" />
+                                                        <Setter TargetName="StatusBadgeText" Property="Foreground" Value="{DynamicResource AccentSkyTextBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding StatusCategory}" Value="failed">
+                                                        <Setter TargetName="StatusBadge" Property="Background" Value="{DynamicResource AccentDangerSoftBrush}" />
+                                                        <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource AccentDangerBrush}" />
+                                                        <Setter TargetName="StatusBadgeText" Property="Foreground" Value="{DynamicResource AccentDangerTextBrush}" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Score %" Binding="{Binding ScoreDisplay}" SortMemberPath="ScoreBps" Width="Auto" MinWidth="66" />
+                                    <DataGridTextColumn Header="Think-Tok" Binding="{Binding ThinkingTokensDisplay}" SortMemberPath="ThinkingTokens" Width="Auto" MinWidth="72" />
+                                    <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="Auto" MinWidth="62" />
+                                    <DataGridTextColumn Header="Verifikation" Binding="{Binding VerificationSummary}" Width="*" MinWidth="130" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <GridSplitter Grid.Column="1" Width="4" Margin="2,0" />
+
+                        <!-- Right: Live Stream Console -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock Text="Live Stream Console (&lt;think&gt; + Assistant)"
+                                           Style="{StaticResource SectionHeadingStyle}"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <CheckBox x:Name="ConsoleAutoScrollCheck"
+                                              Content="Auto-Scroll"
+                                              IsChecked="True"
+                                              Margin="0,0,10,0" />
+                                    <Button x:Name="ClearConsoleButton"
+                                            Content="Leeren"
+                                            Style="{StaticResource SubtleButtonStyle}"
+                                            Click="ClearConsoleButton_Click" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBox Grid.Row="1"
+                                     x:Name="LiveStreamConsoleTextBox"
+                                     Style="{StaticResource MonoConsoleTextBoxStyle}" />
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 2: SÄULEN, RULER (32k-512k) & REASONING -->
+            <TabItem Header="Säulen, RULER (32k–512k) &amp; Reasoning">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,4,4">
+                        <!-- Selector Strip -->
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <StackPanel Margin="0,0,12,4">
+                                <TextBlock Text="Modell-Fokus / Kohorte" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="ChartModelFocusComboBox"
+                                          Width="300"
+                                          SelectionChanged="ChartFilterComboBox_SelectionChanged" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,4">
+                                <TextBlock Text="Serie-Gruppierung" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="ChartSeriesGroupingComboBox"
+                                          Width="200"
+                                          SelectionChanged="ChartFilterComboBox_SelectionChanged" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,4">
+                                <TextBlock Text="Reasoning-Kohorte (Rechts)" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="ReasoningCohortComboBox"
+                                          Width="320"
+                                          SelectionChanged="ReasoningCohortComboBox_SelectionChanged" />
+                            </StackPanel>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,14,0,4">
+                                <TextBlock Text="AUCC-6 (32k–512k) · 80% Eff.-Schwelle · Pareto (min Think-Tok, max Harmonic)"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Border>
+                        </WrapPanel>
+
+                        <!-- Dual Vector Charts -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Padding="10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="260" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0"
+                                               Text="RULER 32k → 64k → 128k → 256k → 420k → 512k &amp; KV-Cache Degradation"
+                                               Style="{StaticResource SectionHeadingStyle}"
+                                               Margin="0,0,0,6" />
+                                    <views:RulerChartCanvas Grid.Row="1" x:Name="RulerVectorChart" />
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource ElevatedCardStyle}" Padding="10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="260" />
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                        <TextBlock Text="Reasoning-Level Scaling &amp; Thinking-Tokens"
+                                                   Style="{StaticResource SectionHeadingStyle}"
+                                                   VerticalAlignment="Center" />
+                                        <CheckBox x:Name="ShowPillarLinesCheckBox"
+                                                  Content="Säulen-Linien"
+                                                  IsChecked="True"
+                                                  HorizontalAlignment="Right"
+                                                  Checked="ShowPillarLinesCheckBox_Changed"
+                                                  Unchecked="ShowPillarLinesCheckBox_Changed" />
+                                    </DockPanel>
+                                    <views:ReasoningScalingCanvas Grid.Row="1" x:Name="ReasoningVectorChart" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Reasoning Efficiency & Significance DataGrid -->
+                        <TextBlock Text="Reasoning-Effizienz, Pareto-Frontier &amp; Holm-Bonferroni Signifikanz"
+                                   Style="{StaticResource SectionHeadingStyle}"
+                                   Margin="0,0,0,6" />
+                        <DataGrid x:Name="ReasoningEfficiencyDataGrid"
+                                  MinHeight="135"
+                                  MaxHeight="185"
+                                  Margin="0,0,0,10">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Stufe" Binding="{Binding DisplayLabel}" Width="140" />
+                                <DataGridTextColumn Header="Harmonic %" Binding="{Binding HarmonicDisplay}" SortMemberPath="HarmonicBps" Width="88" />
+                                <DataGridTextColumn Header="Arithm. %" Binding="{Binding ArithmeticDisplay}" SortMemberPath="ArithmeticBps" Width="84" />
+                                <DataGridTextColumn Header="Δ vs Basis" Binding="{Binding DeltaDisplay}" SortMemberPath="DeltaVsBaselineBps" Width="92" />
+                                <DataGridTextColumn Header="Think-Tok/Task" Binding="{Binding ThinkTokensDisplay}" SortMemberPath="MeanThinkingTokens" Width="105" />
+                                <DataGridTextColumn Header="Think-Anteil %" Binding="{Binding ThinkShareDisplay}" SortMemberPath="ThinkingShareBps" Width="96" />
+                                <DataGridTextColumn Header="Score / 1k Think" Binding="{Binding EfficiencyDisplay}" SortMemberPath="BpsPer1kThinking" Width="115" />
+                                <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="80" />
+                                <DataGridTextColumn Header="Loops/Trunc" Binding="{Binding LoopsAndTruncDisplay}" Width="88" />
+                                <DataGridTextColumn Header="p_Holm (vs Basis)" Binding="{Binding HolmPDisplay}" SortMemberPath="HolmPBps" Width="112" />
+                                <DataGridTemplateColumn Header="Status" SortMemberPath="StatusBadge" Width="*" MinWidth="115">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="ReasonBadge"
+                                                    CornerRadius="5"
+                                                    Padding="7,2"
+                                                    BorderThickness="1"
+                                                    HorizontalAlignment="Left"
+                                                    Background="Transparent"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}">
+                                                <TextBlock x:Name="ReasonBadgeText"
+                                                           Text="{Binding StatusBadge}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsSweetSpot}" Value="True">
+                                                    <Setter TargetName="ReasonBadge" Property="Background" Value="{DynamicResource AccentEmeraldSoftBrush}" />
+                                                    <Setter TargetName="ReasonBadge" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                    <Setter TargetName="ReasonBadgeText" Property="Foreground" Value="{DynamicResource AccentEmeraldTextBrush}" />
+                                                </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsPareto}" Value="True" />
+                                                        <Condition Binding="{Binding IsSweetSpot}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter TargetName="ReasonBadge" Property="Background" Value="{DynamicResource AccentSkySoftBrush}" />
+                                                    <Setter TargetName="ReasonBadge" Property="BorderBrush" Value="{DynamicResource AccentSkyBrush}" />
+                                                    <Setter TargetName="ReasonBadgeText" Property="Foreground" Value="{DynamicResource AccentSkyTextBrush}" />
+                                                </MultiDataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!-- Pillar Sub-Breakdowns (4 Compact Cards) -->
+                        <TextBlock x:Name="SubBreakdownHeaderText"
+                                   Text="Säulen-Detailaufschlüsselung (Ausgewählter / Neueste Lauf)"
+                                   Style="{StaticResource SectionHeadingStyle}"
+                                   Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="Code Hybrid (Sprachen &amp; Stufen)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentSkyTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="SubCodeBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="RULER (4 Familien &amp; Tiefe Q1..Q4)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentVioletTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="SubRulerBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="BFCL Tools (CAT-1..CAT-6)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentEmeraldTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="SubBfclBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="3" Style="{StaticResource ElevatedCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="One-Shot Repo (OS-01..OS-06)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentAmberTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="SubOneShotBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- TAB 3: STATISTIK & PAARVERGLEICH (LEAN 4) -->
+            <TabItem Header="Statistik &amp; Paarvergleich (Lean 4)">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Selector Strip -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,10,4">
+                            <TextBlock Text="Konfiguration A" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="PairAComboBox" Width="395" SelectionChanged="PairComboBox_SelectionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,4">
+                            <TextBlock Text="Konfiguration B" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="PairBComboBox" Width="395" SelectionChanged="PairComboBox_SelectionChanged" />
+                        </StackPanel>
+                        <Button x:Name="SameModelReasoningPairButton"
+                                Content="Reasoning-Vergleich (gleiches Modell)"
+                                Style="{StaticResource SecondaryAccentButtonStyle}"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,8,4"
+                                Click="SameModelReasoningPairButton_Click" />
+                        <Button x:Name="SwapPairButton"
+                                Content="Tauschen (A ↔ B)"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,0,4"
+                                Click="SwapPairButton_Click" />
+                    </WrapPanel>
+
+                    <!-- Verdict Banner -->
+                    <Border Grid.Row="1"
+                            Style="{StaticResource ElevatedCardStyle}"
+                            BorderBrush="{DynamicResource AccentSkyBrush}"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock x:Name="PairVerdictTextBlock"
+                                       Text="Mindestens zwei Läufe im Archiv wählen, um den Lean-4-exakten Paarvergleich anzuzeigen."
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <WrapPanel x:Name="PairSummaryPillsPanel" Margin="0,7,0,0">
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairSharedItemsPill" Text="Shared: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairSkippedItemsPill" Text="Ctx-Skip exkl.: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairBootstrapPill" Text="Bootstrap 95% CI: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairSignPPill" Text="Sign p: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairCliffsPill" Text="Cliff's δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
+                                    <TextBlock x:Name="PairWinsPill" Text="A / Tie / B: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,0,2">
+                                    <TextBlock x:Name="PairThinkDeltaPill" Text="Think-Tok Δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Per-Pillar Paired Table -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                        <TextBlock Text="Säulenweiser Paarvergleich (Holm-Bonferroni adjustiert)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
+                        <DataGrid x:Name="PairPillarDataGrid" MaxHeight="195">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Säule" Binding="{Binding DisplayName}" Width="145" />
+                                <DataGridTextColumn Header="N" Binding="{Binding SharedItems}" Width="54" />
+                                <DataGridTextColumn Header="Skip" Binding="{Binding ExcludedSkippedItems}" Width="54" />
+                                <DataGridTextColumn Header="A %" Binding="{Binding MeanScoreADisplay}" SortMemberPath="MeanScoreABps" Width="76" />
+                                <DataGridTextColumn Header="B %" Binding="{Binding MeanScoreBDisplay}" SortMemberPath="MeanScoreBBps" Width="76" />
+                                <DataGridTextColumn Header="Diff pp" Binding="{Binding MeanDiffDisplay}" SortMemberPath="MeanDiffBps" Width="88" />
+                                <DataGridTextColumn Header="A &gt; B" Binding="{Binding WinsA}" Width="60" />
+                                <DataGridTextColumn Header="B &gt; A" Binding="{Binding WinsB}" Width="60" />
+                                <DataGridTextColumn Header="Ties" Binding="{Binding Ties}" Width="56" />
+                                <DataGridTextColumn Header="Cliff's δ" Binding="{Binding CliffsDisplay}" SortMemberPath="CliffsDeltaBps" Width="150" />
+                                <DataGridTextColumn Header="p (Sign)" Binding="{Binding SignPDisplay}" SortMemberPath="ExactSignPValueBps" Width="82" />
+                                <DataGridTemplateColumn Header="p_Holm" SortMemberPath="HolmAdjustedPValueBps" Width="*" MinWidth="96">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="HolmBadge"
+                                                    CornerRadius="5"
+                                                    Padding="7,2"
+                                                    BorderThickness="1"
+                                                    HorizontalAlignment="Left"
+                                                    Background="Transparent"
+                                                    BorderBrush="Transparent">
+                                                <TextBlock x:Name="HolmBadgeText"
+                                                           Text="{Binding HolmPDisplay}"
+                                                           FontSize="11.5"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsHolmSignificant}" Value="True">
+                                                    <Setter TargetName="HolmBadge" Property="Background" Value="{DynamicResource AccentVioletSoftBrush}" />
+                                                    <Setter TargetName="HolmBadge" Property="BorderBrush" Value="{DynamicResource AccentVioletBrush}" />
+                                                    <Setter TargetName="HolmBadgeText" Property="Foreground" Value="{DynamicResource AccentVioletTextBrush}" />
+                                                    <Setter TargetName="HolmBadgeText" Property="FontWeight" Value="Bold" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+
+                    <!-- Per-Item Paired Diff Table -->
+                    <Grid Grid.Row="3">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Item-Level Diffs (ohne Context-Skips)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
+                        <DataGrid Grid.Row="1" x:Name="PairItemDiffDataGrid">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="125" />
+                                <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="148" />
+                                <DataGridTextColumn Header="Kategorie/Stufe" Binding="{Binding CategoryTierDisplay}" Width="145" />
+                                <DataGridTextColumn Header="A %" Binding="{Binding ScoreADisplay}" SortMemberPath="ScoreABps" Width="76" />
+                                <DataGridTextColumn Header="B %" Binding="{Binding ScoreBDisplay}" SortMemberPath="ScoreBBps" Width="76" />
+                                <DataGridTextColumn Header="Diff pp" Binding="{Binding DiffDisplay}" SortMemberPath="DiffBps" Width="92" />
+                                <DataGridTextColumn Header="Think A" Binding="{Binding ThinkingTokensA}" Width="78" />
+                                <DataGridTextColumn Header="Think B" Binding="{Binding ThinkingTokensB}" Width="78" />
+                                <DataGridTextColumn Header="Δ Think" Binding="{Binding DeltaThinkingDisplay}" SortMemberPath="DeltaThinkingTokens" Width="*" MinWidth="80" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 4: ARCHIV & HTML-DASHBOARD -->
+            <TabItem Header="Archiv &amp; HTML-Dashboard">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Filter & Action Toolbar -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,10,6">
+                            <TextBlock Text="Gruppierung" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ArchiveGroupByComboBox" Width="195" SelectionChanged="ArchiveFilter_Changed" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,6">
+                            <TextBlock Text="Reasoning" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ArchiveReasonComboBox" Width="115" SelectionChanged="ArchiveFilter_Changed" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,6">
+                            <TextBlock Text="Umfang" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ArchiveScopeComboBox" Width="175" SelectionChanged="ArchiveFilter_Changed" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,6">
+                            <TextBlock Text="Aggregation" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ArchiveAggComboBox" Width="125" SelectionChanged="ArchiveFilter_Changed" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,6">
+                            <TextBlock Text="Suche" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="ArchiveSearchTextBox" Width="170" TextChanged="ArchiveSearchTextBox_TextChanged" />
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Bottom" Margin="0,0,0,6">
+                            <Button x:Name="ReloadArchiveButton" Content="Neu laden" Margin="0,0,6,0" Click="ReloadArchiveButton_Click" />
+                            <Button x:Name="LoadSelectedRunButton" Content="Ausgewählten Lauf laden" Margin="0,0,6,0" Click="LoadSelectedRunButton_Click" />
+                            <Button x:Name="OpenHtmlDashboardButton" Content="HTML-Dashboard öffnen" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OpenHtmlDashboardButton_Click" />
+                            <Button x:Name="CopyOpenCsvButton" Content="CSV-Pfad kopieren / öffnen" Margin="0,0,6,0" Click="CopyOpenCsvButton_Click" />
+                            <Button x:Name="OpenArchiveFolderButton" Content="Archiv-Ordner öffnen" Click="OpenArchiveFolderButton_Click" />
+                        </WrapPanel>
+                    </WrapPanel>
+
+                    <!-- Leaderboard DataGrid -->
+                    <DataGrid Grid.Row="1"
+                              x:Name="ArchiveLeaderboardDataGrid"
+                              HorizontalScrollBarVisibility="Auto"
+                              MouseDoubleClick="ArchiveLeaderboardDataGrid_MouseDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="34" />
+                            <DataGridTextColumn Header="Modell" Binding="{Binding ModelFamily}" Width="*" MinWidth="135" />
+                            <DataGridTextColumn Header="Quant" Binding="{Binding Quant}" Width="76" />
+                            <DataGridTextColumn Header="Backend" Binding="{Binding Backend}" Width="78" />
+                            <DataGridTextColumn Header="KV" Binding="{Binding KvCacheKey}" Width="58" />
+                            <DataGridTextColumn Header="Reasoning" Binding="{Binding EffectiveReasoningLevel}" Width="74" />
+                            <DataGridTextColumn Header="Aktiv / Max Ctx" Binding="{Binding ContextDisplay}" Width="96" />
+                            <DataGridTextColumn Header="Harmonic %" Binding="{Binding HarmonicDisplay}" SortMemberPath="CompositeHarmonicBps" Width="78" />
+                            <DataGridTextColumn Header="Arithm. %" Binding="{Binding ArithmeticDisplay}" SortMemberPath="CompositeArithmeticBps" Width="72" />
+                            <DataGridTextColumn Header="95% CI" Binding="{Binding WilsonCiDisplay}" Width="92" />
+                            <DataGridTextColumn Header="Code %" Binding="{Binding CodeDisplay}" SortMemberPath="CodeHybridBps" Width="64" />
+                            <DataGridTextColumn Header="RULER %" Binding="{Binding RulerDisplay}" SortMemberPath="RulerCtxBps" Width="66" />
+                            <DataGridTextColumn Header="BFCL %" Binding="{Binding BfclDisplay}" SortMemberPath="BfclToolsBps" Width="64" />
+                            <DataGridTextColumn Header="OneShot %" Binding="{Binding OneShotDisplay}" SortMemberPath="OneShotRepoBps" Width="72" />
+                            <DataGridTextColumn Header="Eff. Ctx" Binding="{Binding EffectiveContextDisplay}" SortMemberPath="EffectiveContextK" Width="62" />
+                            <DataGridTextColumn Header="Think/Task" Binding="{Binding MeanThinkingTokensPerItem}" Width="78" />
+                            <DataGridTextColumn Header="tok/s" Binding="{Binding GenTokPerSecDisplay}" SortMemberPath="MeanGenTokPerSecSort" Width="54" />
+                            <DataGridTextColumn Header="Läufe" Binding="{Binding RunCount}" Width="48" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 5: KAMPAGNE (AUTOTUNER) -->
+            <TabItem Header="Kampagne (AutoTuner)">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Connection Row -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,10,4">
+                            <TextBlock Text="AutoTuner-URL" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="AutoTunerUrlTextBox" Width="210" ToolTip="z. B. http://127.0.0.1:1233 (leer = Sidecar / Env Auto-Discover)" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,10,4">
+                            <TextBlock Text="Token" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="AutoTunerTokenTextBox" Width="170" />
+                        </StackPanel>
+                        <Button x:Name="AutoDiscoverButton"
+                                Content="Auto-Discover"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,8,4"
+                                Click="AutoDiscoverButton_Click" />
+                        <Button x:Name="ConnectAutoTunerButton"
+                                Content="Verbinden &amp; Inventar laden"
+                                Style="{StaticResource SecondaryAccentButtonStyle}"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,12,4"
+                                Click="ConnectAutoTunerButton_Click" />
+                        <Border Style="{StaticResource PillBadgeStyle}" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                            <TextBlock x:Name="AutoTunerStatusPillText"
+                                       Text="Nicht verbunden (manuell verbinden)"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </WrapPanel>
+
+                    <!-- 3-Column Configuration Grid -->
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.15*" />
+                            <ColumnDefinition Width="0.95*" />
+                            <ColumnDefinition Width="1.25*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Column 1: Models Checklist -->
+                        <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,10,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="145" />
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                    <TextBlock Text="Modelle" Style="{StaticResource SectionHeadingStyle}" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Alle" Style="{StaticResource SubtleButtonStyle}" Margin="0,0,4,0" Click="SelectAllModels_Click" />
+                                        <Button Content="Keine" Style="{StaticResource SubtleButtonStyle}" Click="SelectNoModels_Click" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="CampaignModelsItemsControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding DisplayText}"
+                                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                          IsEnabled="{Binding Runnable}"
+                                                          Margin="0,2,0,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+
+                        <!-- Column 2: Runtimes Checklist -->
+                        <Border Grid.Column="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,10,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="145" />
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                    <TextBlock Text="Runtimes / Backends" Style="{StaticResource SectionHeadingStyle}" VerticalAlignment="Center" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="Alle" Style="{StaticResource SubtleButtonStyle}" Margin="0,0,4,0" Click="SelectAllRuntimes_Click" />
+                                        <Button Content="Keine" Style="{StaticResource SubtleButtonStyle}" Click="SelectNoRuntimes_Click" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="CampaignRuntimesItemsControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding DisplayText}"
+                                                          IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                          IsEnabled="{Binding Available}"
+                                                          Margin="0,2,0,4" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+
+                        <!-- Column 3: Sweep Controls -->
+                        <Border Grid.Column="2" Style="{StaticResource ElevatedCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Reasoning-Level Sweep" Style="{StaticResource FieldLabelStyle}" />
+                                <WrapPanel Margin="0,0,0,6">
+                                    <CheckBox x:Name="CampReasonDefaultCheck" Content="default" IsChecked="True" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonOffCheck" Content="off" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonMinimalCheck" Content="minimal" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonLowCheck" Content="low" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonMediumCheck" Content="medium" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonHighCheck" Content="high" Margin="0,0,8,3" />
+                                    <CheckBox x:Name="CampReasonXHighCheck" Content="xhigh" Margin="0,0,8,3" />
+                                </WrapPanel>
+
+                                <WrapPanel Margin="0,0,0,6">
+                                    <StackPanel Margin="0,0,12,4">
+                                        <TextBlock Text="KV-Cache Sweep" Style="{StaticResource FieldLabelStyle}" />
+                                        <WrapPanel>
+                                            <CheckBox x:Name="CampKvDefaultCheck" Content="default" IsChecked="True" Margin="0,0,8,2" />
+                                            <CheckBox x:Name="CampKvF16Check" Content="f16" Margin="0,0,8,2" />
+                                            <CheckBox x:Name="CampKvQ8Check" Content="q8_0" Margin="0,0,8,2" />
+                                            <CheckBox x:Name="CampKvQ4Check" Content="q4_0" Margin="0,0,0,2" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,10,4">
+                                        <TextBlock Text="Reasoning-Budget" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="CampReasoningBudgetTextBox" Width="90" ToolTip="Optional (leer = Auto)" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,4">
+                                        <TextBlock Text="Wiederholungen" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="CampRepeatsTextBox" Text="1" Width="62" />
+                                    </StackPanel>
+                                </WrapPanel>
+
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="Max-Kontext Deckel (nur abwärts / Anti-OOM)" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox x:Name="CampContextCapComboBox" Width="280" HorizontalAlignment="Left" />
+                                </StackPanel>
+
+                                <WrapPanel>
+                                    <CheckBox x:Name="CampResetSettingsCheck" Content="Einstellungen nach Sweep zurücksetzen" IsChecked="True" Margin="0,0,12,2" />
+                                    <CheckBox x:Name="CampForceRestartCheck" Content="Force-Restart beim Wechsel" Margin="0,0,12,2" />
+                                    <CheckBox x:Name="CampStopWhenDoneCheck" Content="Server nach Kampagne stoppen" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Action Row -->
+                    <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="StartCampaignButton"
+                                    Content="Kampagne starten"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Margin="0,0,8,0"
+                                    Click="StartCampaignButton_Click" />
+                            <Button x:Name="StopCampaignAfterRunButton"
+                                    Content="Nach aktuellem Lauf stoppen"
+                                    IsEnabled="False"
+                                    Margin="0,0,8,0"
+                                    Click="StopCampaignAfterRunButton_Click" />
+                            <Button x:Name="AbortCampaignButton"
+                                    Content="Kampagne abbrechen"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    IsEnabled="False"
+                                    Click="AbortCampaignButton_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="CampaignProgressSummaryText"
+                                   Text="Bereit — Matrix wird beim Kampagnenstart erstellt."
+                                   Style="{StaticResource MutedCaptionStyle}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <!-- Live Matrix DataGrid -->
+                    <DataGrid Grid.Row="3" x:Name="CampaignMatrixDataGrid">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="44" />
+                            <DataGridTextColumn Header="Modell" Binding="{Binding ModelId}" Width="180" />
+                            <DataGridTextColumn Header="Runtime" Binding="{Binding RuntimeDisplay}" Width="125" />
+                            <DataGridTextColumn Header="KV" Binding="{Binding KvMode}" Width="66" />
+                            <DataGridTextColumn Header="Reasoning" Binding="{Binding ReasoningLevel}" Width="84" />
+                            <DataGridTextColumn Header="Wdh." Binding="{Binding RepeatIndex}" Width="52" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" />
+                            <DataGridTextColumn Header="Harmonic %" Binding="{Binding HarmonicDisplay}" SortMemberPath="CompositeHarmonicBps" Width="88" />
+                            <DataGridTextColumn Header="Think-Tok/Task" Binding="{Binding ThinkDisplay}" SortMemberPath="ReasoningTokensPerItem" Width="105" />
+                            <DataGridTextColumn Header="Eff. Ctx" Binding="{Binding EffectiveCtxDisplay}" SortMemberPath="EffectiveContextK" Width="72" />
+                            <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="80" />
+                            <DataGridTextColumn Header="Hinweis" Binding="{Binding Message}" Width="*" MinWidth="180" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 6: RAW OUTPUTS & VERIFIKATION -->
+            <TabItem Header="Raw Outputs &amp; Verifikation">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Selector Row -->
+                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <StackPanel Margin="0,0,12,4">
+                            <TextBlock Text="Lauf" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="RawRunComboBox" Width="390" SelectionChanged="RawRunComboBox_SelectionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,4">
+                            <TextBlock Text="Status-Filter" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="RawStatusFilterComboBox" Width="165" SelectionChanged="RawStatusFilterComboBox_SelectionChanged" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,4">
+                            <TextBlock Text="Item" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="RawItemComboBox" Width="380" SelectionChanged="RawItemComboBox_SelectionChanged" />
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <!-- Metrics Summary Bar -->
+                    <Border Grid.Row="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,0,10">
+                        <WrapPanel Orientation="Horizontal">
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricScoreText" Text="Score: —" FontSize="11.5" FontWeight="Bold" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricStatusText" Text="Status: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricReasoningText" Text="Reasoning: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricThinkText" Text="Thinking-Tok: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricAnswerText" Text="Answer-Tok: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricPromptText" Text="Prompt-Tok: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricDurationText" Text="Dauer: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2">
+                                <TextBlock x:Name="RawMetricSpeedText" Text="Gen tok/s: —" FontSize="11.5" />
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,0,2">
+                                <TextBlock x:Name="RawMetricFlagsText" Text="Loop/Trunc: —" FontSize="11.5" />
+                            </Border>
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- 4 Sub-Tabs -->
+                    <TabControl Grid.Row="2" Padding="8">
+                        <TabItem Header="Prompt">
+                            <TextBox x:Name="RawPromptTextBox" Style="{StaticResource MonoConsoleTextBoxStyle}" />
+                        </TabItem>
+                        <TabItem Header="Reasoning (&lt;think&gt;)">
+                            <TextBox x:Name="RawThinkingTextBox" Style="{StaticResource MonoConsoleTextBoxStyle}" />
+                        </TabItem>
+                        <TabItem Header="Finaler Modell-Output">
+                            <TextBox x:Name="RawAssistantTextBox" Style="{StaticResource MonoConsoleTextBoxStyle}" />
+                        </TabItem>
+                        <TabItem Header="Verifikations-Log">
+                            <TextBox x:Name="RawVerificationTextBox" Style="{StaticResource MonoConsoleTextBoxStyle}" />
+                        </TabItem>
+                    </TabControl>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>
