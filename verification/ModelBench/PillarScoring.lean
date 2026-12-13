@@ -237,6 +237,196 @@ theorem effectiveContextK_sound (s32 s64 s128 : Int) :
       · refine ⟨Or.inr (Or.inr (Or.inl rfl)), ?_, ?_, ?_⟩ <;> omega
       · refine ⟨Or.inr (Or.inr (Or.inr rfl)), ?_, ?_, ?_⟩ <;> omega
 
+/--
+Log-octave trapezoidal 6-tier AUCC across `{32k, 64k, 128k, 256k, 420k, 512k}`
+(`{32768, 65536, 131072, 262144, 430080, 524288}` with intervals `Δ = [100, 100, 100, 71, 29]`),
+normalized by `800` in `[0, 10000]` bps.
+-/
+def rulerAucc6Bps (s32 s64 s128 s256 s420 s512 : Int) : Int :=
+  let c32 := clamp01Bps s32
+  let c64 := clamp01Bps s64
+  let c128 := clamp01Bps s128
+  let c256 := clamp01Bps s256
+  let c420 := clamp01Bps s420
+  let c512 := clamp01Bps s512
+  roundDivToEven (100 * c32 + 200 * c64 + 200 * c128 + 171 * c256 + 100 * c420 + 29 * c512) 800
+
+/-- Trapezoidal AUCC up to 420K across `{32k, 64k, 128k, 256k, 420k}` normalized by `742` in `[0, 10000]` bps. -/
+def rulerAuccUpTo420kBps (s32 s64 s128 s256 s420 : Int) : Int :=
+  let c32 := clamp01Bps s32
+  let c64 := clamp01Bps s64
+  let c128 := clamp01Bps s128
+  let c256 := clamp01Bps s256
+  let c420 := clamp01Bps s420
+  roundDivToEven (100 * c32 + 200 * c64 + 200 * c128 + 171 * c256 + 71 * c420) 742
+
+/-- Trapezoidal working-100k+ AUCC across `{128k, 256k, 420k, 512k}` normalized by `400` in `[0, 10000]` bps. -/
+def rulerWorking100kPlusBps (s128 s256 s420 s512 : Int) : Int :=
+  let c128 := clamp01Bps s128
+  let c256 := clamp01Bps s256
+  let c420 := clamp01Bps s420
+  let c512 := clamp01Bps s512
+  roundDivToEven (100 * c128 + 171 * c256 + 100 * c420 + 29 * c512) 400
+
+/--
+Highest 6-tier context checkpoint `L ∈ {32, 64, 128, 256, 420, 512}` where every checkpoint `≤ L`
+achieves `≥ 8000` bps, else `0`.
+-/
+def effectiveContextK6 (s32 s64 s128 s256 s420 s512 : Int) : Nat :=
+  let c32 := clamp01Bps s32
+  let c64 := clamp01Bps s64
+  let c128 := clamp01Bps s128
+  let c256 := clamp01Bps s256
+  let c420 := clamp01Bps s420
+  let c512 := clamp01Bps s512
+  if c32 < 8000 then 0
+  else if c64 < 8000 then 32
+  else if c128 < 8000 then 64
+  else if c256 < 8000 then 128
+  else if c420 < 8000 then 256
+  else if c512 < 8000 then 420
+  else 512
+
+/--
+First tier `L ∈ [64, 128, 256, 420, 512]` where the clamped drop `c32 - cL > 1000` bps
+from the 32K baseline, else `0`.
+-/
+def degradationKneeK6 (s32 s64 s128 s256 s420 s512 : Int) : Nat :=
+  let c32 := clamp01Bps s32
+  let c64 := clamp01Bps s64
+  let c128 := clamp01Bps s128
+  let c256 := clamp01Bps s256
+  let c420 := clamp01Bps s420
+  let c512 := clamp01Bps s512
+  if c32 - c64 > 1000 then 64
+  else if c32 - c128 > 1000 then 128
+  else if c32 - c256 > 1000 then 256
+  else if c32 - c420 > 1000 then 420
+  else if c32 - c512 > 1000 then 512
+  else 0
+
+theorem rulerAucc6_bounds (s32 s64 s128 s256 s420 s512 : Int) :
+    0 ≤ rulerAucc6Bps s32 s64 s128 s256 s420 s512 ∧
+    rulerAucc6Bps s32 s64 s128 s256 s420 s512 ≤ 10000 := by
+  unfold rulerAucc6Bps
+  have h32 := clamp01Bps_bounds s32
+  have h64 := clamp01Bps_bounds s64
+  have h128 := clamp01Bps_bounds s128
+  have h256 := clamp01Bps_bounds s256
+  have h420 := clamp01Bps_bounds s420
+  have h512 := clamp01Bps_bounds s512
+  constructor
+  · exact roundDivToEven_nonneg _ _ (by omega)
+  · exact roundDivToEven_le_bound _ 800 10000 (by omega) (by omega) (by omega)
+
+theorem rulerAucc6_monotone {s32 s64 s128 s256 s420 s512 s32' s64' s128' s256' s420' s512' : Int}
+    (h32 : s32 ≤ s32') (h64 : s64 ≤ s64') (h128 : s128 ≤ s128')
+    (h256 : s256 ≤ s256') (h420 : s420 ≤ s420') (h512 : s512 ≤ s512') :
+    rulerAucc6Bps s32 s64 s128 s256 s420 s512 ≤
+    rulerAucc6Bps s32' s64' s128' s256' s420' s512' := by
+  unfold rulerAucc6Bps
+  apply roundDivToEven_mono
+  have m32 := clamp01Bps_mono h32
+  have m64 := clamp01Bps_mono h64
+  have m128 := clamp01Bps_mono h128
+  have m256 := clamp01Bps_mono h256
+  have m420 := clamp01Bps_mono h420
+  have m512 := clamp01Bps_mono h512
+  omega
+
+theorem rulerAuccUpTo420k_bounds (s32 s64 s128 s256 s420 : Int) :
+    0 ≤ rulerAuccUpTo420kBps s32 s64 s128 s256 s420 ∧
+    rulerAuccUpTo420kBps s32 s64 s128 s256 s420 ≤ 10000 := by
+  unfold rulerAuccUpTo420kBps
+  have h32 := clamp01Bps_bounds s32
+  have h64 := clamp01Bps_bounds s64
+  have h128 := clamp01Bps_bounds s128
+  have h256 := clamp01Bps_bounds s256
+  have h420 := clamp01Bps_bounds s420
+  constructor
+  · exact roundDivToEven_nonneg _ _ (by omega)
+  · exact roundDivToEven_le_bound _ 742 10000 (by omega) (by omega) (by omega)
+
+theorem rulerWorking100kPlus_bounds (s128 s256 s420 s512 : Int) :
+    0 ≤ rulerWorking100kPlusBps s128 s256 s420 s512 ∧
+    rulerWorking100kPlusBps s128 s256 s420 s512 ≤ 10000 := by
+  unfold rulerWorking100kPlusBps
+  have h128 := clamp01Bps_bounds s128
+  have h256 := clamp01Bps_bounds s256
+  have h420 := clamp01Bps_bounds s420
+  have h512 := clamp01Bps_bounds s512
+  constructor
+  · exact roundDivToEven_nonneg _ _ (by omega)
+  · exact roundDivToEven_le_bound _ 400 10000 (by omega) (by omega) (by omega)
+
+theorem effectiveContextK6_sound (s32 s64 s128 s256 s420 s512 : Int) :
+    let k := effectiveContextK6 s32 s64 s128 s256 s420 s512
+    let c32 := clamp01Bps s32
+    let c64 := clamp01Bps s64
+    let c128 := clamp01Bps s128
+    let c256 := clamp01Bps s256
+    let c420 := clamp01Bps s420
+    let c512 := clamp01Bps s512
+    (k = 0 ∨ k = 32 ∨ k = 64 ∨ k = 128 ∨ k = 256 ∨ k = 420 ∨ k = 512) ∧
+    (32 ≤ k → 8000 ≤ c32) ∧
+    (64 ≤ k → 8000 ≤ c32 ∧ 8000 ≤ c64) ∧
+    (128 ≤ k → 8000 ≤ c32 ∧ 8000 ≤ c64 ∧ 8000 ≤ c128) ∧
+    (256 ≤ k → 8000 ≤ c32 ∧ 8000 ≤ c64 ∧ 8000 ≤ c128 ∧ 8000 ≤ c256) ∧
+    (420 ≤ k → 8000 ≤ c32 ∧ 8000 ≤ c64 ∧ 8000 ≤ c128 ∧ 8000 ≤ c256 ∧ 8000 ≤ c420) ∧
+    (512 ≤ k → 8000 ≤ c32 ∧ 8000 ≤ c64 ∧ 8000 ≤ c128 ∧ 8000 ≤ c256 ∧ 8000 ≤ c420 ∧ 8000 ≤ c512) ∧
+    (k = 0 → c32 < 8000) ∧
+    (k = 32 → c64 < 8000) ∧
+    (k = 64 → c128 < 8000) ∧
+    (k = 128 → c256 < 8000) ∧
+    (k = 256 → c420 < 8000) ∧
+    (k = 420 → c512 < 8000) := by
+  dsimp only
+  unfold effectiveContextK6
+  dsimp only
+  split
+  · refine ⟨Or.inl rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+  · split
+    · refine ⟨Or.inr (Or.inl rfl), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+    · split
+      · refine ⟨Or.inr (Or.inr (Or.inl rfl)), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+      · split
+        · refine ⟨Or.inr (Or.inr (Or.inr (Or.inl rfl))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+        · split
+          · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+          · split
+            · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+            · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+
+theorem degradationKneeK6_sound (s32 s64 s128 s256 s420 s512 : Int) :
+    let k := degradationKneeK6 s32 s64 s128 s256 s420 s512
+    let c32 := clamp01Bps s32
+    let c64 := clamp01Bps s64
+    let c128 := clamp01Bps s128
+    let c256 := clamp01Bps s256
+    let c420 := clamp01Bps s420
+    let c512 := clamp01Bps s512
+    (k = 0 ∨ k = 64 ∨ k = 128 ∨ k = 256 ∨ k = 420 ∨ k = 512) ∧
+    (k = 64 → c32 - c64 > 1000) ∧
+    (k = 128 → c32 - c64 ≤ 1000 ∧ c32 - c128 > 1000) ∧
+    (k = 256 → c32 - c64 ≤ 1000 ∧ c32 - c128 ≤ 1000 ∧ c32 - c256 > 1000) ∧
+    (k = 420 → c32 - c64 ≤ 1000 ∧ c32 - c128 ≤ 1000 ∧ c32 - c256 ≤ 1000 ∧ c32 - c420 > 1000) ∧
+    (k = 512 → c32 - c64 ≤ 1000 ∧ c32 - c128 ≤ 1000 ∧ c32 - c256 ≤ 1000 ∧ c32 - c420 ≤ 1000 ∧ c32 - c512 > 1000) ∧
+    (k = 0 → c32 - c64 ≤ 1000 ∧ c32 - c128 ≤ 1000 ∧ c32 - c256 ≤ 1000 ∧ c32 - c420 ≤ 1000 ∧ c32 - c512 ≤ 1000) := by
+  dsimp only
+  unfold degradationKneeK6
+  dsimp only
+  split
+  · refine ⟨Or.inr (Or.inl rfl), ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+  · split
+    · refine ⟨Or.inr (Or.inr (Or.inl rfl)), ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+    · split
+      · refine ⟨Or.inr (Or.inr (Or.inr (Or.inl rfl))), ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+      · split
+        · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))), ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+        · split
+          · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl)))), ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+          · refine ⟨Or.inl rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+
 /-! ### Pillar 3: Tool & Function Calling (`bfcl_tools`) -/
 
 /-- Abstention gate: emitting any tool call scores `0`; silent non-abstention scores `0`; true abstention scores `10000`. -/

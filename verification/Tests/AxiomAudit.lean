@@ -28,6 +28,12 @@ foundational axioms `propext`, `Classical.choice`, `Quot.sound`).
 #print axioms ModelBench.rulerDrop_bounds
 #print axioms ModelBench.rulerRetention_bounds
 #print axioms ModelBench.effectiveContextK_sound
+#print axioms ModelBench.rulerAucc6_bounds
+#print axioms ModelBench.rulerAucc6_monotone
+#print axioms ModelBench.rulerAuccUpTo420k_bounds
+#print axioms ModelBench.rulerWorking100kPlus_bounds
+#print axioms ModelBench.effectiveContextK6_sound
+#print axioms ModelBench.degradationKneeK6_sound
 #print axioms ModelBench.bfcl_abstention_gate
 #print axioms ModelBench.bfcl_parallel_bounds
 #print axioms ModelBench.bfcl_stateful_cap

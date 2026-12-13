@@ -151,6 +151,21 @@ private def verifyRulerCtxCase (j : Json) : Except String Unit := do
   checkEq "retentionBps" (← getIntField j "expectedRetentionBps") (rulerRetentionBps s32 s128)
   checkEq "effectiveContextK" (← getNatField j "expectedEffectiveContextK") (effectiveContextK s32 s64 s128)
 
+private def verifyRulerCtx6Case (j : Json) : Except String Unit := do
+  let s32 ← getIntField j "score32kBps"
+  let s64 ← getIntField j "score64kBps"
+  let s128 ← getIntField j "score128kBps"
+  let s256 ← getIntField j "score256kBps"
+  let s420 ← getIntField j "score420kBps"
+  let s512 ← getIntField j "score512kBps"
+  checkEq "aucc6Bps" (← getIntField j "expectedAucc6Bps") (rulerAucc6Bps s32 s64 s128 s256 s420 s512)
+  checkEq "auccUpTo420kBps" (← getIntField j "expectedAuccUpTo420kBps") (rulerAuccUpTo420kBps s32 s64 s128 s256 s420)
+  checkEq "working100kPlusBps" (← getIntField j "expectedWorking100kPlusBps") (rulerWorking100kPlusBps s128 s256 s420 s512)
+  checkEq "drop512kBps" (← getIntField j "expectedDrop512kBps") (rulerDropBps s32 s512)
+  checkEq "retention512kBps" (← getIntField j "expectedRetention512kBps") (rulerRetentionBps s32 s512)
+  checkEq "effectiveContextK6" (← getNatField j "expectedEffectiveContextK6") (effectiveContextK6 s32 s64 s128 s256 s420 s512)
+  checkEq "degradationKneeK6" (← getNatField j "expectedDegradationKneeK6") (degradationKneeK6 s32 s64 s128 s256 s420 s512)
+
 private def parseCodeTier (v : Json) : Except String Nat := do
   match v.getInt? with
   | .ok n =>
@@ -293,6 +308,8 @@ def verifyEnvelopeJson (content : String) : Except String String := do
     verifyCompositeCase (unwrapPayload root ["composite", "payload"])
   | "ruler_ctx" =>
     verifyRulerCtxCase (unwrapPayload root ["rulerCtx", "ruler_ctx", "payload"])
+  | "ruler_ctx6" =>
+    verifyRulerCtx6Case (unwrapPayload root ["rulerCtx6", "ruler_ctx6", "payload"])
   | "pillar_scores" =>
     verifyPillarScoresCase (unwrapPayload root ["pillarScores", "pillar_scores", "payload"])
   | other =>
