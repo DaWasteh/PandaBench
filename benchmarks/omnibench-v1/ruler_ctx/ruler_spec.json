@@ -4,10 +4,10 @@
   "pillar": "ruler_ctx",
   "description": "RULER-derived long-context evaluation across 4 synthetic recall/reasoning families and realistic technical corpora.",
   "tiers": {
-    "allTiers": [16384, 32768, 65536, 131072],
-    "optionalAnchorTiers": [16384],
-    "defaultActiveTiers": [32768, 65536, 131072],
-    "quickTiers": [32768, 65536],
+    "allTiers": [32768, 65536, 131072, 262144, 430080, 524288],
+    "optionalAnchorTiers": [],
+    "defaultActiveTiers": [32768, 65536, 131072, 262144, 430080, 524288],
+    "quickTiers": [32768, 131072, 430080],
     "headroomTokens": 4096,
     "tokenEstimation": {
       "charsPerTokenApprox": 3.8,
@@ -24,11 +24,19 @@
     {
       "id": "MK-NIAH",
       "name": "Multi-Key Needle-in-a-Haystack with 1-Char Decoy Distractors",
-      "description": "4 depth-stratified target key-value pairs buried among realistic domain text and 120 single-character edit-distance decoy pairs.",
+      "description": "4 depth-stratified target key-value pairs buried among realistic domain text and tier-scaled single-character edit-distance decoy pairs (120 to 650 decoys).",
       "params": {
         "targetKeyCount": 4,
         "targetDepths": [0.12, 0.37, 0.63, 0.88],
         "decoyCount": 120,
+        "decoyCountByTier": {
+          "32768": 120,
+          "65536": 180,
+          "131072": 260,
+          "262144": 400,
+          "430080": 550,
+          "524288": 650
+        },
         "decoyEditDistance": 1,
         "needleTemplate": "[AUDIT-RECORD {index}] Key identifier `{key}` resolves strictly to verification token `{value}`.",
         "decoyTemplate": "[AUDIT-RECORD {index}] Key identifier `{decoyKey}` resolves strictly to verification token `{decoyValue}`.",
@@ -45,11 +53,19 @@
     {
       "id": "MV-HOP",
       "name": "Non-Monotonic 4-Hop Variable Tracking",
-      "description": "Traces a 4-hop variable reassignment chain planted in non-monotonic depth order amidst 15 parallel 4-hop decoy chains.",
+      "description": "Traces a 4-hop variable reassignment chain planted in non-monotonic depth order amidst tier-scaled parallel 4-hop decoy chains (15 to 80 chains).",
       "params": {
         "hops": 4,
         "targetChainDepthOrder": [0.58, 0.31, 0.78, 0.15],
         "decoyChainCount": 15,
+        "decoyChainCountByTier": {
+          "32768": 15,
+          "65536": 22,
+          "131072": 32,
+          "262144": 48,
+          "430080": 64,
+          "524288": 80
+        },
         "decoyHops": 4,
         "assignmentTemplates": [
           "[BINDING-LOG] Register `{lhs}` is initialized to literal constant `{rhs}`.",
@@ -73,10 +89,12 @@
         "targetCodeCount": 12,
         "zipfExponent": 1.15,
         "totalTargetMentionsByTier": {
-          "16384": 180,
           "32768": 240,
           "65536": 320,
-          "131072": 420
+          "131072": 420,
+          "262144": 600,
+          "430080": 800,
+          "524288": 960
         },
         "topK": 3,
         "telemetryCodes": [
@@ -114,7 +132,7 @@
         "scenarios": [
           {
             "scenarioId": "QA-SCEN-A",
-            "tiers": [16384, 32768],
+            "tiers": [32768],
             "documents": [
               {
                 "depth": 0.08,
@@ -207,6 +225,102 @@
             "question": "Synthesizing RFC-MEMO-621, SCHED-AUDIT-622, CONSENSUS-NOTE-623, and TELEMETRY-DIRECTIVE-624, what is the exact load in kW handled by EACH step-down transformer?",
             "expectedAnswer": 132,
             "derivation": "((32 - 6) * (25 * 0.8) + 140) / 5 = (26 * 20 + 140) / 5 = 660 / 5 = 132"
+          },
+          {
+            "scenarioId": "QA-SCEN-D",
+            "tiers": [262144],
+            "documents": [
+              {
+                "depth": 0.08,
+                "docId": "RFC-MEMO-731",
+                "text": "[RFC-MEMO-731] NVMe Shard Cluster: Storage domain `us-west-storage` allocates 36 NVMe backend nodes, each providing 2500 IOPS baseline throughput."
+              },
+              {
+                "depth": 0.32,
+                "docId": "SCHED-AUDIT-732",
+                "text": "[SCHED-AUDIT-732] Degraded Rebuild Rule: Under mode `REBUILD_SCRUB`, exactly 4 backend nodes are reserved strictly for parity reconstruction (contributing zero client IOPS) and each remaining serving node operates at 80% of baseline IOPS."
+              },
+              {
+                "depth": 0.64,
+                "docId": "CONSENSUS-NOTE-733",
+                "text": "[CONSENSUS-NOTE-733] Epoch Dispatch Override (Supersedes earlier drafts): Control epoch 1405 sets cluster state to `REBUILD_SCRUB` and reserves 4000 IOPS globally across the serving pool for metadata Raft commits."
+              },
+              {
+                "depth": 0.92,
+                "docId": "TELEMETRY-DIRECTIVE-734",
+                "text": "[TELEMETRY-DIRECTIVE-734] Tenant IOPS Allocation: Net client IOPS across all serving nodes minus the global metadata reserve is divided equally among 12 shard tenants."
+              }
+            ],
+            "decoyNotes": [
+              "[DRAFT-MEMO-730-OBSOLETE] Earlier planning assumed 48 NVMe nodes at 3000 IOPS with zero metadata reserve; SUPERSEDED by RFC-MEMO-731 and CONSENSUS-NOTE-733."
+            ],
+            "question": "Using RFC-MEMO-731, SCHED-AUDIT-732, CONSENSUS-NOTE-733, and TELEMETRY-DIRECTIVE-734 (ignoring obsolete drafts), what is the exact net client IOPS allocated to EACH shard tenant?",
+            "expectedAnswer": 5000,
+            "derivation": "((36 - 4) * (2500 * 0.8) - 4000) / 12 = (32 * 2000 - 4000) / 12 = 60000 / 12 = 5000"
+          },
+          {
+            "scenarioId": "QA-SCEN-E",
+            "tiers": [430080],
+            "documents": [
+              {
+                "depth": 0.08,
+                "docId": "RFC-MEMO-841",
+                "text": "[RFC-MEMO-841] NUMA Core Inventory: Compute host pool `eu-north-compute` provisions 40 physical worker cores, each rated at 1000 compute units per epoch."
+              },
+              {
+                "depth": 0.32,
+                "docId": "SCHED-AUDIT-842",
+                "text": "[SCHED-AUDIT-842] Thermal Capping Policy: Under scheduler profile `THERMAL_GUARD`, 5 physical cores are parked idle for thermal dissipation and each remaining active core yields 90% of rated compute units plus an L3 cache affinity bonus of +50 compute units per active core."
+              },
+              {
+                "depth": 0.64,
+                "docId": "CONSENSUS-NOTE-843",
+                "text": "[CONSENSUS-NOTE-843] Epoch Scheduler Lock (Supersedes draft profiles): Epoch 2108 locks profile `THERMAL_GUARD` and deducts 1750 compute units globally for kernel eBPF telemetry ring-buffer polling."
+              },
+              {
+                "depth": 0.92,
+                "docId": "TELEMETRY-DIRECTIVE-844",
+                "text": "[TELEMETRY-DIRECTIVE-844] Queue Quota Distribution: Net available compute units across all active cores after the global kernel deduction are partitioned evenly across 15 isolation cgroups."
+              }
+            ],
+            "decoyNotes": [
+              "[DRAFT-MEMO-840-OBSOLETE] Historical allocation assumed 64 cores at 1200 compute units without thermal parking; SUPERSEDED by RFC-MEMO-841."
+            ],
+            "question": "Based on RFC-MEMO-841 through TELEMETRY-DIRECTIVE-844 (ignoring obsolete drafts), what is the exact compute unit quota granted to EACH isolation cgroup?",
+            "expectedAnswer": 2100,
+            "derivation": "((40 - 5) * (1000 * 0.9 + 50) - 1750) / 15 = (35 * 950 - 1750) / 15 = 31500 / 15 = 2100"
+          },
+          {
+            "scenarioId": "QA-SCEN-F",
+            "tiers": [524288],
+            "documents": [
+              {
+                "depth": 0.08,
+                "docId": "RFC-MEMO-951",
+                "text": "[RFC-MEMO-951] Optical Trunk Provisioning: Backbone fabric `ap-east-fabric` deploys 28 QSFP-DD optical trunks, each rated at 400 Gbps line rate."
+              },
+              {
+                "depth": 0.32,
+                "docId": "SCHED-AUDIT-952",
+                "text": "[SCHED-AUDIT-952] FEC Attenuation Schedule: Under link profile `LONG_HAUL_FEC`, 3 trunks are held as dark protection spares (zero active throughput) and each active trunk sustains 85% usable goodput after forward error correction framing."
+              },
+              {
+                "depth": 0.64,
+                "docId": "CONSENSUS-NOTE-953",
+                "text": "[CONSENSUS-NOTE-953] Authority Routing Directive (Supersedes legacy link tables): Epoch 3301 enforces profile `LONG_HAUL_FEC` and commits 500 Gbps of fixed control-plane quorum bandwidth globally across the fabric."
+              },
+              {
+                "depth": 0.92,
+                "docId": "TELEMETRY-DIRECTIVE-954",
+                "text": "[TELEMETRY-DIRECTIVE-954] Edge Slice Partitioning: Total active trunk goodput minus the fixed quorum control-plane commitment is distributed symmetrically across 16 regional edge POPs."
+              }
+            ],
+            "decoyNotes": [
+              "[DRAFT-MEMO-950-OBSOLETE] Draft sizing assumed 32 optical trunks at 90% goodput with 200 Gbps control overhead; SUPERSEDED by RFC-MEMO-951 and CONSENSUS-NOTE-953."
+            ],
+            "question": "Synthesizing RFC-MEMO-951, SCHED-AUDIT-952, CONSENSUS-NOTE-953, and TELEMETRY-DIRECTIVE-954 (ignoring obsolete drafts), what is the exact net bandwidth in Gbps allocated to EACH regional edge POP?",
+            "expectedAnswer": 500,
+            "derivation": "((28 - 3) * (400 * 0.85) - 500) / 16 = (25 * 340 - 500) / 16 = 8000 / 16 = 500"
           }
         ]
       },
@@ -251,24 +365,32 @@
     ]
   },
   "taskMatrix": [
-    { "id": "RULER-MK-16K",  "family": "MK-NIAH",  "tierTokens": 16384,  "headroomTokens": 4096, "optionalAnchor": true,  "quickSubset": false, "seed": 100101 },
-    { "id": "RULER-MK-32K",  "family": "MK-NIAH",  "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 100102 },
-    { "id": "RULER-MK-64K",  "family": "MK-NIAH",  "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 100103 },
-    { "id": "RULER-MK-128K", "family": "MK-NIAH",  "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 100104 },
+    { "id": "RULER-MK-32K",  "family": "MK-NIAH",  "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 100101 },
+    { "id": "RULER-MK-64K",  "family": "MK-NIAH",  "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 100102 },
+    { "id": "RULER-MK-128K", "family": "MK-NIAH",  "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 100103 },
+    { "id": "RULER-MK-256K", "family": "MK-NIAH",  "tierTokens": 262144, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 100104 },
+    { "id": "RULER-MK-420K", "family": "MK-NIAH",  "tierTokens": 430080, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 100105 },
+    { "id": "RULER-MK-512K", "family": "MK-NIAH",  "tierTokens": 524288, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 100106 },
 
-    { "id": "RULER-MV-16K",  "family": "MV-HOP",   "tierTokens": 16384,  "headroomTokens": 4096, "optionalAnchor": true,  "quickSubset": false, "seed": 200201 },
-    { "id": "RULER-MV-32K",  "family": "MV-HOP",   "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 200202 },
-    { "id": "RULER-MV-64K",  "family": "MV-HOP",   "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 200203 },
-    { "id": "RULER-MV-128K", "family": "MV-HOP",   "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 200204 },
+    { "id": "RULER-MV-32K",  "family": "MV-HOP",   "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 200201 },
+    { "id": "RULER-MV-64K",  "family": "MV-HOP",   "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 200202 },
+    { "id": "RULER-MV-128K", "family": "MV-HOP",   "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 200203 },
+    { "id": "RULER-MV-256K", "family": "MV-HOP",   "tierTokens": 262144, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 200204 },
+    { "id": "RULER-MV-420K", "family": "MV-HOP",   "tierTokens": 430080, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 200205 },
+    { "id": "RULER-MV-512K", "family": "MV-HOP",   "tierTokens": 524288, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 200206 },
 
-    { "id": "RULER-FQ-16K",  "family": "FREQ-AGG", "tierTokens": 16384,  "headroomTokens": 4096, "optionalAnchor": true,  "quickSubset": false, "seed": 300301 },
-    { "id": "RULER-FQ-32K",  "family": "FREQ-AGG", "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 300302 },
-    { "id": "RULER-FQ-64K",  "family": "FREQ-AGG", "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 300303 },
-    { "id": "RULER-FQ-128K", "family": "FREQ-AGG", "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 300304 },
+    { "id": "RULER-FQ-32K",  "family": "FREQ-AGG", "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 300301 },
+    { "id": "RULER-FQ-64K",  "family": "FREQ-AGG", "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 300302 },
+    { "id": "RULER-FQ-128K", "family": "FREQ-AGG", "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 300303 },
+    { "id": "RULER-FQ-256K", "family": "FREQ-AGG", "tierTokens": 262144, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 300304 },
+    { "id": "RULER-FQ-420K", "family": "FREQ-AGG", "tierTokens": 430080, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 300305 },
+    { "id": "RULER-FQ-512K", "family": "FREQ-AGG", "tierTokens": 524288, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 300306 },
 
-    { "id": "RULER-QA-16K",  "family": "QA-SYNTH", "tierTokens": 16384,  "headroomTokens": 4096, "optionalAnchor": true,  "quickSubset": false, "seed": 400401 },
-    { "id": "RULER-QA-32K",  "family": "QA-SYNTH", "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 400402 },
-    { "id": "RULER-QA-64K",  "family": "QA-SYNTH", "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 400403 },
-    { "id": "RULER-QA-128K", "family": "QA-SYNTH", "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 400404 }
+    { "id": "RULER-QA-32K",  "family": "QA-SYNTH", "tierTokens": 32768,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 400401 },
+    { "id": "RULER-QA-64K",  "family": "QA-SYNTH", "tierTokens": 65536,  "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 400402 },
+    { "id": "RULER-QA-128K", "family": "QA-SYNTH", "tierTokens": 131072, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 400403 },
+    { "id": "RULER-QA-256K", "family": "QA-SYNTH", "tierTokens": 262144, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 400404 },
+    { "id": "RULER-QA-420K", "family": "QA-SYNTH", "tierTokens": 430080, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": true,  "seed": 400405 },
+    { "id": "RULER-QA-512K", "family": "QA-SYNTH", "tierTokens": 524288, "headroomTokens": 4096, "optionalAnchor": false, "quickSubset": false, "seed": 400406 }
   ]
 }

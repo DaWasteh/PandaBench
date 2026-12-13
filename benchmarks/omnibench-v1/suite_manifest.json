@@ -10,18 +10,17 @@
   },
   "weightRatio": "1:1:1:1",
   "counts": {
-    "fullTasks": 58,
-    "quickTasks": 25,
-    "fullTasksWithOptional16kAnchor": 62,
+    "fullTasks": 70,
+    "quickTasks": 29,
     "byPillar": {
       "code_hybrid": {
         "full": 16,
         "quick": 6
       },
       "ruler_ctx": {
-        "full": 12,
-        "quick": 8,
-        "optionalAnchorTasks": 4
+        "full": 24,
+        "quick": 12,
+        "optionalAnchorTasks": 0
       },
       "bfcl_tools": {
         "full": 24,
@@ -46,10 +45,10 @@
       "id": "ruler_ctx",
       "weight": 0.25,
       "specPath": "benchmarks/omnibench-v1/ruler_ctx/ruler_spec.json",
-      "sha256": "aafb6242a8725f39a714e572b14b1aadf5b708b4609ced3cfc1a2e3ca3de51d0",
-      "fullCount": 12,
-      "quickCount": 8,
-      "optionalAnchorCount": 4
+      "sha256": "319f79f69ab4c87600b8bf837801c0aa9e1ba6ca88976f1f2809b57360939324",
+      "fullCount": 24,
+      "quickCount": 12,
+      "optionalAnchorCount": 0
     },
     {
       "id": "bfcl_tools",
