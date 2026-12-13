@@ -8,12 +8,5 @@ verification/.lake/
 *.suo
 *.log
 
-# Legacy stream test directories (temporarily ignored until user confirms test completion)
-/Asteroids/
-/Bijan's Skategame/
-/Interdimensionale Katzen-Adoptionsagentur/
+# Empty leftover folder still held open by an external process handle
 /Money for Pandas/
-/PandaLight/
-/Rube-Goldberg-Maschine/
-/smoke-all.mjs
-/.fallow/
