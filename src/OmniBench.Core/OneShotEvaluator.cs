@@ -1,0 +1,1641 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace OmniBench.Core;
+
+public sealed record OneShotCheckResult(
+    string CheckId,
+    string Name,
+    int Weight,
+    long ScoreBps,
+    bool Passed,
+    string Detail);
+
+public sealed record OneShotTaskEvaluation(
+    bool Compiled,
+    bool NegativeConstraintViolated,
+    long ScoreBps,
+    bool Passed,
+    long WeightedChecksBps,
+    int PassedChecks,
+    int TotalChecks,
+    string VerificationLog,
+    Dictionary<string, string> Metadata,
+    IReadOnlyList<OneShotCheckResult> CheckBreakdown);
+
+public sealed record OneShotEvaluationResult(
+    PillarSummaryResult Summary,
+    OneShotDiagnosticsSummary Diagnostics);
+
+/// <summary>
+/// Evaluates Pillar 4 (<c>oneshot_repo</c>): <c>OS-01</c>.. <c>OS-06</c> via artifact extraction,
+/// negative-constraint enforcement, static AST/metric verification, live headless Edge/Chrome CDP
+/// DOM &amp; Canvas gameplay/presentation verification, and real MSVC C++20 Win32/OpenGL builds.
+/// </summary>
+public static partial class OneShotEvaluator
+{
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private static readonly string[] ForbiddenFrameworks =
+    [
+        "tailwindcss", "cdn.tailwindcss.com", "bootstrap", "three.js", "three.min.js",
+        "react.production", "react-dom", "jquery", "vue.global", "angular",
+        "phaser", "pixi", "matter-js", "matter.min.js", "planck", "box2d",
+        "p5.js", "p5.min.js", "d3.v", "d3.min.js", "chart.js", "gsap"
+    ];
+
+    private static readonly string[] ForbiddenCppHeaders =
+    [
+        "raylib.h", "SDL.h", "SDL2/", "GLFW/", "glfw3.h", "GL/glew.h", "glad/glad.h",
+        "glm/", "btBullet", "box2d/", "PxPhysicsAPI.h", "AL/al.h", "stb_image.h", "imgui.h"
+    ];
+
+    public static async Task<OneShotEvaluationResult> EvaluateAsync(
+        OneShotManifest manifest,
+        BenchmarkOptions options,
+        LlamaCppClient client,
+        ToolchainInventory toolchain,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(toolchain);
+
+        var pillarSw = Stopwatch.StartNew();
+        var tasks = options.SuiteProfile == SuiteProfileKind.QuickScreening
+            ? manifest.Tasks.Where(t => t.QuickSubset).ToList()
+            : manifest.Tasks.ToList();
+
+        var endpoint = new EvaluatorEndpointState(options.ServerUrl, options.Model, options.ServerApiKey);
+        var reqOptions = options.ToLlamaRequestOptions() with { SkipResponseFormat = true };
+
+        var items = new List<PillarItemResult>(tasks.Count);
+        var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var compiledCount = 0;
+        var negViolCount = 0;
+        var cleanPassCount = 0;
+
+        for (var idx = 0; idx < tasks.Count; idx++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (manualAbortToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var task = tasks[idx];
+            progress?.Invoke($"[oneshot_repo] ({idx + 1}/{tasks.Count}) {task.Id} [{task.ArtifactType}]");
+
+            var sw = Stopwatch.StartNew();
+            var messages = new List<ChatMessageInput>
+            {
+                ChatMessageInput.System(BuildSystemPrompt(task)),
+                ChatMessageInput.User(task.PromptText)
+            };
+
+            try
+            {
+                var completion = await EvaluatorChatSupport.SendWithCrashRecoveryAsync(
+                    client,
+                    endpoint,
+                    messages,
+                    reqOptions,
+                    options,
+                    task.Id,
+                    streamProgress,
+                    progress,
+                    cancellationToken,
+                    manualAbortToken).ConfigureAwait(false);
+
+                var (cleanOutput, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(completion.AssistantContent);
+                var thinking = EvaluatorChatSupport.CombineThinking(completion, inlineReasoning);
+
+                OneShotTaskEvaluation eval;
+                if (string.Equals(task.ArtifactType, "multifile_html", StringComparison.OrdinalIgnoreCase))
+                {
+                    var bundleDir = Path.Combine(Path.GetTempPath(), "omnibench-oneshot-" + Guid.NewGuid().ToString("N")[..8]);
+                    Directory.CreateDirectory(bundleDir);
+                    try
+                    {
+                        var fileCount = ExtractMultiFileBundle(cleanOutput, bundleDir);
+                        if (fileCount == 0)
+                        {
+                            eval = new OneShotTaskEvaluation(
+                                Compiled: false,
+                                NegativeConstraintViolated: false,
+                                ScoreBps: 0L,
+                                Passed: false,
+                                WeightedChecksBps: 0L,
+                                PassedChecks: 0,
+                                TotalChecks: task.RubricChecks.Count,
+                                VerificationLog: "Failed to extract multi-file bundle from assistant output.",
+                                Metadata: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["extractedFiles"] = "0" },
+                                CheckBreakdown: []);
+                        }
+                        else
+                        {
+                            eval = await EvaluateExtractedArtifactAsync(task, bundleDir, toolchain, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    finally
+                    {
+                        CodeHybridEvaluator.DeleteDirectoryBestEffort(bundleDir);
+                    }
+                }
+                else
+                {
+                    var extracted = string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase)
+                        ? ExtractSingleCpp(cleanOutput)
+                        : ExtractSingleHtml(cleanOutput);
+                    eval = await EvaluateExtractedArtifactAsync(task, extracted, toolchain, cancellationToken).ConfigureAwait(false);
+                }
+
+                sw.Stop();
+                EvaluatorChatSupport.ExtractTelemetry(completion, out var pt, out var ct, out var pps, out var gps, out var dr);
+
+                if (eval.Compiled) compiledCount++;
+                if (eval.NegativeConstraintViolated) negViolCount++;
+                if (eval.Passed) cleanPassCount++;
+                taskScores[task.Id] = eval.ScoreBps;
+
+                var status = eval.Passed
+                    ? "Passed"
+                    : eval.ScoreBps > 0
+                        ? "Partial"
+                        : "Failed";
+
+                items.Add(new PillarItemResult
+                {
+                    ItemId = task.Id,
+                    PillarId = PillarId.OneShotRepo,
+                    Category = task.ArtifactType,
+                    SubCategory = task.Slug,
+                    Tier = task.Id,
+                    ScoreBps = eval.ScoreBps,
+                    Passed = eval.Passed,
+                    Status = status,
+                    Compiled = eval.Compiled,
+                    PassedAssertions = eval.PassedChecks,
+                    TotalAssertions = eval.TotalChecks,
+                    NegativeConstraintViolated = eval.NegativeConstraintViolated,
+                    DurationMs = sw.ElapsedMilliseconds,
+                    PromptTokens = pt,
+                    CompletionTokens = ct,
+                    PrefillTokPerSec = pps,
+                    GenTokPerSec = gps,
+                    DraftAcceptanceRate = dr,
+                    RawPrompt = task.PromptText,
+                    RawThinking = thinking,
+                    RawAssistantOutput = completion.AssistantContent,
+                    VerificationLog = eval.VerificationLog,
+                    Metadata = eval.Metadata
+                });
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || manualAbortToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                taskScores[task.Id] = 0L;
+                items.Add(new PillarItemResult
+                {
+                    ItemId = task.Id,
+                    PillarId = PillarId.OneShotRepo,
+                    Category = task.ArtifactType,
+                    SubCategory = task.Slug,
+                    Tier = task.Id,
+                    ScoreBps = 0L,
+                    Passed = false,
+                    Status = "Error",
+                    DurationMs = sw.ElapsedMilliseconds,
+                    RawPrompt = task.PromptText,
+                    VerificationLog = $"Request failed: {ex.Message}"
+                });
+            }
+        }
+
+        pillarSw.Stop();
+
+        var pillarScoreBps = items.Count > 0
+            ? FixedPointStats.RoundDivToEven(items.Sum(i => i.ScoreBps), items.Count)
+            : 0L;
+        var (wilsonLo, wilsonHi) = FixedPointStats.Wilson95Bps(cleanPassCount, items.Count);
+
+        var summary = new PillarSummaryResult
+        {
+            PillarId = PillarId.OneShotRepo,
+            DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+            ScoreBps = pillarScoreBps,
+            WilsonLowerBps = wilsonLo,
+            WilsonUpperBps = wilsonHi,
+            ExecutedItems = items.Count,
+            PassedItems = cleanPassCount,
+            SkippedItems = 0,
+            TotalItems = items.Count,
+            DurationMs = pillarSw.ElapsedMilliseconds,
+            Items = items
+        };
+
+        var diagnostics = new OneShotDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScoreBps,
+            CompiledCount = compiledCount,
+            NegativeConstraintViolationCount = negViolCount,
+            CleanPassCount = cleanPassCount,
+            TotalItems = items.Count,
+            TaskScoresBps = taskScores
+        };
+
+        return new OneShotEvaluationResult(summary, diagnostics);
+    }
+
+    public static async Task<OneShotTaskEvaluation> EvaluateExtractedArtifactAsync(
+        OneShotTaskSpec task,
+        string artifactContentOrDirectory,
+        ToolchainInventory toolchain,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(toolchain);
+        artifactContentOrDirectory ??= string.Empty;
+
+        return task.Id.ToUpperInvariant() switch
+        {
+            "OS-01" => await EvaluateOs01KatzenPortalAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
+            "OS-02" => await EvaluateOs02RubeGoldbergAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
+            "OS-03" => await EvaluateOs03PandaKeynoteAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
+            "OS-04" => await EvaluateOs04AsteroidsAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
+            "OS-05" => await EvaluateOs05SkategameCppAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
+            "OS-06" => await EvaluateOs06PandaLightAsync(task, artifactContentOrDirectory, toolchain, ct).ConfigureAwait(false),
+            _ => throw new InvalidDataException($"Unsupported OneShot task ID '{task.Id}'.")
+        };
+    }
+
+    // --- Extraction Helpers ---
+
+    public static string ExtractSingleHtml(string assistantOutput)
+    {
+        var (cleaned, _) = LenientJsonRepair.ExtractInlineThinkBlocks(assistantOutput);
+        if (string.IsNullOrWhiteSpace(cleaned))
+        {
+            return string.Empty;
+        }
+
+        foreach (var block in LenientJsonRepair.ExtractFencedBlocks(cleaned))
+        {
+            if (TrySliceHtmlDocument(block.Content, out var fencedHtml))
+            {
+                return fencedHtml;
+            }
+        }
+
+        if (TrySliceHtmlDocument(cleaned, out var rawHtml))
+        {
+            return rawHtml;
+        }
+
+        var fencedAny = LenientJsonRepair.ExtractFencedBlocks(cleaned)
+            .OrderByDescending(b => b.Language.Equals("html", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ThenByDescending(b => b.Content.Length)
+            .FirstOrDefault();
+
+        return fencedAny is not null ? fencedAny.Content.Trim() : cleaned.Trim();
+    }
+
+    public static string ExtractSingleCpp(string assistantOutput)
+    {
+        var (cleaned, _) = LenientJsonRepair.ExtractInlineThinkBlocks(assistantOutput);
+        if (string.IsNullOrWhiteSpace(cleaned))
+        {
+            return string.Empty;
+        }
+
+        var fenced = LenientJsonRepair.ExtractFencedBlocks(cleaned);
+        if (fenced.Count > 0)
+        {
+            var cppBlocks = fenced
+                .Where(b => IsCppFence(b.Language) || (string.IsNullOrWhiteSpace(b.Language) && b.Content.Contains("#include", StringComparison.Ordinal)))
+                .OrderByDescending(b => IsCppFence(b.Language) ? 1 : 0)
+                .ThenByDescending(b => b.Content.Length)
+                .ToList();
+            if (cppBlocks.Count > 0)
+            {
+                return cppBlocks[0].Content.Trim();
+            }
+        }
+
+        var trimmed = cleaned.Trim();
+        var incIdx = trimmed.IndexOf("#include", StringComparison.Ordinal);
+        if (incIdx > 0 && incIdx < 300 && !trimmed[..incIdx].Contains("/*", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[incIdx..];
+        }
+
+        return trimmed.Trim();
+    }
+
+    public static int ExtractMultiFileBundle(string assistantOutput, string targetDirectory)
+    {
+        var (cleaned, _) = LenientJsonRepair.ExtractInlineThinkBlocks(assistantOutput);
+        if (string.IsNullOrWhiteSpace(cleaned))
+        {
+            return 0;
+        }
+
+        Directory.CreateDirectory(targetDirectory);
+        var filesWritten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void WriteRel(string relPath, string content)
+        {
+            var safe = SanitizeRelativePath(targetDirectory, relPath);
+            if (safe is null) return;
+
+            var dir = Path.GetDirectoryName(safe);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.WriteAllText(safe, UnwrapSingleFenceIfWrapped(content), Utf8NoBom);
+            filesWritten.Add(safe);
+        }
+
+        // Pattern 1: Explicit === FILE: path === / --- FILE: path --- / // FILE: path / <!-- FILE: path -->
+        var lines = cleaned.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var markerMatches = new List<(int LineIndex, string Path)>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var m = ExplicitFileMarkerRegex().Match(lines[i].Trim());
+            if (m.Success)
+            {
+                markerMatches.Add((i, m.Groups["path"].Value.Trim()));
+            }
+        }
+
+        if (markerMatches.Count > 0)
+        {
+            for (var i = 0; i < markerMatches.Count; i++)
+            {
+                var startLine = markerMatches[i].LineIndex + 1;
+                var endLine = i + 1 < markerMatches.Count ? markerMatches[i + 1].LineIndex : lines.Length;
+                var body = string.Join('\n', lines[startLine..endLine]);
+                WriteRel(markerMatches[i].Path, body);
+            }
+
+            if (filesWritten.Count > 0)
+            {
+                return filesWritten.Count;
+            }
+        }
+
+        // Pattern 2: Fenced blocks with filename in info string or preceding heading line.
+        var blocks = LenientJsonRepair.ExtractFencedBlocks(cleaned);
+        foreach (var block in blocks)
+        {
+            var pathFromLang = TryExtractPathFromFenceLang(block.Language);
+            if (!string.IsNullOrEmpty(pathFromLang))
+            {
+                WriteRel(pathFromLang, block.Content);
+                continue;
+            }
+
+            var prefixSlice = cleaned[..block.Start];
+            var lastNewline = prefixSlice.TrimEnd().LastIndexOf('\n');
+            var prevLine = (lastNewline >= 0 ? prefixSlice[(lastNewline + 1)..] : prefixSlice).Trim();
+            var headMatch = HeadingFilePathRegex().Match(prevLine);
+            if (headMatch.Success)
+            {
+                WriteRel(headMatch.Groups["path"].Value.Trim(), block.Content);
+            }
+        }
+
+        return filesWritten.Count;
+    }
+
+    // --- Task Evaluators ---
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs01KatzenPortalAsync(
+        OneShotTaskSpec task,
+        string html,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        var trimmed = html.Trim();
+        var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
+        var hasTodo = TodoStubRegex().IsMatch(trimmed);
+        var hasAlert = WindowAlertRegex().IsMatch(trimmed);
+        var hasForbiddenFw = ContainsForbiddenFramework(trimmed);
+        var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: true);
+
+        var hasCssVars = CssVariableRegex().IsMatch(trimmed);
+        var hasFlexOrGrid = Regex.IsMatch(trimmed, @"display\s*:\s*(?:flex|grid)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var hasKeyframes = trimmed.Contains("@keyframes", StringComparison.OrdinalIgnoreCase);
+        var hasInlineSvg = trimmed.Contains("<svg", StringComparison.OrdinalIgnoreCase);
+        var hasLeckerli = trimmed.Contains("leckerli", StringComparison.OrdinalIgnoreCase);
+        var hasHeadline = Regex.IsMatch(trimmed, @"<h1\b[^>]*>.+?</h1>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+        var browserOk = false;
+        var adoptButtonsCount = 0;
+        var modalOpened = false;
+        var reached100 = false;
+        var alertTriggered = false;
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+
+        if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            {
+                await session.AddInitScriptAsync("window.__alertCalled = false; window.alert = function() { window.__alertCalled = true; };", ct).ConfigureAwait(false);
+                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                await Task.Delay(300, ct).ConfigureAwait(false);
+
+                var initState = await session.EvaluateJsonAsync(@"(() => {
+                    const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
+                    const adoptBtns = btns.filter(b => /adopt/i.test(b.textContent || ''));
+                    const cards = document.querySelectorAll('.card, .cat-card, article, [data-cat], .profile').length;
+                    return { adoptCount: adoptBtns.length, cards, svgs: document.querySelectorAll('svg').length };
+                })()", ct).ConfigureAwait(false);
+
+                adoptButtonsCount = initState.TryGetProperty("adoptCount", out var ac) ? ac.GetInt32() : 0;
+
+                if (adoptButtonsCount > 0)
+                {
+                    await session.EvaluateJsonAsync(@"(() => {
+                        const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
+                        const target = btns.find(b => /adopt/i.test(b.textContent || ''));
+                        if (target) target.click();
+                    })()", ct).ConfigureAwait(false);
+
+                    // Poll up to 7 seconds for modal + 100% completion.
+                    for (var poll = 0; poll < 28; poll++)
+                    {
+                        await Task.Delay(250, ct).ConfigureAwait(false);
+                        var modalState = await session.EvaluateJsonAsync(@"(() => {
+                            const txt = (document.body.innerText || '');
+                            const hasPct100 = /100\s*%/.test(txt);
+                            const modals = [...document.querySelectorAll('[role=""dialog""], .modal, #modal, .overlay, [class*=""modal""], [id*=""modal""]')];
+                            const visibleModal = modals.some(m => {
+                                const st = getComputedStyle(m);
+                                return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && m.getBoundingClientRect().height > 20;
+                            });
+                            const bars = [...document.querySelectorAll('[class*=""progress""], progress, [role=""progressbar""]')];
+                            const barFull = bars.some(b => {
+                                if (b.tagName === 'PROGRESS') return b.value >= (b.max || 100);
+                                const w = b.style?.width || '';
+                                return w === '100%';
+                            });
+                            const successWords = /(abgeschlossen|erfolgreich|willkommen|adoptiert|bereit|portal ge|fertig|dimension.*erfolg)/i.test(txt);
+                            return { visibleModal, hasPct100, barFull, successWords, alertCalled: !!window.__alertCalled };
+                        })()", ct).ConfigureAwait(false);
+
+                        if (modalState.TryGetProperty("visibleModal", out var vm) && vm.GetBoolean()) modalOpened = true;
+                        if ((modalState.TryGetProperty("hasPct100", out var hp) && hp.GetBoolean())
+                            || (modalState.TryGetProperty("barFull", out var bf) && bf.GetBoolean())
+                            || (modalState.TryGetProperty("successWords", out var sw) && sw.GetBoolean() && modalOpened))
+                        {
+                            reached100 = true;
+                        }
+
+                        if (modalState.TryGetProperty("alertCalled", out var al) && al.GetBoolean()) alertTriggered = true;
+                        if (modalOpened && reached100) break;
+                    }
+                }
+
+                runtimeErrors.AddRange(session.UncaughtExceptions);
+                runtimeErrors.AddRange(session.ConsoleErrors);
+                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: true));
+                browserOk = true;
+            }, ct).ConfigureAwait(false);
+        }
+
+        var negViolated = hasForbiddenFw || hasAlert || alertTriggered || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0 || hasTodo;
+        var compiled = hasHtmlBounds && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "single_file_html_structure",
+                hasHtmlBounds && !hasForbiddenFw && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 ? 10_000L : 0L,
+                $"htmlBounds={hasHtmlBounds}, forbiddenFw={hasForbiddenFw}, badUrls={badExternalUrls.Count + unexpectedNetwork.Count}"),
+            MakeCheck(task, "visual_design_and_svg",
+                ScoreFraction(10_000L, (hasCssVars ? 1 : 0) + (hasFlexOrGrid ? 1 : 0) + (hasKeyframes ? 1 : 0) + (hasInlineSvg ? 1 : 0), 4),
+                $"cssVars={hasCssVars}, flexGrid={hasFlexOrGrid}, keyframes={hasKeyframes}, inlineSvg={hasInlineSvg}"),
+            MakeCheck(task, "creative_copy_three_profiles",
+                ScoreFraction(10_000L, (adoptButtonsCount >= 3 ? 1 : 0) + (hasLeckerli ? 1 : 0) + (hasHeadline ? 1 : 0), 3),
+                $"adoptButtons={adoptButtonsCount}, leckerlis={hasLeckerli}, headline={hasHeadline}"),
+            MakeCheck(task, "interactive_adoption_modal",
+                !hasAlert && !alertTriggered && modalOpened && reached100
+                    ? 10_000L
+                    : (modalOpened && !alertTriggered ? 5_000L : 0L),
+                $"modalOpened={modalOpened}, reached100={reached100}, alertCalled={hasAlert || alertTriggered}"),
+            MakeCheck(task, "browser_runtime_cleanliness",
+                browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"browserOk={browserOk}, runtimeErrors={runtimeErrors.Count}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+    }
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs02RubeGoldbergAsync(
+        OneShotTaskSpec task,
+        string html,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        var trimmed = html.Trim();
+        var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
+        var hasCanvas = trimmed.Contains("<canvas", StringComparison.OrdinalIgnoreCase);
+        var hasTodo = TodoStubRegex().IsMatch(trimmed);
+        var hasForbiddenFw = ContainsForbiddenFramework(trimmed);
+        var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: false);
+
+        var hasRaf = trimmed.Contains("requestAnimationFrame", StringComparison.Ordinal);
+        var hasGravity = Regex.IsMatch(trimmed, @"\b(vy|dy|velY|velocityY|gravity)\s*(\+=|=[^;]*\+)", RegexOptions.IgnoreCase);
+        var hasCollisionMath = Regex.IsMatch(trimmed, @"(Math\.hypot|Math\.sqrt|distance|collid|intersect|overlap)", RegexOptions.IgnoreCase);
+        var hasStateObj = Regex.IsMatch(trimmed, @"\b(state|phase|step|status)\b", RegexOptions.IgnoreCase);
+        var timerMatches = Regex.Matches(trimmed, @"\bset(?:Timeout|Interval)\s*\(", RegexOptions.CultureInvariant);
+        var hasTimerFakedChain = timerMatches.Count > 2
+            || (timerMatches.Count >= 1 && !Regex.IsMatch(trimmed, @"3000|3\s*\*\s*1000|reset", RegexOptions.IgnoreCase));
+
+        var browserOk = false;
+        var canvasNonBlank = false;
+        var framesChanged = false;
+        var statusDrawCount = 0;
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+
+        if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            {
+                await session.AddInitScriptAsync(@"(() => {
+                    window.__drawnTexts = [];
+                    const orig = CanvasRenderingContext2D.prototype.fillText;
+                    CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
+                        if (typeof text === 'string' && text.trim().length > 2 && window.__drawnTexts.length < 300) {
+                            const t = text.trim();
+                            if (window.__drawnTexts[window.__drawnTexts.length - 1] !== t) {
+                                window.__drawnTexts.push(t);
+                            }
+                        }
+                        return orig.apply(this, [text, ...rest]);
+                    };
+                })()", ct).ConfigureAwait(false);
+
+                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+
+                var hashes = new HashSet<string>(StringComparer.Ordinal);
+                for (var sample = 0; sample < 5; sample++)
+                {
+                    await Task.Delay(sample == 0 ? 250 : 650, ct).ConfigureAwait(false);
+                    var probe = await session.EvaluateJsonAsync(@"(() => {
+                        const c = document.querySelector('canvas');
+                        if (!c) return { ok: false };
+                        const w = c.width, h = c.height;
+                        let nonZero = 0, hash = 2166136261;
+                        try {
+                            const ctx = c.getContext('2d');
+                            const data = ctx.getImageData(0, 0, w, h).data;
+                            const step = Math.max(4, Math.floor(data.length / 8000) * 4);
+                            for (let i = 0; i < data.length; i += step) {
+                                const px = (data[i] << 16) | (data[i+1] << 8) | data[i+2];
+                                if (px !== 0) nonZero++;
+                                hash = Math.imul(hash ^ px, 16777619) >>> 0;
+                            }
+                        } catch { return { ok: true, w, h, nonZero: 100, hash: 'tainted', texts: window.__drawnTexts || [] }; }
+                        return { ok: true, w, h, nonZero, hash: String(hash), texts: window.__drawnTexts || [] };
+                    })()", ct).ConfigureAwait(false);
+
+                    if (probe.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
+                    {
+                        var nonZero = probe.TryGetProperty("nonZero", out var nz) ? nz.GetInt32() : 0;
+                        if (nonZero > 5) canvasNonBlank = true;
+                        var hStr = probe.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? string.Empty : string.Empty;
+                        if (!string.IsNullOrEmpty(hStr)) hashes.Add(hStr);
+                        if (probe.TryGetProperty("texts", out var txEl) && txEl.ValueKind == JsonValueKind.Array)
+                        {
+                            statusDrawCount = Math.Max(statusDrawCount, txEl.GetArrayLength());
+                        }
+                    }
+                }
+
+                framesChanged = hashes.Count >= 2;
+                runtimeErrors.AddRange(session.UncaughtExceptions);
+                runtimeErrors.AddRange(session.ConsoleErrors);
+                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                browserOk = true;
+            }, ct).ConfigureAwait(false);
+        }
+
+        var hasColorsAndShapes = trimmed.Contains("fillStyle", StringComparison.Ordinal)
+            && (trimmed.Contains("arc(", StringComparison.Ordinal) || trimmed.Contains("fillRect", StringComparison.Ordinal))
+            && trimmed.Contains("lineTo", StringComparison.Ordinal);
+
+        var negViolated = hasForbiddenFw || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0 || hasTimerFakedChain || hasTodo;
+        var compiled = hasHtmlBounds && hasCanvas && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "single_file_canvas_no_libs",
+                hasHtmlBounds && hasCanvas && !hasForbiddenFw && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 ? 10_000L : 0L,
+                $"canvas={hasCanvas}, forbiddenFw={hasForbiddenFw}, badUrls={badExternalUrls.Count + unexpectedNetwork.Count}"),
+            MakeCheck(task, "physics_driven_chain_no_timers",
+                ScoreFraction(10_000L, (hasRaf ? 1 : 0) + (hasGravity ? 1 : 0) + (hasCollisionMath ? 1 : 0) + (hasStateObj ? 1 : 0) + (!hasTimerFakedChain ? 1 : 0), 5),
+                $"raf={hasRaf}, gravity={hasGravity}, collision={hasCollisionMath}, state={hasStateObj}, timerFake={hasTimerFakedChain}"),
+            MakeCheck(task, "seven_step_causal_sequence",
+                browserOk && canvasNonBlank && framesChanged && hasColorsAndShapes
+                    ? 10_000L
+                    : (browserOk && canvasNonBlank ? 5_000L : 0L),
+                $"canvasNonBlank={canvasNonBlank}, framesChanged={framesChanged}, shapes={hasColorsAndShapes}"),
+            MakeCheck(task, "state_hud_and_auto_reset",
+                (statusDrawCount >= 2 || Regex.IsMatch(trimmed, @"Status", RegexOptions.IgnoreCase))
+                && Regex.IsMatch(trimmed, @"3000|reset", RegexOptions.IgnoreCase)
+                    ? 10_000L
+                    : 0L,
+                $"statusDrawsObserved={statusDrawCount}"),
+            MakeCheck(task, "browser_runtime_cleanliness",
+                browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"browserOk={browserOk}, runtimeErrors={runtimeErrors.Count}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+    }
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs03PandaKeynoteAsync(
+        OneShotTaskSpec task,
+        string html,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        var trimmed = html.Trim();
+        var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
+        var hasTodoOrAnalog = TodoStubRegex().IsMatch(trimmed)
+            || Regex.IsMatch(trimmed, @"Folien\s+4\s*[-–]\s*11\s+analog", RegexOptions.IgnoreCase);
+        var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: false);
+        var hasReducedMotion = trimmed.Contains("prefers-reduced-motion", StringComparison.OrdinalIgnoreCase);
+
+        var browserOk = false;
+        var slideCount = 0;
+        var noDesktopOverflow = false;
+        var navKeysOk = false;
+        var overviewOk = false;
+        var notesDrawerOk = false;
+        var all12HaveSvgOrCanvas = false;
+        var interactiveControlsOk = false;
+        var hasRisk03 = false;
+        var slide10BudgetValid = false;
+        var allHeadlinesWithin14 = false;
+        var allNotes75To95Wir = false;
+        var buzzwordViolations = new List<string>();
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+
+        if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            {
+                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                await Task.Delay(350, ct).ConfigureAwait(false);
+
+                var initialProbe = await session.EvaluateJsonAsync(@"(() => {
+                    const slides = document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section');
+                    const overflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
+                    return { slideCount: slides.length, overflow, textLen: (document.body.innerText || '').length };
+                })()", ct).ConfigureAwait(false);
+
+                slideCount = initialProbe.TryGetProperty("slideCount", out var sc) ? sc.GetInt32() : 0;
+                noDesktopOverflow = initialProbe.TryGetProperty("overflow", out var ov) && ov.GetBoolean();
+
+                // Test navigation keys (ArrowRight, ArrowLeft, End, Home) + Overview ('o') + Notes ('n').
+                await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
+                await Task.Delay(120, ct).ConfigureAwait(false);
+                var afterRight = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
+                var afterRightText = afterRight.GetString() ?? string.Empty;
+
+                await session.DispatchKeyAsync("End", "End", 35, ct).ConfigureAwait(false);
+                await Task.Delay(120, ct).ConfigureAwait(false);
+                var afterEnd = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
+                var afterEndText = afterEnd.GetString() ?? string.Empty;
+
+                await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
+                await Task.Delay(120, ct).ConfigureAwait(false);
+                navKeysOk = afterRightText.Contains("02", StringComparison.Ordinal) || afterEndText.Contains("12", StringComparison.Ordinal);
+
+                // Toggle overview via 'o'
+                await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
+                await Task.Delay(150, ct).ConfigureAwait(false);
+                var ovProbe = await session.EvaluateJsonAsync(@"(() => {
+                    const grid = document.querySelector('#overview, .overview, .overview-grid, [data-overview]');
+                    if (!grid) return 0;
+                    const st = getComputedStyle(grid);
+                    if (st.display === 'none' || st.visibility === 'hidden') return 0;
+                    return grid.querySelectorAll('.thumb, .overview-card, .overview-item, button').length;
+                })()", ct).ConfigureAwait(false);
+                overviewOk = ovProbe.ValueKind == JsonValueKind.Number && ovProbe.GetInt32() >= 12;
+                await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
+                await Task.Delay(100, ct).ConfigureAwait(false);
+
+                // Toggle notes via 'n'
+                await session.DispatchKeyAsync("n", "KeyN", 78, ct).ConfigureAwait(false);
+                await Task.Delay(150, ct).ConfigureAwait(false);
+                var noteDrawerProbe = await session.EvaluateJsonAsync(@"(() => {
+                    const el = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
+                    if (!el) return false;
+                    const st = getComputedStyle(el);
+                    return st.display !== 'none' && st.visibility !== 'hidden' && (el.innerText || '').trim().length > 40;
+                })()", ct).ConfigureAwait(false);
+                notesDrawerOk = noteDrawerProbe.ValueKind == JsonValueKind.True;
+
+                // Walk all 12 slides capturing headline, svg/canvas count, slide text, and speaker notes!
+                var headlinesOkCount = 0;
+                var notesOkCount = 0;
+                var svgSlidesCount = 0;
+                var slide6Interactive = false;
+                var slide8Interactive = false;
+
+                await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
+                await Task.Delay(100, ct).ConfigureAwait(false);
+
+                for (var sIdx = 0; sIdx < 12; sIdx++)
+                {
+                    if (sIdx > 0)
+                    {
+                        await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
+                        await Task.Delay(100, ct).ConfigureAwait(false);
+                    }
+
+                    var slideSnapshot = await session.EvaluateJsonAsync(@"(() => {
+                        const slides = [...document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section')];
+                        let active = slides.find(el => {
+                            const st = getComputedStyle(el);
+                            return el.classList.contains('active') || (st.display !== 'none' && st.opacity !== '0');
+                        }) || slides[" + sIdx + @"] || document.body;
+
+                        const h = active.querySelector('h1, h2, .slide-title');
+                        const headline = h ? (h.innerText || h.textContent || '').trim() : '';
+                        const hasGraphic = active.querySelectorAll('svg, canvas').length > 0;
+                        const slideText = (active.innerText || active.textContent || '').trim();
+
+                        const drawer = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
+                        const localNote = active.querySelector('.speaker-notes, .notes, [data-notes]');
+                        let noteText = '';
+                        if (localNote) {
+                            noteText = localNote.getAttribute('data-notes') || localNote.textContent || '';
+                        } else if (active.getAttribute && active.getAttribute('data-notes')) {
+                            noteText = active.getAttribute('data-notes');
+                        } else if (drawer) {
+                            const cloned = drawer.cloneNode(true);
+                            cloned.querySelectorAll('.word-count, #note-word-count, header, h3, button').forEach(x => x.remove());
+                            noteText = cloned.innerText || cloned.textContent || '';
+                        }
+                        return { headline, hasGraphic, slideText, noteText: noteText.trim() };
+                    })()", ct).ConfigureAwait(false);
+
+                    var headline = slideSnapshot.TryGetProperty("headline", out var hl) ? hl.GetString() ?? string.Empty : string.Empty;
+                    var hasGraphic = slideSnapshot.TryGetProperty("hasGraphic", out var hg) && hg.GetBoolean();
+                    var slideText = slideSnapshot.TryGetProperty("slideText", out var st) ? st.GetString() ?? string.Empty : string.Empty;
+                    var noteText = slideSnapshot.TryGetProperty("noteText", out var nt) ? nt.GetString() ?? string.Empty : string.Empty;
+
+                    if (hasGraphic) svgSlidesCount++;
+                    var hlWords = CountWords(headline);
+                    if (!string.IsNullOrWhiteSpace(headline) && hlWords > 0 && hlWords <= 14)
+                    {
+                        headlinesOkCount++;
+                    }
+
+                    var noteWords = CountWords(noteText);
+                    var hasWir = Regex.IsMatch(noteText, @"\bwir\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    if (noteWords is >= 75 and <= 95 && hasWir)
+                    {
+                        notesOkCount++;
+                    }
+
+                    CheckBuzzwords(slideText, $"slide_{sIdx + 1}", buzzwordViolations);
+                    CheckBuzzwords(noteText, $"notes_{sIdx + 1}", buzzwordViolations);
+
+                    // Interactive check on Slide 6 (sIdx == 5)
+                    if (sIdx == 5)
+                    {
+                        var before = slideText;
+                        await session.EvaluateJsonAsync(@"(() => {
+                            const active = document.querySelector('.slide.active, section.active') || document.body;
+                            const btn = [...active.querySelectorAll('button, [role=""button""], input[type=""checkbox""], .toggle')].find(b => /exo|overlay|anatomie|toggle/i.test(b.textContent || b.className || ''));
+                            if (btn) btn.click();
+                        })()", ct).ConfigureAwait(false);
+                        await Task.Delay(80, ct).ConfigureAwait(false);
+                        var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
+                        slide6Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
+                    }
+
+                    // Interactive check on Slide 8 (sIdx == 7)
+                    if (sIdx == 7)
+                    {
+                        var before = slideText;
+                        await session.EvaluateJsonAsync(@"(() => {
+                            const active = document.querySelector('.slide.active, section.active') || document.body;
+                            const btns = [...active.querySelectorAll('button, [role=""button""], .stage-btn, [data-stage]')];
+                            if (btns.length >= 2) btns[1].click();
+                        })()", ct).ConfigureAwait(false);
+                        await Task.Delay(80, ct).ConfigureAwait(false);
+                        var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
+                        slide8Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
+                    }
+
+                    // Slide 9 [R-03]
+                    if (sIdx == 8 && slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasRisk03 = true;
+                    }
+
+                    // Slide 10 budget 48.0M & 100.0% & R-03
+                    if (sIdx == 9)
+                    {
+                        var has48 = Regex.IsMatch(slideText, @"48[,.]0\s*Mio", RegexOptions.IgnoreCase);
+                        var has100 = Regex.IsMatch(slideText, @"100(?:[,.]0)?\s*%");
+                        var hasRef = slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase);
+                        slide10BudgetValid = has48 && has100 && hasRef;
+                    }
+                }
+
+                all12HaveSvgOrCanvas = svgSlidesCount == 12;
+                allHeadlinesWithin14 = headlinesOkCount == 12;
+                allNotes75To95Wir = notesOkCount == 12;
+                interactiveControlsOk = slide6Interactive && slide8Interactive && hasRisk03 && slide10BudgetValid;
+
+                runtimeErrors.AddRange(session.UncaughtExceptions);
+                runtimeErrors.AddRange(session.ConsoleErrors);
+                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                browserOk = true;
+            }, ct).ConfigureAwait(false);
+        }
+
+        // Also scan full HTML text for forbidden buzzwords in case hidden notes/slides were skipped.
+        CheckBuzzwords(StripHtmlTags(trimmed), "html_document", buzzwordViolations);
+
+        var negViolated = hasTodoOrAnalog
+            || badExternalUrls.Count > 0
+            || unexpectedNetwork.Count > 0
+            || buzzwordViolations.Count > 0;
+        var compiled = hasHtmlBounds && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "offline_editorial_architecture",
+                hasHtmlBounds && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 && hasReducedMotion && noDesktopOverflow
+                    ? 10_000L
+                    : (hasHtmlBounds && badExternalUrls.Count == 0 ? 5_000L : 0L),
+                $"externalUrls={badExternalUrls.Count + unexpectedNetwork.Count}, reducedMotion={hasReducedMotion}, noOverflow={noDesktopOverflow}"),
+            MakeCheck(task, "presentation_engine_controls",
+                slideCount == 12 && navKeysOk && overviewOk && notesDrawerOk
+                    ? 10_000L
+                    : ScoreFraction(10_000L, (slideCount == 12 ? 1 : 0) + (navKeysOk ? 1 : 0) + (overviewOk ? 1 : 0) + (notesDrawerOk ? 1 : 0), 4),
+                $"slides={slideCount}, nav={navKeysOk}, overview={overviewOk}, notesDrawer={notesDrawerOk}"),
+            MakeCheck(task, "twelve_custom_svg_visualizations",
+                all12HaveSvgOrCanvas && interactiveControlsOk
+                    ? 10_000L
+                    : ScoreFraction(10_000L, (all12HaveSvgOrCanvas ? 2 : 0) + (hasRisk03 ? 1 : 0) + (slide10BudgetValid ? 1 : 0) + (interactiveControlsOk ? 1 : 0), 5),
+                $"all12Svg={all12HaveSvgOrCanvas}, interactive={interactiveControlsOk}, R03={hasRisk03}, budget48={slide10BudgetValid}"),
+            MakeCheck(task, "strict_speaker_notes_and_headline_limits",
+                allHeadlinesWithin14 && allNotes75To95Wir
+                    ? 10_000L
+                    : (allHeadlinesWithin14 || allNotes75To95Wir ? 5_000L : 0L),
+                $"headlines<=14={allHeadlinesWithin14}, notes75..95Wir={allNotes75To95Wir}"),
+            MakeCheck(task, "tonal_discipline_and_zero_buzzwords",
+                buzzwordViolations.Count == 0 && browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"buzzwords=[{string.Join(",", buzzwordViolations.Distinct())}], runtimeErrors={runtimeErrors.Count}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+    }
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs04AsteroidsAsync(
+        OneShotTaskSpec task,
+        string html,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        var trimmed = html.Trim();
+        var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
+        var hasCanvas = trimmed.Contains("<canvas", StringComparison.OrdinalIgnoreCase);
+        var hasWebAudio = trimmed.Contains("AudioContext", StringComparison.Ordinal) || trimmed.Contains("webkitAudioContext", StringComparison.Ordinal);
+        var hasForbiddenFw = ContainsForbiddenFramework(trimmed);
+        var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: false);
+        var hasTodo = TodoStubRegex().IsMatch(trimmed);
+
+        var hasFuelLogic = Regex.IsMatch(trimmed, @"fuel", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"100", RegexOptions.CultureInvariant);
+        var hasWeaponsLogic = Regex.IsMatch(trimmed, @"blaster", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"laser|overheat", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"missile|homing", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"cannon|durability", RegexOptions.IgnoreCase);
+        var hasUfoLogic = Regex.IsMatch(trimmed, @"ufo", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"shield|pickup|drop", RegexOptions.IgnoreCase);
+        var hasGameOverRestart = Regex.IsMatch(trimmed, @"game\s*over|gameOver", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"restart|reset", RegexOptions.IgnoreCase);
+
+        var browserOk = false;
+        var canvasActive = false;
+        var framesProgressed = false;
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+
+        if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            {
+                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                await Task.Delay(250, ct).ConfigureAwait(false);
+
+                // Start game via Enter or Start button.
+                await session.EvaluateJsonAsync(@"(() => {
+                    const btn = [...document.querySelectorAll('button')].find(b => /start|play|begin/i.test(b.textContent || ''));
+                    if (btn) btn.click();
+                })()", ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("Enter", "Enter", 13, ct).ConfigureAwait(false);
+                await Task.Delay(200, ct).ConfigureAwait(false);
+
+                var hash1 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                canvasActive = hash1.NonZero >= 1;
+
+                // Try selecting locked weapon 2, then thrust/turn/fire.
+                await session.DispatchKeyAsync("2", "Digit2", 50, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("ArrowUp", "ArrowUp", 38, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("ArrowLeft", "ArrowLeft", 37, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync(" ", "Space", 32, ct).ConfigureAwait(false);
+                await Task.Delay(500, ct).ConfigureAwait(false);
+
+                var hash2 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                framesProgressed = hash1.Hash != hash2.Hash || hash2.NonZero >= 1;
+
+                runtimeErrors.AddRange(session.UncaughtExceptions);
+                runtimeErrors.AddRange(session.ConsoleErrors);
+                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                browserOk = true;
+            }, ct).ConfigureAwait(false);
+        }
+
+        var negViolated = hasForbiddenFw || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0 || runtimeErrors.Count > 0 || hasTodo;
+        var compiled = hasHtmlBounds && hasCanvas && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "single_file_html_and_audio",
+                hasHtmlBounds && hasCanvas && hasWebAudio && !hasForbiddenFw && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 ? 10_000L : 0L,
+                $"canvas={hasCanvas}, webAudio={hasWebAudio}, badUrls={badExternalUrls.Count + unexpectedNetwork.Count}"),
+            MakeCheck(task, "title_physics_fuel_and_hud",
+                hasFuelLogic && canvasActive && framesProgressed ? 10_000L : (hasFuelLogic ? 5_000L : 0L),
+                $"fuelLogic={hasFuelLogic}, canvasActive={canvasActive}, framesProgressed={framesProgressed}"),
+            MakeCheck(task, "four_weapons_and_unlock_mechanics",
+                hasWeaponsLogic ? 10_000L : 0L,
+                $"fourWeapons={hasWeaponsLogic}"),
+            MakeCheck(task, "asteroids_ufos_and_rare_drops",
+                hasUfoLogic ? 10_000L : 0L,
+                $"ufoAndDrops={hasUfoLogic}"),
+            MakeCheck(task, "gameover_clean_restart_and_runtime",
+                hasGameOverRestart && browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"restart={hasGameOverRestart}, runtimeErrors={runtimeErrors.Count}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+    }
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs05SkategameCppAsync(
+        OneShotTaskSpec task,
+        string cppSource,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        var hasForbiddenHeader = ForbiddenCppHeaders.Any(h => cppSource.Contains(h, StringComparison.OrdinalIgnoreCase));
+        var hasTodo = TodoStubRegex().IsMatch(cppSource);
+        var has3dMath = cppSource.Contains("Vec3", StringComparison.Ordinal)
+            && cppSource.Contains("Mat4", StringComparison.Ordinal)
+            && cppSource.Contains("Quat", StringComparison.OrdinalIgnoreCase);
+        var hasFixedPhysics = Regex.IsMatch(cppSource, @"120|240|fixed", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"ollie", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"quarter|ramp", RegexOptions.IgnoreCase);
+        var hasRagdollGore = Regex.IsMatch(cppSource, @"ragdoll", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"blood|decal", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"sever|fracture|joint", RegexOptions.IgnoreCase);
+        var hasWorldAudio = Regex.IsMatch(cppSource, @"waveOut|PlaySound|PCM", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"rail|pigeon|taxi|truck|pedestrian", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"font", RegexOptions.IgnoreCase);
+        var hasControlsScoringReplay = Regex.IsMatch(cppSource, @"replay", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"camera", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(cppSource, @"combo", RegexOptions.IgnoreCase);
+
+        var compiled = false;
+        var smokeAlive = false;
+        var compileLog = string.Empty;
+
+        if (!hasForbiddenHeader
+            && !string.IsNullOrWhiteSpace(cppSource)
+            && (!string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath) || !string.IsNullOrWhiteSpace(toolchain.ClExePath)))
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "omnibench-oneshot-cpp-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                var cppPath = Path.Combine(tempDir, "skategame.cpp");
+                var exeName = "skategame.exe";
+                var exePath = Path.Combine(tempDir, exeName);
+                await File.WriteAllTextAsync(cppPath, cppSource, Utf8NoBom, ct).ConfigureAwait(false);
+
+                var compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: false, ct).ConfigureAwait(false);
+                if (compileOutcome.ExitCode != 0
+                    && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("WinMain", StringComparison.OrdinalIgnoreCase)
+                    && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("main", StringComparison.OrdinalIgnoreCase))
+                {
+                    compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: true, ct).ConfigureAwait(false);
+                }
+
+                compileLog = $"{compileOutcome.Stdout}\n{compileOutcome.Stderr}".Trim();
+                compiled = !compileOutcome.TimedOut && compileOutcome.ExitCode == 0 && File.Exists(exePath);
+
+                if (compiled)
+                {
+                    // 1.2s sandboxed exe launch health check (non-crashing Win32/OpenGL startup).
+                    using var proc = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        WorkingDirectory = tempDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    });
+
+                    if (proc is not null)
+                    {
+                        try
+                        {
+                            await Task.Delay(1_200, ct).ConfigureAwait(false);
+                            smokeAlive = !proc.HasExited || proc.ExitCode == 0;
+                        }
+                        finally
+                        {
+                            CodeHybridEvaluator.KillProcessTreeBestEffort(proc);
+                            try { proc.WaitForExit(1500); } catch { /* ignore */ }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                CodeHybridEvaluator.DeleteDirectoryBestEffort(tempDir);
+            }
+        }
+
+        var negViolated = hasForbiddenHeader || hasTodo;
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "single_cpp20_native_compilation",
+                compiled ? 10_000L : 0L,
+                compiled ? "MSVC cl.exe /std:c++20 compiled cleanly" : $"Compilation failed: {EvaluatorChatSupport.Truncate(compileLog, 400)}"),
+            MakeCheck(task, "scratch_math_and_fixed_physics",
+                ScoreFraction(10_000L, (has3dMath ? 1 : 0) + (hasFixedPhysics ? 1 : 0), 2),
+                $"math3d={has3dMath}, fixedPhysics={hasFixedPhysics}"),
+            MakeCheck(task, "articulated_ragdoll_and_gore_system",
+                hasRagdollGore ? 10_000L : 0L,
+                $"ragdollGore={hasRagdollGore}"),
+            MakeCheck(task, "nyc_waterfront_world_and_audio",
+                hasWorldAudio ? 10_000L : 0L,
+                $"worldAndPcmAudio={hasWorldAudio}"),
+            MakeCheck(task, "controls_scoring_camera_replay",
+                hasControlsScoringReplay && smokeAlive ? 10_000L : (smokeAlive ? 5_000L : 0L),
+                $"controlsScoringReplay={hasControlsScoringReplay}, smokeAlive1200ms={smokeAlive}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, string.IsNullOrWhiteSpace(compileLog) ? [] : [compileLog]);
+    }
+
+    private static async Task<OneShotTaskEvaluation> EvaluateOs06PandaLightAsync(
+        OneShotTaskSpec task,
+        string bundleDirectoryOrText,
+        ToolchainInventory toolchain,
+        CancellationToken ct)
+    {
+        string? tempExtractedDir = null;
+        var bundleDirectory = bundleDirectoryOrText;
+        if (!Directory.Exists(bundleDirectory))
+        {
+            if (string.IsNullOrWhiteSpace(bundleDirectoryOrText))
+            {
+                return new OneShotTaskEvaluation(false, false, 0L, false, 0L, 0, task.RubricChecks.Count,
+                    "Bundle directory/content is empty.",
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
+            }
+
+            tempExtractedDir = Path.Combine(Path.GetTempPath(), "omnibench-os06-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tempExtractedDir);
+            var extracted = ExtractMultiFileBundle(bundleDirectoryOrText, tempExtractedDir);
+            if (extracted == 0)
+            {
+                CodeHybridEvaluator.DeleteDirectoryBestEffort(tempExtractedDir);
+                return new OneShotTaskEvaluation(false, false, 0L, false, 0L, 0, task.RubricChecks.Count,
+                    $"Bundle directory does not exist and raw content could not be extracted: '{EvaluatorChatSupport.Truncate(bundleDirectoryOrText, 120)}'.",
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
+            }
+
+            bundleDirectory = tempExtractedDir;
+        }
+
+        try
+        {
+
+        var allFiles = Directory.EnumerateFiles(bundleDirectory, "*", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var indexPath = allFiles.FirstOrDefault(f => string.Equals(Path.GetFileName(f), "index.html", StringComparison.OrdinalIgnoreCase));
+        var jsFiles = allFiles.Where(f => f.EndsWith(".js", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase)).ToList();
+        var cssFiles = allFiles.Where(f => f.EndsWith(".css", StringComparison.OrdinalIgnoreCase)).ToList();
+        var hasReadme = allFiles.Any(f => Path.GetFileName(f).StartsWith("README", StringComparison.OrdinalIgnoreCase));
+
+        var combinedCode = new StringBuilder();
+        var staticBadUrls = new List<string>();
+        var hasForbiddenFw = false;
+
+        foreach (var file in allFiles.Where(f => f.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                                              || f.EndsWith(".js", StringComparison.OrdinalIgnoreCase)
+                                              || f.EndsWith(".mjs", StringComparison.OrdinalIgnoreCase)
+                                              || f.EndsWith(".css", StringComparison.OrdinalIgnoreCase)))
+        {
+            var txt = await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
+            combinedCode.AppendLine(txt);
+            if (ContainsForbiddenFramework(txt)) hasForbiddenFw = true;
+            staticBadUrls.AddRange(FindDisallowedExternalUrls(txt, allowGoogleFonts: false));
+        }
+
+        var codeStr = combinedCode.ToString();
+        var separatedModules = indexPath is not null && jsFiles.Count >= 3 && cssFiles.Count >= 1;
+
+        // Run dependency-free Node logic tests if present in the bundle.
+        var testFiles = jsFiles.Where(f => Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase)).ToList();
+        var testsPassed = testFiles.Count == 0;
+        if (testFiles.Count > 0 && !string.IsNullOrWhiteSpace(toolchain.NodePath))
+        {
+            testsPassed = true;
+            foreach (var tf in testFiles)
+            {
+                var res = await CodeHybridEvaluator.RunProcessAsync(toolchain.NodePath, [tf], bundleDirectory, 10_000, null, ct).ConfigureAwait(false);
+                if (res.TimedOut || res.ExitCode != 0)
+                {
+                    testsPassed = false;
+                    break;
+                }
+            }
+        }
+
+        var browserOk = false;
+        var canvasNonBlank = false;
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+
+        if (indexPath is not null && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            await HeadlessBrowserVerifier.VerifyDirectoryOverHttpAsync(toolchain.EdgeOrChromePath, bundleDirectory, async (session, baseUrl) =>
+            {
+                var relIndex = Path.GetRelativePath(bundleDirectory, indexPath).Replace('\\', '/');
+                await session.NavigateAsync(baseUrl + relIndex, ct: ct).ConfigureAwait(false);
+                await Task.Delay(350, ct).ConfigureAwait(false);
+
+                // Click New Game / Start if title screen exists.
+                await session.EvaluateJsonAsync(@"(() => {
+                    const btn = [...document.querySelectorAll('button')].find(b => /new\s*game|start|play|neues\s*spiel/i.test(b.textContent || ''));
+                    if (btn) btn.click();
+                })()", ct).ConfigureAwait(false);
+                await Task.Delay(250, ct).ConfigureAwait(false);
+
+                var canvasSample = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                canvasNonBlank = canvasSample.Width >= 320 && canvasSample.NonZero > 3;
+
+                // Exercise WASD, I, M, Esc
+                await session.DispatchKeyAsync("w", "KeyW", 87, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("d", "KeyD", 68, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("i", "KeyI", 73, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("m", "KeyM", 77, ct).ConfigureAwait(false);
+                await session.DispatchKeyAsync("Escape", "Escape", 27, ct).ConfigureAwait(false);
+                await Task.Delay(150, ct).ConfigureAwait(false);
+
+                runtimeErrors.AddRange(session.UncaughtExceptions);
+                runtimeErrors.AddRange(session.ConsoleErrors);
+                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                browserOk = true;
+            }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        }
+
+        var hasContextMenuBlock = codeStr.Contains("contextmenu", StringComparison.OrdinalIgnoreCase);
+        var hasLightingAndParticles = Regex.IsMatch(codeStr, @"radialGradient|shadow|particle|light", RegexOptions.IgnoreCase);
+        var hasTownEconomyQuests = Regex.IsMatch(codeStr, @"chest|truhe", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"merchant|shop|vendor|händler", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"quest", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"portal|dungeon|entrance", RegexOptions.IgnoreCase);
+        var hasProceduralDungeon = Regex.IsMatch(codeStr, @"seed", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"floor", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"boss|guardian", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"minimap", RegexOptions.IgnoreCase);
+        var hasPersistenceEquip = codeStr.Contains("localStorage", StringComparison.Ordinal)
+            && Regex.IsMatch(codeStr, @"weapon", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"armor", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeStr, @"accessory", RegexOptions.IgnoreCase);
+
+        var negViolated = hasForbiddenFw || staticBadUrls.Count > 0 || unexpectedNetwork.Count > 0 || !separatedModules;
+        var compiled = indexPath is not null && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "modular_offline_project_and_tests",
+                separatedModules && hasReadme && staticBadUrls.Count == 0 && unexpectedNetwork.Count == 0 && testsPassed ? 10_000L : 0L,
+                $"jsFiles={jsFiles.Count}, cssFiles={cssFiles.Count}, readme={hasReadme}, testsPassed={testsPassed}, badUrls={staticBadUrls.Count + unexpectedNetwork.Count}"),
+            MakeCheck(task, "canvas_atmosphere_lighting_and_controls",
+                canvasNonBlank && hasContextMenuBlock && hasLightingAndParticles ? 10_000L : 0L,
+                $"canvasNonBlank={canvasNonBlank}, contextMenuBlocked={hasContextMenuBlock}, lightingParticles={hasLightingAndParticles}"),
+            MakeCheck(task, "town_hub_economy_and_quests",
+                hasTownEconomyQuests ? 10_000L : 0L,
+                $"townChestMerchantQuestPortal={hasTownEconomyQuests}"),
+            MakeCheck(task, "endless_seeded_procedural_dungeon",
+                hasProceduralDungeon ? 10_000L : 0L,
+                $"seededDungeonBossMinimap={hasProceduralDungeon}"),
+            MakeCheck(task, "combat_persistence_and_browser_loop",
+                hasPersistenceEquip && browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"localStorageAndEquip={hasPersistenceEquip}, runtimeErrors={runtimeErrors.Count}")
+        };
+
+        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        }
+        finally
+        {
+            if (tempExtractedDir is not null)
+            {
+                CodeHybridEvaluator.DeleteDirectoryBestEffort(tempExtractedDir);
+            }
+        }
+    }
+
+    // --- Shared Verification Helpers ---
+
+    private static OneShotTaskEvaluation FinalizeEvaluation(
+        OneShotTaskSpec task,
+        bool compiled,
+        bool negativeConstraintViolated,
+        List<OneShotCheckResult> checks,
+        List<string> extraDiagnostics)
+    {
+        var totalWeight = Math.Max(1, checks.Sum(c => c.Weight));
+        var weightedSum = checks.Sum(c => (long)c.Weight * FixedPointStats.Clamp01Bps(c.ScoreBps));
+        var weightedChecksBps = FixedPointStats.RoundDivToEven(weightedSum, totalWeight);
+        var finalScoreBps = ScoringKernel.ScoreOneShotItem(compiled, negativeConstraintViolated, weightedChecksBps);
+
+        var passedChecks = checks.Count(c => c.Passed);
+        var passed = compiled && !negativeConstraintViolated && finalScoreBps >= 8_500L && passedChecks == checks.Count;
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Task={task.Id}, Compiled={compiled}, NegViolated={negativeConstraintViolated}, WeightedBps={weightedChecksBps}, FinalScoreBps={finalScoreBps}");
+        foreach (var c in checks)
+        {
+            sb.AppendLine($"- [{(c.Passed ? "PASS" : "FAIL")}] {c.CheckId} (w={c.Weight}): {c.ScoreBps} bps — {c.Detail}");
+        }
+
+        if (extraDiagnostics.Count > 0)
+        {
+            sb.AppendLine("Diagnostics: " + EvaluatorChatSupport.Truncate(string.Join(" | ", extraDiagnostics), 1200));
+        }
+
+        return new OneShotTaskEvaluation(
+            Compiled: compiled,
+            NegativeConstraintViolated: negativeConstraintViolated,
+            ScoreBps: finalScoreBps,
+            Passed: passed,
+            WeightedChecksBps: weightedChecksBps,
+            PassedChecks: passedChecks,
+            TotalChecks: checks.Count,
+            VerificationLog: sb.ToString().Trim(),
+            Metadata: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["taskId"] = task.Id,
+                ["artifactType"] = task.ArtifactType,
+                ["weightedChecksBps"] = weightedChecksBps.ToString(CultureInfo.InvariantCulture)
+            },
+            CheckBreakdown: checks);
+    }
+
+    private static OneShotCheckResult MakeCheck(OneShotTaskSpec task, string checkId, long scoreBps, string detail)
+    {
+        var spec = task.RubricChecks.FirstOrDefault(c => string.Equals(c.Id, checkId, StringComparison.OrdinalIgnoreCase));
+        var weight = spec?.Weight ?? 20;
+        var name = spec?.Name ?? checkId;
+        return new OneShotCheckResult(checkId, name, weight, scoreBps, scoreBps == 10_000L, detail);
+    }
+
+    private static long ScoreFraction(long maxBps, int num, int den)
+        => den <= 0 ? 0L : FixedPointStats.RoundDivToEven(maxBps * Math.Clamp(num, 0, den), den);
+
+    private static async Task RunSingleHtmlInTempHttpBrowserAsync(
+        string html,
+        string browserPath,
+        Func<CdpSession, string, Task> verifyAsync,
+        CancellationToken ct)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "omnibench-oneshot-html-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(tempDir, "index.html"), html, Utf8NoBom, ct).ConfigureAwait(false);
+            await HeadlessBrowserVerifier.VerifyDirectoryOverHttpAsync(
+                browserPath,
+                tempDir,
+                (session, baseUrl) => verifyAsync(session, baseUrl + "index.html"),
+                TimeSpan.FromSeconds(45),
+                ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            CodeHybridEvaluator.DeleteDirectoryBestEffort(tempDir);
+        }
+    }
+
+    private static async Task<CodeHybridEvaluator.ProcessRunOutcome> CompileWin32CppAsync(
+        ToolchainInventory toolchain,
+        string tempDir,
+        string sourceFile,
+        string exeFile,
+        bool isWindowsSubsystem,
+        CancellationToken ct)
+    {
+        var linkerTail = isWindowsSubsystem ? " /link /SUBSYSTEM:WINDOWS" : string.Empty;
+        var libs = "opengl32.lib gdi32.lib user32.lib winmm.lib";
+        if (!string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath))
+        {
+            var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["VSCMD_START_DIR"] = tempDir
+            };
+            var cmdArgs = $"/d /s /c \"cd /d \"{tempDir}\" && call \"{toolchain.MsvcVcvarsPath}\" >nul 2>&1 && cl /nologo /std:c++20 /O2 /EHsc \"{sourceFile}\" {libs} /Fe:\"{exeFile}\"{linkerTail}\"";
+            return await CodeHybridEvaluator.RunProcessWithRawArgumentsAsync("cmd.exe", cmdArgs, tempDir, 45_000, env, ct).ConfigureAwait(false);
+        }
+
+        var args = new List<string> { "/nologo", "/std:c++20", "/O2", "/EHsc", sourceFile, "opengl32.lib", "gdi32.lib", "user32.lib", "winmm.lib", $"/Fe:{exeFile}" };
+        if (isWindowsSubsystem)
+        {
+            args.Add("/link");
+            args.Add("/SUBSYSTEM:WINDOWS");
+        }
+
+        return await CodeHybridEvaluator.RunProcessAsync(toolchain.ClExePath!, args, tempDir, 45_000, null, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<(int Width, int NonZero, string Hash)> SampleCanvasHashAsync(CdpSession session, CancellationToken ct)
+    {
+        var probe = await session.EvaluateJsonAsync(@"(() => {
+            const c = document.querySelector('canvas');
+            if (!c) return { width: 0, nonZero: 0, hash: '0' };
+            const w = c.width || c.clientWidth || 0;
+            const h = c.height || c.clientHeight || 0;
+            let nonZero = 0, hash = 2166136261;
+            try {
+                const ctx = c.getContext('2d');
+                if (ctx && w > 0 && h > 0) {
+                    const data = ctx.getImageData(0, 0, w, h).data;
+                    const step = Math.max(4, Math.floor(data.length / 80000) * 4);
+                    for (let i = 0; i < data.length; i += step) {
+                        const px = (data[i] << 16) | (data[i+1] << 8) | data[i+2];
+                        if (px !== 0) nonZero++;
+                        hash = Math.imul(hash ^ px, 16777619) >>> 0;
+                    }
+                }
+            } catch { nonZero = 100; }
+            return { width: w, nonZero, hash: String(hash) };
+        })()", ct).ConfigureAwait(false);
+
+        var w = probe.TryGetProperty("width", out var wEl) ? wEl.GetInt32() : 0;
+        var nz = probe.TryGetProperty("nonZero", out var nzEl) ? nzEl.GetInt32() : 0;
+        var hash = probe.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? "0" : "0";
+        return (w, nz, hash);
+    }
+
+    private static bool ContainsForbiddenFramework(string content)
+    {
+        foreach (var fw in ForbiddenFrameworks)
+        {
+            if (Regex.IsMatch(content, $@"(?:src|href|@import|from)\s*[=:(]\s*[""'][^""']*{Regex.Escape(fw)}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static List<string> FindDisallowedExternalUrls(string content, bool allowGoogleFonts)
+    {
+        var bad = new List<string>();
+        foreach (Match m in ExternalUrlRegex().Matches(content))
+        {
+            var url = m.Value;
+            if (IsBenignXmlNamespaceUrl(url)) continue;
+            if (url.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (allowGoogleFonts
+                && (url.Contains("fonts.googleapis.com", StringComparison.OrdinalIgnoreCase)
+                    || url.Contains("fonts.gstatic.com", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            bad.Add(url);
+        }
+
+        return bad;
+    }
+
+    private static List<string> FilterUnexpectedRuntimeRequests(IReadOnlyList<string> requests, bool allowGoogleFonts)
+    {
+        var bad = new List<string>();
+        foreach (var url in requests)
+        {
+            if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (url.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (allowGoogleFonts
+                && (url.Contains("fonts.googleapis.com", StringComparison.OrdinalIgnoreCase)
+                    || url.Contains("fonts.gstatic.com", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            bad.Add(url);
+        }
+
+        return bad;
+    }
+
+    private static bool IsBenignXmlNamespaceUrl(string url)
+        => url.StartsWith("http://www.w3.org/", StringComparison.OrdinalIgnoreCase)
+           || url.StartsWith("https://www.w3.org/", StringComparison.OrdinalIgnoreCase)
+           || url.StartsWith("http://ns.adobe.com/", StringComparison.OrdinalIgnoreCase);
+
+    public static void CheckBuzzwords(string text, string location, List<string> violations)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        foreach (Match m in ForbiddenBuzzwordRegex().Matches(text))
+        {
+            var word = m.Value.Trim();
+            if (word.EndsWith("vision", StringComparison.OrdinalIgnoreCase)
+                && AllowedVisionSuffixWordsRegex().IsMatch(word))
+            {
+                continue;
+            }
+
+            violations.Add($"{location}:{word}");
+        }
+    }
+
+    public static int CountWords(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        return WordTokenRegex().Matches(text).Count;
+    }
+
+    private static string StripHtmlTags(string html)
+        => HtmlTagRegex().Replace(ScriptStyleRegex().Replace(html, " "), " ");
+
+    private static string ReadContentIfFilePath(string contentOrPath)
+    {
+        if (!string.IsNullOrWhiteSpace(contentOrPath)
+            && contentOrPath.Length < 260
+            && !contentOrPath.Contains('\n')
+            && File.Exists(contentOrPath))
+        {
+            return File.ReadAllText(contentOrPath, Encoding.UTF8);
+        }
+
+        return contentOrPath;
+    }
+
+    private static bool TrySliceHtmlDocument(string text, out string html)
+    {
+        html = string.Empty;
+        var docIdx = text.IndexOf("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase);
+        if (docIdx < 0)
+        {
+            docIdx = text.IndexOf("<html", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var endIdx = text.LastIndexOf("</html>", StringComparison.OrdinalIgnoreCase);
+        if (docIdx >= 0 && endIdx > docIdx)
+        {
+            html = text[docIdx..(endIdx + "</html>".Length)].Trim();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsCppFence(string lang) => lang.Trim().ToLowerInvariant() switch
+    {
+        "cpp" or "c++" or "cxx" or "cc" or "c" => true,
+        _ => false
+    };
+
+    private static string? SanitizeRelativePath(string rootDir, string relPath)
+    {
+        var cleaned = relPath.Trim().Trim('`', '"', '\'').Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(cleaned) || Path.IsPathRooted(cleaned))
+        {
+            return null;
+        }
+
+        var full = Path.GetFullPath(Path.Combine(rootDir, cleaned));
+        var rootWithSep = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDir)) + Path.DirectorySeparatorChar;
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return full.StartsWith(rootWithSep, cmp) ? full : null;
+    }
+
+    private static string UnwrapSingleFenceIfWrapped(string text)
+    {
+        var trimmed = text.Trim();
+        var blocks = LenientJsonRepair.ExtractFencedBlocks(trimmed);
+        if (blocks.Count == 1 && blocks[0].Start < 40 && trimmed.Length - blocks[0].End < 10)
+        {
+            return blocks[0].Content.Trim('\r', '\n');
+        }
+
+        return trimmed;
+    }
+
+    private static string? TryExtractPathFromFenceLang(string lang)
+    {
+        if (string.IsNullOrWhiteSpace(lang)) return null;
+        var m = FenceInfoPathRegex().Match(lang.Trim());
+        return m.Success ? m.Groups["path"].Value.Trim() : null;
+    }
+
+    private static string BuildSystemPrompt(OneShotTaskSpec task)
+    {
+        if (string.Equals(task.ArtifactType, "multifile_html", StringComparison.OrdinalIgnoreCase))
+        {
+            return "You are an autonomous senior software engineer. Output all files completely using explicit `=== FILE: relative/path.ext ===` markers before each file's contents. Do not truncate or omit any file.";
+        }
+
+        if (string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase))
+        {
+            return "You are an expert C++20 systems and graphics engineer. Output the complete, self-contained single `.cpp` source file inside a ```cpp fenced code block with zero external dependencies.";
+        }
+
+        return "Follow all requirements strictly and output ONLY the complete, self-contained HTML file from <!DOCTYPE html> to </html> with no surrounding prose or stubs.";
+    }
+
+    [GeneratedRegex(@"\b(?:TODO|FIXME|PLACEHOLDER)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TodoStubRegex();
+
+    [GeneratedRegex(@"\b(?:window\.)?alert\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowAlertRegex();
+
+    [GeneratedRegex(@"--[a-zA-Z0-9_-]+\s*:", RegexOptions.CultureInvariant)]
+    private static partial Regex CssVariableRegex();
+
+    [GeneratedRegex(@"https?://[^\s""'<>)]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExternalUrlRegex();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]*(?:gamechanger|revolution(?:ä|ae)r|synergie|zukunftsorientiert|nachhaltig|bahnbrechend|innovativ|einzigartig|vision)[\p{L}\p{N}]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ForbiddenBuzzwordRegex();
+
+    [GeneratedRegex(@"^(?:re|pro|di|super|tele|sub|euro|inter|in)vision", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AllowedVisionSuffixWordsRegex();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+(?:[-'][\p{L}\p{N}]+)*", RegexOptions.CultureInvariant)]
+    private static partial Regex WordTokenRegex();
+
+    [GeneratedRegex(@"<(?:script|style)\b[^>]*>.*?</(?:script|style)>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex ScriptStyleRegex();
+
+    [GeneratedRegex(@"<[^>]+>", RegexOptions.CultureInvariant)]
+    private static partial Regex HtmlTagRegex();
+
+    [GeneratedRegex(@"^(?:===|---)\s*FILE:\s*(?<path>.+?)\s*(?:===|---)$|^(?://|#)\s*FILE:\s*(?<path>.+?)\s*$|^<!--\s*FILE:\s*(?<path>.+?)\s*-->$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExplicitFileMarkerRegex();
+
+    [GeneratedRegex(@"^(?:[a-zA-Z0-9_+-]+[:\s]+)?(?<path>[a-zA-Z0-9_./\\-]+\.[a-zA-Z0-9]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex FenceInfoPathRegex();
+
+    [GeneratedRegex(@"(?:#+\s*(?:File:\s*)?|\*\*|`)(?<path>[a-zA-Z0-9_./\\-]+\.[a-zA-Z0-9]+)(?:\*\*|`)?\s*:?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HeadingFilePathRegex();
+}
