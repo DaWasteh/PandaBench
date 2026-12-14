@@ -255,8 +255,20 @@ public sealed class RulerChartCanvas : Canvas
 
                     var badgeY = Math.Max(padT + 12, padT + plotH - 10 - slotIndex * 14);
                     var badgeShape = CreateSkipMarker(skipKind == SkipKind.ModelLimit, x, badgeY, surfaceBrush, strokeBrush);
-                    badgeShape.ToolTip = BuildSkippedTooltip(series.Label, diag, tierTokens, stat, skipKind);
+                    var skipTip = BuildSkippedTooltip(series.Label, diag, tierTokens, stat, skipKind);
+                    badgeShape.ToolTip = skipTip;
                     Children.Add(badgeShape);
+
+                    var skipHit = new Ellipse
+                    {
+                        Width = 20,
+                        Height = 20,
+                        Fill = Brushes.Transparent,
+                        ToolTip = skipTip
+                    };
+                    SetLeft(skipHit, x - 10);
+                    SetTop(skipHit, badgeY - 10);
+                    Children.Add(skipHit);
                 }
             }
 
@@ -325,21 +337,21 @@ public sealed class RulerChartCanvas : Canvas
             var row = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 0, 12, 4)
+                Margin = new Thickness(0, 0, 10, 3)
             };
             row.Children.Add(new Ellipse
             {
-                Width = 9,
-                Height = 9,
+                Width = 8,
+                Height = 8,
                 Fill = dotBrush,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 5, 0)
+                Margin = new Thickness(0, 0, 4, 0)
             });
             row.Children.Add(new TextBlock
             {
-                Text = $"{s.Label} (Eff {effK}k)",
+                Text = $"{s.Label} ({effK}k)",
                 Foreground = textPrimaryBrush,
-                FontSize = 11,
+                FontSize = 10.5,
                 FontWeight = FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center
             });

@@ -466,48 +466,89 @@ public static partial class OneShotEvaluator
                 await Task.Delay(300, ct).ConfigureAwait(false);
 
                 var initState = await session.EvaluateJsonAsync(@"(() => {
+                    const isNavAnchor = el => el.tagName === 'A'
+                        && /^#/.test((el.getAttribute('href') || '').trim())
+                        && !el.hasAttribute('onclick');
+                    const buttonSignal = el => [
+                        el.textContent,
+                        el.className,
+                        el.id,
+                        el.getAttribute('title'),
+                        el.getAttribute('aria-label'),
+                        el.getAttribute('onclick')
+                    ].filter(Boolean).join(' ');
+                    const adoptPattern = /adopt|k[aä]tzchen\s*holen|katze\s*holen|jetzt\s*holen|portal\s*[oö]ffnen|mitnehmen/i;
                     const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
-                    const adoptBtns = btns.filter(b => /adopt/i.test(b.textContent || ''));
+                    const matches = btns.filter(b => adoptPattern.test(buttonSignal(b)));
+                    const nonNav = matches.filter(b => !isNavAnchor(b));
+                    const effective = nonNav.length > 0 ? nonNav : matches;
                     const cards = document.querySelectorAll('.card, .cat-card, article, [data-cat], .profile').length;
-                    return { adoptCount: adoptBtns.length, cards, svgs: document.querySelectorAll('svg').length };
+                    return { adoptCount: effective.length, totalMatchCount: matches.length, cards, svgs: document.querySelectorAll('svg').length };
                 })()", ct).ConfigureAwait(false);
 
                 adoptButtonsCount = initState.TryGetProperty("adoptCount", out var ac) ? ac.GetInt32() : 0;
+                var totalMatchCount = initState.TryGetProperty("totalMatchCount", out var tmc) ? tmc.GetInt32() : adoptButtonsCount;
 
-                if (adoptButtonsCount > 0)
+                if (totalMatchCount > 0)
                 {
-                    await session.EvaluateJsonAsync(@"(() => {
+                    var clickHelperJs = @"((candidateIndex) => {
+                        const isNavAnchor = el => el.tagName === 'A'
+                            && /^#/.test((el.getAttribute('href') || '').trim())
+                            && !el.hasAttribute('onclick');
+                        const buttonSignal = el => [
+                            el.textContent,
+                            el.className,
+                            el.id,
+                            el.getAttribute('title'),
+                            el.getAttribute('aria-label'),
+                            el.getAttribute('onclick')
+                        ].filter(Boolean).join(' ');
+                        const adoptPattern = /adopt|k[aä]tzchen\s*holen|katze\s*holen|jetzt\s*holen|portal\s*[oö]ffnen|mitnehmen/i;
                         const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
-                        const target = btns.find(b => /adopt/i.test(b.textContent || ''));
-                        if (target) target.click();
-                    })()", ct).ConfigureAwait(false);
+                        const matches = btns.filter(b => adoptPattern.test(buttonSignal(b)));
+                        matches.sort((a, b) => (isNavAnchor(a) ? 1 : 0) - (isNavAnchor(b) ? 1 : 0));
+                        const target = matches[candidateIndex];
+                        if (target) { target.click(); return true; }
+                        return false;
+                    })";
+
+                    await session.EvaluateJsonAsync($"{clickHelperJs}(0)", ct).ConfigureAwait(false);
+                    var nextCandidateIdx = 1;
 
                     // Poll up to 7 seconds for modal + 100% completion.
                     for (var poll = 0; poll < 28; poll++)
                     {
                         await Task.Delay(250, ct).ConfigureAwait(false);
                         var modalState = await session.EvaluateJsonAsync(@"(() => {
-                            const txt = (document.body.innerText || '');
-                            const hasPct100 = /100\s*%/.test(txt);
                             const modals = [...document.querySelectorAll('[role=""dialog""], .modal, #modal, .overlay, [class*=""modal""], [id*=""modal""]')];
-                            const visibleModal = modals.some(m => {
+                            const visibleModals = modals.filter(m => {
                                 const st = getComputedStyle(m);
                                 return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && m.getBoundingClientRect().height > 20;
                             });
+                            const visibleModal = visibleModals.length > 0;
+                            const modalText = visibleModals.map(m => m.innerText || '').join('\n');
+                            const hasPct100 = /100\s*%/.test(modalText);
                             const bars = [...document.querySelectorAll('[class*=""progress""], progress, [role=""progressbar""]')];
                             const barFull = bars.some(b => {
                                 if (b.tagName === 'PROGRESS') return b.value >= (b.max || 100);
                                 const w = b.style?.width || '';
                                 return w === '100%';
                             });
-                            const successWords = /(abgeschlossen|erfolgreich|willkommen|adoptiert|bereit|portal ge|fertig|dimension.*erfolg)/i.test(txt);
+                            const successWords = /(abgeschlossen|erfolgreich|willkommen|adoptiert|angekommen|bereit|portal ge|fertig|dimension.*erfolg)/i.test(modalText || (visibleModal ? (document.body.innerText || '') : ''));
                             return { visibleModal, hasPct100, barFull, successWords, alertCalled: !!window.__alertCalled };
                         })()", ct).ConfigureAwait(false);
 
                         if (modalState.TryGetProperty("visibleModal", out var vm) && vm.GetBoolean()) modalOpened = true;
-                        if ((modalState.TryGetProperty("hasPct100", out var hp) && hp.GetBoolean())
-                            || (modalState.TryGetProperty("barFull", out var bf) && bf.GetBoolean())
-                            || (modalState.TryGetProperty("successWords", out var sw) && sw.GetBoolean() && modalOpened))
+                        if (!modalOpened && poll is 3 or 7 && nextCandidateIdx < totalMatchCount)
+                        {
+                            await session.EvaluateJsonAsync($"{clickHelperJs}({nextCandidateIdx})", ct).ConfigureAwait(false);
+                            nextCandidateIdx++;
+                        }
+
+                        if (modalOpened
+                            && ((modalState.TryGetProperty("hasPct100", out var hp) && hp.GetBoolean())
+                                || (modalState.TryGetProperty("barFull", out var bf) && bf.GetBoolean())
+                                || (modalState.TryGetProperty("successWords", out var sw) && sw.GetBoolean())))
                         {
                             reached100 = true;
                         }

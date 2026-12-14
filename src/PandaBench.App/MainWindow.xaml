@@ -364,7 +364,7 @@
                             <StackPanel>
                                 <TextBlock Text="Gesamt-Score (Harmonic)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiCompositeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
-                                <TextBlock x:Name="KpiCompositeSub" Text="Arithm. — · 95% CI [—]" Style="{StaticResource KpiSubtextStyle}" />
+                                <TextBlock x:Name="KpiCompositeSub" Text="Arithm. — · Pass 95% CI [—]" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
@@ -546,7 +546,7 @@
                             <StackPanel Margin="0,0,12,4">
                                 <TextBlock Text="Reasoning-Kohorte (Rechts)" Style="{StaticResource FieldLabelStyle}" />
                                 <ComboBox x:Name="ReasoningCohortComboBox"
-                                          Width="320"
+                                          Width="390"
                                           SelectionChanged="ReasoningCohortComboBox_SelectionChanged" />
                             </StackPanel>
                             <Border Style="{StaticResource PillBadgeStyle}" Margin="0,14,0,4">
@@ -568,7 +568,7 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="260" />
+                                        <RowDefinition Height="295" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0"
                                                Text="RULER 32k → 64k → 128k → 256k → 420k → 512k &amp; KV-Cache Degradation"
@@ -582,7 +582,7 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="260" />
+                                        <RowDefinition Height="295" />
                                     </Grid.RowDefinitions>
                                     <DockPanel Grid.Row="0" Margin="0,0,0,6">
                                         <TextBlock Text="Reasoning-Level Scaling &amp; Thinking-Tokens"
@@ -713,27 +713,36 @@
                     </Grid.RowDefinitions>
 
                     <!-- Selector Strip -->
-                    <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                        <StackPanel Margin="0,0,10,4">
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
                             <TextBlock Text="Konfiguration A" Style="{StaticResource FieldLabelStyle}" />
-                            <ComboBox x:Name="PairAComboBox" Width="395" SelectionChanged="PairComboBox_SelectionChanged" />
+                            <ComboBox x:Name="PairAComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
                         </StackPanel>
-                        <StackPanel Margin="0,0,10,4">
+                        <StackPanel Grid.Column="2">
                             <TextBlock Text="Konfiguration B" Style="{StaticResource FieldLabelStyle}" />
-                            <ComboBox x:Name="PairBComboBox" Width="395" SelectionChanged="PairComboBox_SelectionChanged" />
+                            <ComboBox x:Name="PairBComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
                         </StackPanel>
-                        <Button x:Name="SameModelReasoningPairButton"
+                        <Button Grid.Column="4"
+                                x:Name="SameModelReasoningPairButton"
                                 Content="Reasoning-Vergleich (gleiches Modell)"
                                 Style="{StaticResource SecondaryAccentButtonStyle}"
                                 VerticalAlignment="Bottom"
-                                Margin="0,0,8,4"
                                 Click="SameModelReasoningPairButton_Click" />
-                        <Button x:Name="SwapPairButton"
+                        <Button Grid.Column="6"
+                                x:Name="SwapPairButton"
                                 Content="Tauschen (A ↔ B)"
                                 VerticalAlignment="Bottom"
-                                Margin="0,0,0,4"
                                 Click="SwapPairButton_Click" />
-                    </WrapPanel>
+                    </Grid>
 
                     <!-- Verdict Banner -->
                     <Border Grid.Row="1"
@@ -897,7 +906,7 @@
                             <DataGridTextColumn Header="Aktiv / Max Ctx" Binding="{Binding ContextDisplay}" Width="96" />
                             <DataGridTextColumn Header="Harmonic %" Binding="{Binding HarmonicDisplay}" SortMemberPath="CompositeHarmonicBps" Width="78" />
                             <DataGridTextColumn Header="Arithm. %" Binding="{Binding ArithmeticDisplay}" SortMemberPath="CompositeArithmeticBps" Width="72" />
-                            <DataGridTextColumn Header="95% CI" Binding="{Binding WilsonCiDisplay}" Width="92" />
+                            <DataGridTextColumn Header="Pass 95% CI" Binding="{Binding WilsonCiDisplay}" Width="92" />
                             <DataGridTextColumn Header="Code %" Binding="{Binding CodeDisplay}" SortMemberPath="CodeHybridBps" Width="64" />
                             <DataGridTextColumn Header="RULER %" Binding="{Binding RulerDisplay}" SortMemberPath="RulerCtxBps" Width="66" />
                             <DataGridTextColumn Header="BFCL %" Binding="{Binding BfclDisplay}" SortMemberPath="BfclToolsBps" Width="64" />

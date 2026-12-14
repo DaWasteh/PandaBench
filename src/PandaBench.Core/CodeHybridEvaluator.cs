@@ -140,20 +140,8 @@ internal static class EvaluatorChatSupport
         draftAcceptanceRate = response.Timings?.DraftAcceptanceRate;
     }
 
-    public static string CombineThinking(ChatCompletionResult response, string inlineReasoning)
-    {
-        if (string.IsNullOrWhiteSpace(response.ReasoningContent))
-        {
-            return inlineReasoning;
-        }
-
-        if (string.IsNullOrWhiteSpace(inlineReasoning))
-        {
-            return response.ReasoningContent;
-        }
-
-        return $"{response.ReasoningContent}\n\n{inlineReasoning}";
-    }
+    public static string CombineThinking(ChatCompletionResult response, string inlineReasoning) =>
+        LenientJsonRepair.CombineThinking(response.ReasoningContent, inlineReasoning);
 
     public static bool IsThinkingLoop(ChatCompletionResult response, string cleanOutput, string combinedThinking)
         => response.LoopDetectedInReasoning
@@ -544,12 +532,21 @@ public static partial class CodeHybridEvaluator
         var fenced = LenientJsonRepair.ExtractFencedBlocks(normalizedOutput);
         if (fenced.Count > 0)
         {
-            var codeBlocks = fenced
+            var validFenced = searchReplaceBlocks.Count > 0
+                ? fenced.Where(b => ParseSearchReplaceBlocks(b.Content).Count == 0).ToList()
+                : fenced.ToList();
+
+            if (validFenced.Count == 0)
+            {
+                return starterCode;
+            }
+
+            var codeBlocks = validFenced
                 .Where(b => !IsNonCodeFenceLanguage(b.Language))
                 .ToList();
             if (codeBlocks.Count == 0)
             {
-                codeBlocks = fenced.ToList();
+                codeBlocks = validFenced;
             }
 
             var best = codeBlocks
@@ -557,6 +554,11 @@ public static partial class CodeHybridEvaluator
                 .ThenByDescending(b => b.Content.Length)
                 .First();
             return best.Content.Trim('\r', '\n');
+        }
+
+        if (searchReplaceBlocks.Count > 0)
+        {
+            return starterCode;
         }
 
         // Handle unclosed markdown fence (e.g., ```python\n... without closing ```).
@@ -1318,13 +1320,13 @@ public static partial class CodeHybridEvaluator
     [GeneratedRegex(@"PASS_COUNT=(\d+)/(\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex PassCountRegex();
 
-    [GeneratedRegex(@"^<{5,9}(?:\s+SEARCH)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:<{5,9}(?:\s+\S.*)?|-{5,9}(?:\s+(?:SEARCH|ORIGINAL))?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SearchMarkerRegex();
 
     [GeneratedRegex(@"^={5,9}$", RegexOptions.CultureInvariant)]
     private static partial Regex DividerMarkerRegex();
 
-    [GeneratedRegex(@"^>{5,9}(?:\s+REPLACE)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:>{5,9}(?:\s+\S.*)?|\+{5,9}(?:\s+REPLACE)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReplaceMarkerRegex();
 
     [GeneratedRegex(@"^```[a-zA-Z0-9_+#-]*\r?\n", RegexOptions.CultureInvariant)]

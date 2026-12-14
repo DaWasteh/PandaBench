@@ -24,97 +24,296 @@ public static partial class LenientJsonRepair
     }
 
     /// <summary>
-    /// Separates inline <c>&lt;think&gt;...&lt;/think&gt;</c> blocks, unclosed <c>&lt;think&gt;</c>
-    /// blocks, or stray leading <c>...&lt;/think&gt;</c> reasoning prefixes from the final answer.
+    /// Combines server-reported <c>reasoning_content</c> with inline extracted reasoning while
+    /// deduplicating identical or overlapping spans when <c>reasoning_preserve</c> echoes both.
+    /// </summary>
+    public static string CombineThinking(string? serverReasoning, string? inlineReasoning)
+    {
+        var serverThinking = serverReasoning?.Trim() ?? string.Empty;
+        var strippedThinking = inlineReasoning?.Trim() ?? string.Empty;
+
+        if (serverThinking.Length == 0)
+        {
+            return strippedThinking;
+        }
+
+        if (strippedThinking.Length == 0)
+        {
+            return serverThinking;
+        }
+
+        if (string.Equals(serverThinking, strippedThinking, StringComparison.Ordinal) ||
+            serverThinking.Contains(strippedThinking, StringComparison.Ordinal))
+        {
+            return serverThinking;
+        }
+
+        if (strippedThinking.Contains(serverThinking, StringComparison.Ordinal))
+        {
+            return strippedThinking;
+        }
+
+        return $"{serverThinking}\n\n{strippedThinking}";
+    }
+
+    private static readonly (string OpenPrefix, string ExactCloseTag, bool RequiresBracketEnd)[] ThinkTagSpecs =
+    [
+        ("<thinking", "</thinking>", true),
+        ("<think", "</think>", true),
+        ("<thought", "</thought>", true),
+        ("<|thought|>", "<|/thought|>", false)
+    ];
+
+    /// <summary>
+    /// Separates inline reasoning tags (<c>&lt;think&gt;</c>, <c>&lt;thinking&gt;</c>,
+    /// <c>&lt;thought&gt;</c>, <c>&lt;|thought|&gt;</c>, unclosed blocks, stray closing prefixes,
+    /// and OpenAI Harmony <c>&lt;|channel|&gt;analysis</c> spans) from the final assistant answer.
     /// </summary>
     public static (string OutputContent, string InlineReasoning) ExtractInlineThinkBlocks(string? assistantContent)
     {
         assistantContent ??= string.Empty;
-        var output = new StringBuilder();
-        var reasoning = new StringBuilder();
-        var cursor = 0;
-        var extractedAnyBlock = false;
+        if (assistantContent.Length == 0)
+        {
+            return (string.Empty, string.Empty);
+        }
 
-        // Some chat templates place `<think>` inside the prompt so the model only emits `</think>`.
-        var firstClose = assistantContent.IndexOf("</think>", StringComparison.OrdinalIgnoreCase);
-        var firstOpen = assistantContent.IndexOf("<think", StringComparison.OrdinalIgnoreCase);
+        var reasoning = new StringBuilder();
+        var extractedAnyBlock = false;
+        var working = assistantContent;
+
+        if (working.Contains("<|channel|>", StringComparison.Ordinal))
+        {
+            (working, var harmonyReasoning, var extractedHarmony) = ExtractHarmonyChannels(working);
+            if (extractedHarmony)
+            {
+                extractedAnyBlock = true;
+                AppendReasoningChunk(reasoning, harmonyReasoning);
+            }
+        }
+
+        var output = new StringBuilder();
+        var cursor = 0;
+
+        // Some chat templates place `<think>` / `<thought>` inside the prompt so the model only emits the closing tag.
+        var (firstClose, firstCloseLength) = FindEarliestCloseTag(working, 0);
+        var (firstOpen, _, _) = FindEarliestOpenTag(working, 0);
         if (firstClose >= 0 && (firstOpen < 0 || firstOpen > firstClose))
         {
-            var strayBlock = assistantContent[..firstClose];
-            var suffix = assistantContent[(firstClose + "</think>".Length)..];
+            var strayBlock = working[..firstClose];
+            var suffix = working[(firstClose + firstCloseLength)..];
             var prefixLooksLikeAnswer = LooksLikeStructuredPayload(strayBlock);
             var suffixLooksLikeAnswer = LooksLikeStructuredPayload(suffix);
             if (!prefixLooksLikeAnswer || suffixLooksLikeAnswer)
             {
-                if (!string.IsNullOrWhiteSpace(strayBlock))
-                {
-                    reasoning.Append(strayBlock.Trim());
-                }
-
+                AppendReasoningChunk(reasoning, strayBlock);
                 extractedAnyBlock = true;
-                cursor = firstClose + "</think>".Length;
+                cursor = firstClose + firstCloseLength;
             }
         }
 
-        while (cursor < assistantContent.Length)
+        while (cursor < working.Length)
         {
-            var start = assistantContent.IndexOf("<think", cursor, StringComparison.OrdinalIgnoreCase);
-            if (start < 0)
+            var (start, tagEnd, closeTag) = FindEarliestOpenTag(working, cursor);
+            if (start < 0 || closeTag is null)
             {
-                output.Append(assistantContent, cursor, assistantContent.Length - cursor);
+                output.Append(working, cursor, working.Length - cursor);
                 break;
             }
 
-            var tagEnd = assistantContent.IndexOf('>', start);
-            if (tagEnd < 0)
-            {
-                output.Append(assistantContent, cursor, assistantContent.Length - cursor);
-                break;
-            }
-
-            var end = assistantContent.IndexOf("</think>", tagEnd + 1, StringComparison.OrdinalIgnoreCase);
+            var end = working.IndexOf(closeTag, tagEnd + 1, StringComparison.OrdinalIgnoreCase);
             if (end < 0)
             {
-                if (string.IsNullOrWhiteSpace(assistantContent[cursor..start]) && output.Length == 0)
+                if (string.IsNullOrWhiteSpace(working[cursor..start]) && output.Length == 0)
                 {
                     extractedAnyBlock = true;
-                    var unclosed = assistantContent[(tagEnd + 1)..].Trim();
-                    if (!string.IsNullOrWhiteSpace(unclosed))
-                    {
-                        if (reasoning.Length > 0)
-                        {
-                            reasoning.AppendLine().AppendLine();
-                        }
-
-                        reasoning.Append(unclosed);
-                    }
-
+                    AppendReasoningChunk(reasoning, working[(tagEnd + 1)..]);
                     break;
                 }
 
-                output.Append(assistantContent, cursor, assistantContent.Length - cursor);
+                output.Append(working, cursor, working.Length - cursor);
                 break;
             }
 
             extractedAnyBlock = true;
-            output.Append(assistantContent, cursor, start - cursor);
-            var block = assistantContent[(tagEnd + 1)..end].Trim();
-            if (!string.IsNullOrWhiteSpace(block))
-            {
-                if (reasoning.Length > 0)
-                {
-                    reasoning.AppendLine().AppendLine();
-                }
-
-                reasoning.Append(block);
-            }
-
-            cursor = end + "</think>".Length;
+            output.Append(working, cursor, start - cursor);
+            AppendReasoningChunk(reasoning, working[(tagEnd + 1)..end]);
+            cursor = end + closeTag.Length;
         }
 
         return extractedAnyBlock
             ? (output.ToString().Trim(), reasoning.ToString().Trim())
             : (assistantContent, string.Empty);
+    }
+
+    private static void AppendReasoningChunk(StringBuilder reasoning, string chunk)
+    {
+        var trimmed = chunk.Trim();
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        if (reasoning.Length > 0)
+        {
+            reasoning.AppendLine().AppendLine();
+        }
+
+        reasoning.Append(trimmed);
+    }
+
+    private static (int Start, int TagEnd, string? CloseTag) FindEarliestOpenTag(string text, int startIndex)
+    {
+        var bestStart = int.MaxValue;
+        var bestTagEnd = -1;
+        string? bestCloseTag = null;
+
+        foreach (var (openPrefix, closeTag, requiresBracketEnd) in ThinkTagSpecs)
+        {
+            var searchFrom = startIndex;
+            while (searchFrom < text.Length)
+            {
+                var idx = text.IndexOf(openPrefix, searchFrom, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0 || idx >= bestStart)
+                {
+                    break;
+                }
+
+                if (!requiresBracketEnd)
+                {
+                    bestStart = idx;
+                    bestTagEnd = idx + openPrefix.Length - 1;
+                    bestCloseTag = closeTag;
+                    break;
+                }
+
+                var afterPrefix = idx + openPrefix.Length;
+                if (afterPrefix < text.Length && (text[afterPrefix] == '>' || char.IsWhiteSpace(text[afterPrefix])))
+                {
+                    var bracketEnd = text.IndexOf('>', afterPrefix);
+                    if (bracketEnd >= 0)
+                    {
+                        bestStart = idx;
+                        bestTagEnd = bracketEnd;
+                        bestCloseTag = closeTag;
+                    }
+
+                    break;
+                }
+
+                searchFrom = idx + openPrefix.Length;
+            }
+        }
+
+        return bestStart == int.MaxValue ? (-1, -1, null) : (bestStart, bestTagEnd, bestCloseTag);
+    }
+
+    private static (int Index, int Length) FindEarliestCloseTag(string text, int startIndex)
+    {
+        var bestIndex = int.MaxValue;
+        var bestLength = 0;
+
+        foreach (var (_, closeTag, _) in ThinkTagSpecs)
+        {
+            var idx = text.IndexOf(closeTag, startIndex, StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0 && idx < bestIndex)
+            {
+                bestIndex = idx;
+                bestLength = closeTag.Length;
+            }
+        }
+
+        return bestIndex == int.MaxValue ? (-1, 0) : (bestIndex, bestLength);
+    }
+
+    private static (string OutputContent, string Reasoning, bool ExtractedAny) ExtractHarmonyChannels(string text)
+    {
+        const string ChannelPrefix = "<|channel|>";
+        const string MessageSep = "<|message|>";
+
+        var output = new StringBuilder();
+        var reasoning = new StringBuilder();
+        var cursor = 0;
+        var extracted = false;
+
+        while (cursor < text.Length)
+        {
+            var chStart = text.IndexOf(ChannelPrefix, cursor, StringComparison.Ordinal);
+            if (chStart < 0)
+            {
+                var tail = text[cursor..]
+                    .Replace("<|start|>assistant", string.Empty, StringComparison.Ordinal)
+                    .Replace("<|return|>", string.Empty, StringComparison.Ordinal)
+                    .Replace("<|end|>", string.Empty, StringComparison.Ordinal);
+                output.Append(tail);
+                break;
+            }
+
+            if (chStart > cursor)
+            {
+                var prefix = text[cursor..chStart]
+                    .Replace("<|start|>assistant", string.Empty, StringComparison.Ordinal)
+                    .Replace("<|end|>", string.Empty, StringComparison.Ordinal);
+                output.Append(prefix);
+            }
+
+            var msgSep = text.IndexOf(MessageSep, chStart + ChannelPrefix.Length, StringComparison.Ordinal);
+            if (msgSep < 0)
+            {
+                output.Append(text, chStart, text.Length - chStart);
+                break;
+            }
+
+            var channelName = text[(chStart + ChannelPrefix.Length)..msgSep].Trim();
+            var bodyStart = msgSep + MessageSep.Length;
+            var nextEnd = text.IndexOf("<|end|>", bodyStart, StringComparison.Ordinal);
+            var nextReturn = text.IndexOf("<|return|>", bodyStart, StringComparison.Ordinal);
+            var nextCall = text.IndexOf("<|call|>", bodyStart, StringComparison.Ordinal);
+            var nextStart = text.IndexOf("<|start|>", bodyStart, StringComparison.Ordinal);
+            var bodyEnd = text.Length;
+            var advanceTo = text.Length;
+
+            if (nextEnd >= 0 && nextEnd < bodyEnd)
+            {
+                bodyEnd = nextEnd;
+                advanceTo = nextEnd + "<|end|>".Length;
+            }
+
+            if (nextReturn >= 0 && nextReturn < bodyEnd)
+            {
+                bodyEnd = nextReturn;
+                advanceTo = nextReturn + "<|return|>".Length;
+            }
+
+            if (nextCall >= 0 && nextCall < bodyEnd)
+            {
+                bodyEnd = nextCall;
+                advanceTo = nextCall + "<|call|>".Length;
+            }
+
+            if (nextStart >= 0 && nextStart < bodyEnd)
+            {
+                bodyEnd = nextStart;
+                advanceTo = nextStart;
+            }
+
+            var body = text[bodyStart..bodyEnd];
+            extracted = true;
+
+            if (channelName.Equals("analysis", StringComparison.OrdinalIgnoreCase))
+            {
+                AppendReasoningChunk(reasoning, body);
+            }
+            else
+            {
+                output.Append(body);
+            }
+
+            cursor = advanceTo;
+        }
+
+        return extracted
+            ? (output.ToString().Trim(), reasoning.ToString().Trim(), true)
+            : (text, string.Empty, false);
     }
 
     public static IReadOnlyList<FencedBlockCandidate> ExtractFencedBlocks(string? text)

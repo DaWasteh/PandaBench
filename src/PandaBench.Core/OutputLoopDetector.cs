@@ -100,18 +100,19 @@ public static partial class OutputLoopDetector
         var candidates = new List<RepetitionCandidate>();
 
         AddConsecutiveSuffixCycle(window, minRepeats: 16, minTotalChars: 2_400, minShortTokenRepeats: 200, candidates);
+        AddConsecutiveRepeatedLines(SliceTail(window, 16_384), minConsecutive: 10, minLineLength: 24, candidates);
 
         var longLines = window.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Split('\n')
             .Select(NormalizeWhitespace)
             .Where(line => line.Length >= ExtremeReasoningLineMinLength);
-        AddGroupedCandidates(longLines, "extreme repeated thinking line", ExtremeReasoningLineOccurrences, candidates);
+        AddDominantGroupedCandidates(longLines, "extreme repeated thinking line", ExtremeReasoningLineOccurrences, window.Length, minCoverageRatio: 0.35, candidates);
 
         var paragraphs = ParagraphSplitter().Split(window)
             .Select(NormalizeWhitespace)
             .Where(paragraph => paragraph.Length >= MinimumRepeatedParagraphLength);
-        AddGroupedCandidates(paragraphs, "extreme repeated thinking paragraph", minimumOccurrences: 12, candidates);
+        AddDominantGroupedCandidates(paragraphs, "extreme repeated thinking paragraph", minimumOccurrences: 12, window.Length, minCoverageRatio: 0.35, candidates);
 
         AddRepeatedShortLines(SliceTail(window, 16_384), ExtremeReasoningShortLineSpamCount, minimumDominanceRatio: 0.60, candidates);
 
@@ -316,6 +317,73 @@ public static partial class OutputLoopDetector
         foreach (var group in snippets.GroupBy(snippet => snippet, StringComparer.Ordinal).Where(group => group.Count() >= minimumOccurrences))
         {
             candidates.Add(new RepetitionCandidate(kind, Truncate(group.Key), group.Count()));
+        }
+    }
+
+    private static void AddDominantGroupedCandidates(
+        IEnumerable<string> snippets,
+        string kind,
+        int minimumOccurrences,
+        int windowLength,
+        double minCoverageRatio,
+        List<RepetitionCandidate> candidates)
+    {
+        var minCoverageChars = Math.Max(1.0, windowLength * minCoverageRatio);
+        foreach (var group in snippets.GroupBy(snippet => snippet, StringComparer.Ordinal))
+        {
+            var count = group.Count();
+            if (count >= minimumOccurrences && ((double)count * group.Key.Length) >= minCoverageChars)
+            {
+                candidates.Add(new RepetitionCandidate(kind, Truncate(group.Key), count));
+            }
+        }
+    }
+
+    private static void AddConsecutiveRepeatedLines(
+        string text,
+        int minConsecutive,
+        int minLineLength,
+        List<RepetitionCandidate> candidates)
+    {
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n');
+
+        string? prev = null;
+        var run = 0;
+        string? bestLine = null;
+        var bestRun = 0;
+
+        foreach (var raw in lines)
+        {
+            var norm = NormalizeWhitespace(raw);
+            if (norm.Length < minLineLength || IsBenignStructuralLine(norm))
+            {
+                prev = null;
+                run = 0;
+                continue;
+            }
+
+            if (string.Equals(norm, prev, StringComparison.Ordinal))
+            {
+                run++;
+            }
+            else
+            {
+                prev = norm;
+                run = 1;
+            }
+
+            if (run >= minConsecutive && run > bestRun)
+            {
+                bestRun = run;
+                bestLine = norm;
+            }
+        }
+
+        if (bestLine is not null)
+        {
+            candidates.Add(new RepetitionCandidate("consecutive repeated thinking line", Truncate(bestLine), bestRun));
         }
     }
 

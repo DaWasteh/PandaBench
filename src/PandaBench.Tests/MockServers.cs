@@ -686,10 +686,15 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
 
     private string _activeModelId;
     private string _activeRuntimeId = "llama-vulkan";
+    private bool _isActive = true;
     private string _kvK = "f16";
     private string _kvV = "f16";
     private int _activeCtxSize = 262_144;
     private string? _reasoningEffort;
+
+    public bool RejectSettingsWhileActive { get; init; }
+    public bool RequireValuesSchemaForThinking { get; init; }
+    public string? InitialValuesReasoning { get; set; }
 
     public MockAutoTunerServer(MockLlamaServer llama, IReadOnlyList<MockAutoTunerModelDef> models)
     {
@@ -789,6 +794,17 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                             build_info = "b5420-vulkan",
                             is_default = true,
                             available = true
+                        },
+                        new
+                        {
+                            id = "llama-hip",
+                            label = "llama.cpp HIP b5420",
+                            server_binary = "llama-server.exe",
+                            backend = "hip",
+                            build = "b5420",
+                            build_info = "b5420-hip",
+                            is_default = false,
+                            available = true
                         }
                     }
                 }).ConfigureAwait(false);
@@ -805,15 +821,31 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 && path.EndsWith("/settings", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(ctx.Request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
             {
+                var requestedRuntime = ctx.Request.QueryString["runtime_id"];
+                if (RejectSettingsWhileActive
+                    && _isActive
+                    && !string.IsNullOrWhiteSpace(requestedRuntime)
+                    && !string.Equals(requestedRuntime, _activeRuntimeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    await WriteJsonAsync(ctx.Response, 409, new
+                    {
+                        error = new { code = "insufficient_memory", message = "fixed model/runtime reservations leave insufficient RAM or VRAM while active" }
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
                 var segment = path["/api/v1/models/".Length..^"/settings".Length];
                 var modelId = Uri.UnescapeDataString(segment);
                 var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                var effectiveValues = InitialValuesReasoning is null
+                    ? (object)new { ctx_size = def.DefaultContextWindow }
+                    : new { ctx_size = def.DefaultContextWindow, reasoning = InitialValuesReasoning };
                 await WriteJsonAsync(ctx.Response, 200, new
                 {
                     model_id = def.Id,
                     model_name = def.Id,
-                    runtime_id = _activeRuntimeId,
-                    values = new { ctx_size = def.DefaultContextWindow },
+                    runtime_id = requestedRuntime ?? _activeRuntimeId,
+                    values = effectiveValues,
                     launch_options = new { ctx_size = def.DefaultContextWindow },
                     capabilities = new { n_ctx_train = def.NCtxTrain }
                 }).ConfigureAwait(false);
@@ -853,23 +885,39 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                     }
                 }
 
+                if (RequireValuesSchemaForThinking
+                    && (settingsDict.ContainsKey("thinking") || settingsDict.ContainsKey("reasoning_effort")))
+                {
+                    await WriteJsonAsync(ctx.Response, 422, new
+                    {
+                        error = new { code = "invalid_settings", message = "Use values schema keys ('reasoning', 'think_budget')." }
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
                 _switchCalls.Enqueue(new RecordedSwitchCall(modelId, runtimeId, settingsDict, forceRestart));
 
                 var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
                 _activeModelId = def.Id;
                 _activeRuntimeId = string.IsNullOrWhiteSpace(runtimeId) ? "llama-vulkan" : runtimeId;
+                _isActive = true;
                 _activeCtxSize = settingsDict.TryGetValue("ctx_size", out var cEl) && cEl.TryGetInt32(out var patchedCtx)
                     ? patchedCtx
-                    : def.DefaultContextWindow;
+                    : (settingsDict.TryGetValue("ctx", out var c2El) && c2El.TryGetInt32(out var patchedCtx2) ? patchedCtx2 : def.DefaultContextWindow);
                 _kvK = settingsDict.TryGetValue("kv_type_k", out var kkEl) && kkEl.ValueKind == JsonValueKind.String
                     ? kkEl.GetString() ?? "f16"
-                    : "f16";
+                    : (settingsDict.TryGetValue("cache_k", out var ckEl) && ckEl.ValueKind == JsonValueKind.String ? ckEl.GetString() ?? "f16" : "f16");
                 _kvV = settingsDict.TryGetValue("kv_type_v", out var kvEl) && kvEl.ValueKind == JsonValueKind.String
                     ? kvEl.GetString() ?? _kvK
-                    : _kvK;
+                    : (settingsDict.TryGetValue("cache_v", out var cvEl) && cvEl.ValueKind == JsonValueKind.String ? cvEl.GetString() ?? _kvK : _kvK);
                 _reasoningEffort = settingsDict.TryGetValue("reasoning_effort", out var reEl) && reEl.ValueKind == JsonValueKind.String
                     ? reEl.GetString()
-                    : null;
+                    : (settingsDict.TryGetValue("reasoning", out var r2El) && r2El.ValueKind == JsonValueKind.String ? r2El.GetString() : null);
+
+                if (InitialValuesReasoning is not null && !string.IsNullOrWhiteSpace(_reasoningEffort))
+                {
+                    InitialValuesReasoning = _reasoningEffort;
+                }
 
                 _llama.ModelId = def.Id;
                 _llama.ModelFtype = def.Quant;
@@ -887,6 +935,7 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 && string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
             {
                 Interlocked.Increment(ref _stopCalls);
+                _isActive = false;
                 await WriteJsonAsync(ctx.Response, 200, new { stopped = true }).ConfigureAwait(false);
                 return;
             }
@@ -912,22 +961,22 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
         var def = Models.FirstOrDefault(m => string.Equals(m.Id, _activeModelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
         return new
         {
-            status = "ready",
-            ready = true,
-            active_model = def.Id,
-            alias = def.Id,
-            backend_url = _llama.BaseUrl,
-            active_runtime = _activeRuntimeId,
+            status = _isActive ? "ready" : "idle",
+            ready = _isActive,
+            active_model = _isActive ? def.Id : null,
+            alias = _isActive ? def.Id : null,
+            backend_url = _isActive ? _llama.BaseUrl : null,
+            active_runtime = _isActive ? _activeRuntimeId : null,
             default_runtime_id = "llama-vulkan",
-            pid = Environment.ProcessId,
+            pid = _isActive ? Environment.ProcessId : (int?)null,
             runtime = new
             {
                 id = _activeRuntimeId,
-                label = "llama.cpp Vulkan b5420",
+                label = _activeRuntimeId.Contains("hip", StringComparison.OrdinalIgnoreCase) ? "llama.cpp HIP b5420" : "llama.cpp Vulkan b5420",
                 server_binary = "llama-server.exe",
-                backend = "vulkan",
+                backend = _activeRuntimeId.Contains("hip", StringComparison.OrdinalIgnoreCase) ? "hip" : "vulkan",
                 build = "b5420",
-                build_info = "b5420-vulkan",
+                build_info = _activeRuntimeId.Contains("hip", StringComparison.OrdinalIgnoreCase) ? "b5420-hip" : "b5420-vulkan",
                 is_default = true,
                 available = true
             },

@@ -960,6 +960,16 @@ public sealed partial class LlamaCppClient : IDisposable
                 && !loopDetected
                 && !safetyCapReached)
             {
+                if (contentBuilder.Length == 0 && reasoningBuilder.Length == 0 && toolCallAccumulators.Count == 0)
+                {
+                    return new ChatPostOutcome(
+                        false,
+                        null,
+                        "SSE stream ended unexpectedly before emitting any token or [DONE] (server likely crashed).",
+                        IsServerCrash: true,
+                        FailureKind: "stream_error");
+                }
+
                 finishReason = "stream_error";
                 serverFailureKind = "stream_error";
                 streamErrorDetail = "SSE stream ended unexpectedly before [DONE] or finish_reason (server likely crashed).";

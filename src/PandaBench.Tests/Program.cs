@@ -394,6 +394,52 @@ internal static class Program
             $"OS-01 clean fixture failed: {eval01.VerificationLog}");
         TestAssert.Equal(10_000L, eval01.ScoreBps, "OS-01 clean pass score");
 
+        // 1b. OS-01 navbar anchor + German 'Kätzchen holen' buttons with class/title attributes.
+        const string os01NavAndGermanHtml = """
+            <!DOCTYPE html>
+            <html lang="de">
+            <head>
+            <meta charset="utf-8" />
+            <style>
+            :root { --bg: #0f172a; }
+            body { background: var(--bg); color: #f8fafc; font-family: sans-serif; }
+            .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+            @keyframes pulse { 0% { opacity: 0.7; } 100% { opacity: 1; } }
+            .modal-overlay { display: none; position: fixed; inset: 0; padding: 40px; }
+            .modal-overlay.open { display: block; }
+            </style>
+            </head>
+            <body>
+            <nav><a href="#kitten">Adoptieren</a></nav>
+            <h1>Quanten-Kätzchen Agentur</h1>
+            <p>Alles 100% flauschig, mit frischen Leckerlis.</p>
+            <svg width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>
+            <section id="kitten" class="grid">
+              <button class="adopt-btn" title="Adoptiere A" onclick="openAdopt('A')">Kätzchen holen</button>
+              <button class="adopt-btn" title="Adoptiere B" onclick="openAdopt('B')">Kätzchen holen</button>
+              <button class="adopt-btn" title="Adoptiere C" onclick="openAdopt('C')">Kätzchen holen</button>
+            </section>
+            <div class="modal-overlay" id="modal">
+              <div class="modal-success" id="statusText">Wird vorbereitet...</div>
+              <div class="progress-bar" id="bar" style="width: 0%">0%</div>
+            </div>
+            <script>
+            function openAdopt(name) {
+              document.getElementById('modal').classList.add('open');
+              setTimeout(() => {
+                document.getElementById('bar').style.width = '100%';
+                document.getElementById('statusText').textContent = name + ' ist angekommen! 100%';
+              }, 120);
+            }
+            </script>
+            </body>
+            </html>
+            """;
+        var eval01Nav = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os01, os01NavAndGermanHtml, toolchain).ConfigureAwait(false);
+        TestAssert.True(eval01Nav.Compiled && !eval01Nav.NegativeConstraintViolated && eval01Nav.Passed,
+            $"OS-01 nav-anchor + German button regression fixture failed: {eval01Nav.VerificationLog}");
+        TestAssert.Equal(10_000L, eval01Nav.ScoreBps, "OS-01 nav-anchor + German buttons must score 10000 bps");
+
         // 2. OS-02 timer-fake negative constraint cap (2500 bps).
         var os02 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-02");
         var eval02 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os02, TestFixtures.BuildOs02TimerFakeHtml(), toolchain).ConfigureAwait(false);
@@ -660,5 +706,119 @@ internal static class Program
         TestAssert.True(!Regex.IsMatch(html, @"https?://", RegexOptions.IgnoreCase),
             "comparison.html must contain ZERO external HTTP links");
         TestAssert.Contains(csv, "EffectiveReasoningLevel", "comparison.csv header");
+
+        // Part F: Reasoning parser hardening (<thought>, <|thought|>, Harmony, CombineThinking dedup).
+        var (thoughtOut, thoughtReason) = LenientJsonRepair.ExtractInlineThinkBlocks("<thought>Step 1\nStep 2</thought>\n{\"ok\":true}");
+        TestAssert.Equal("{\"ok\":true}", thoughtOut, "ExtractInlineThinkBlocks <thought> output");
+        TestAssert.Equal("Step 1\nStep 2", thoughtReason, "ExtractInlineThinkBlocks <thought> reasoning");
+
+        var (pipeThoughtOut, pipeThoughtReason) = LenientJsonRepair.ExtractInlineThinkBlocks("<|thought|>Check</>x<|/thought|>final answer");
+        TestAssert.Equal("final answer", pipeThoughtOut, "ExtractInlineThinkBlocks <|thought|> output");
+        TestAssert.Equal("Check</>x", pipeThoughtReason, "ExtractInlineThinkBlocks <|thought|> reasoning");
+
+        var (harmonyOut, harmonyReason) = LenientJsonRepair.ExtractInlineThinkBlocks(
+            "<|channel|>analysis<|message|>Need JSON<|end|><|start|>assistant<|channel|>final<|message|>{\"a\":1}<|return|>");
+        TestAssert.Equal("{\"a\":1}", harmonyOut, "ExtractInlineThinkBlocks Harmony final output");
+        TestAssert.Equal("Need JSON", harmonyReason, "ExtractInlineThinkBlocks Harmony analysis reasoning");
+
+        TestAssert.Equal("plan A", LenientJsonRepair.CombineThinking("plan A", "  plan A "),
+            "CombineThinking must deduplicate identical server & inline reasoning");
+        TestAssert.Equal("plan A step 1\nplan A step 2",
+            LenientJsonRepair.CombineThinking("plan A step 1\nplan A step 2", "plan A step 1"),
+            "CombineThinking must deduplicate contained inline reasoning");
+        TestAssert.Equal("server part\n\ninline part",
+            LenientJsonRepair.CombineThinking("server part", "inline part"),
+            "CombineThinking must concatenate disjoint server & inline reasoning");
+
+        // AutoTuner launch.thinking=false + reasoning_effort=auto + reasoning_budget=-1 must preserve model_default.
+        var atStatusAuto = new AutoTunerStatus
+        {
+            ActiveModel = "swift-qwen4-35b-a3b-gsq-rco-iq3_s--89440e7840",
+            ActiveRuntime = "b13171-hip-llama-cpp",
+            Runtime = new AutoTunerRuntime { Id = "b13171-hip-llama-cpp", Label = "b13171_hip_llama.cpp", Backend = "hip" },
+            Launch = new AutoTunerLaunch { Thinking = false, ReasoningEffort = "auto", ReasoningBudget = -1 }
+        };
+        var rtAuto = atStatusAuto.ToRuntimeInfo("5.7.9");
+        TestAssert.True(rtAuto.ReasoningEffort is null, $"Auto sentinel must keep ReasoningEffort null, got '{rtAuto.ReasoningEffort}'");
+        var (effAuto, srcAuto) = ReasoningLevel.ResolveEffective(new BenchmarkOptions { ReasoningEffort = "default" }, rtAuto);
+        TestAssert.Equal("default", effAuto, "AutoTuner default status effective reasoning");
+        TestAssert.Equal("model_default", srcAuto, "AutoTuner default status reasoning source");
+
+        var atStatusBudgetZero = new AutoTunerStatus
+        {
+            ActiveModel = "swift-qwen4-35b-a3b-gsq-rco-iq3_s--89440e7840",
+            ActiveRuntime = "b13171-hip-llama-cpp",
+            Runtime = new AutoTunerRuntime { Id = "b13171-hip-llama-cpp", Label = "b13171_hip_llama.cpp", Backend = "hip" },
+            Launch = new AutoTunerLaunch { Thinking = false, ReasoningEffort = "auto", ReasoningBudget = 0 }
+        };
+        var (effZero, _) = ReasoningLevel.ResolveEffective(new BenchmarkOptions { ReasoningEffort = "default" }, atStatusBudgetZero.ToRuntimeInfo("5.7.9"));
+        TestAssert.Equal("off", effZero, "AutoTuner explicit budget=0 must resolve effective reasoning to off");
+
+        // Regression tests for filename-headed Aider SEARCH/REPLACE patches & conservative thinking loop detection.
+        const string cppStarter = "V* find(std::string_view key) noexcept {\n    return value_at(key);\n}\n";
+        const string cppFilenamePatch = "```cpp\n<<<<<<< solution.hpp\n    return value_at(key);\n=======\n    return find_entry(key);\n>>>>>>> REPLACE\n```";
+        var appliedCppPatch = CodeHybridEvaluator.ApplySearchReplaceOrWholeFile(cppStarter, cppFilenamePatch);
+        TestAssert.Contains(appliedCppPatch, "return find_entry(key);", "ApplySearchReplaceOrWholeFile must apply filename-headed <<<<<<< solution.hpp block");
+        TestAssert.True(!appliedCppPatch.Contains("<<<<<<<", StringComparison.Ordinal), "Applied patch must not contain raw <<<<<<< conflict markers");
+
+        const string cppUnmatchedPatch = "```cpp\n<<<<<<< solution.hpp\n    return missing_symbol(key);\n=======\n    return find_entry(key);\n>>>>>>> REPLACE\n```";
+        var unchangedCpp = CodeHybridEvaluator.ApplySearchReplaceOrWholeFile(cppStarter, cppUnmatchedPatch);
+        TestAssert.Equal(cppStarter, unchangedCpp, "Unmatched search/replace fence must preserve starterCode without raw <<<<<<< corruption");
+
+        var tallySb = new System.Text.StringBuilder();
+        for (var docIdx = 1; docIdx <= 200; docIdx++)
+        {
+            tallySb.AppendLine($"\"[DOC-{docIdx:D4}] KERN_SCHED ...\"");
+            if (docIdx % 5 == 0)
+            {
+                tallySb.AppendLine("[TELEMETRY-FRAME] Emitted status code `TLM-SIGMA-11` during sliding window flush.");
+            }
+            tallySb.AppendLine($"{docIdx}. item doc={docIdx} seen.");
+        }
+        var rulerFqDiag = OutputLoopDetector.AnalyzeExtremeReasoningLoop(tallySb.ToString(), OutputLoopDetector.DefaultStreamingWindowChars);
+        TestAssert.True(!rulerFqDiag.HasSuspectedLoop, $"Sequential RULER-FQ tally must not trigger thinking loop detector (got: {rulerFqDiag.Summary})");
+
+        var degenerateSb = new System.Text.StringBuilder();
+        for (var repIdx = 0; repIdx < 200; repIdx++)
+        {
+            degenerateSb.AppendLine("Wait, let me double-check the exact invariant for constraint X one more time carefully.");
+        }
+        var degenerateDiag = OutputLoopDetector.AnalyzeExtremeReasoningLoop(degenerateSb.ToString(), OutputLoopDetector.DefaultStreamingWindowChars);
+        TestAssert.True(degenerateDiag.HasSuspectedLoop, "Degenerate consecutive thinking repetition must still be detected as a loop");
+
+        // Part G: Cross-runtime pre-stop before 409 /settings + values-schema 'reasoning' translation retry + 'auto' restore from stuck 'off'.
+        await using var strictAutoTuner = new MockAutoTunerServer(mockLlama, atModels)
+        {
+            RejectSettingsWhileActive = true,
+            RequireValuesSchemaForThinking = true,
+            InitialValuesReasoning = "off"
+        };
+        var strictArchive = Path.Combine(tempDir, "campaign-strict", "BenchmarkArchive");
+        var strictResult = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = strictAutoTuner.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["model-256k-Q8_0"],
+            SelectedRuntimeIds = ["llama-hip"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off", "default"],
+            ResetModelSettingsAfterSweep = false,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = strictArchive,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+        TestAssert.Equal(2, strictResult.CompletedRuns.Count, "Strict AutoTuner campaign must complete both off and default items");
+        TestAssert.True(strictAutoTuner.StopCalls >= 1, "Cross-runtime switch must stop active server cleanly before /settings");
+        var offSwitch = strictAutoTuner.SwitchCalls.First(s => s.Settings.TryGetValue("reasoning", out var r) && r.GetString() == "off");
+        var autoSwitch = strictAutoTuner.SwitchCalls.First(s => s.Settings.TryGetValue("reasoning", out var r) && r.GetString() == "auto");
+        TestAssert.Equal("off", offSwitch.Settings["reasoning"].GetString() ?? string.Empty, "Translated values-schema must send reasoning='off'");
+        TestAssert.Equal("auto", autoSwitch.Settings["reasoning"].GetString() ?? string.Empty, "Default level must restore reasoning='auto' from stuck 'off'");
+        TestAssert.Equal("off", strictResult.CompletedRuns[0].EffectiveReasoningLevel, "Strict item 1 effective reasoning");
+        TestAssert.Equal("default", strictResult.CompletedRuns[1].EffectiveReasoningLevel, "Strict item 2 effective reasoning after auto restore");
     }
 }

@@ -202,6 +202,8 @@ public sealed class AutoTunerModel
     [JsonPropertyName("name")] public string Name { get; init; } = string.Empty;
     [JsonPropertyName("path")] public string Path { get; init; } = string.Empty;
     [JsonPropertyName("context_window")] public int ContextWindow { get; init; }
+    [JsonPropertyName("n_ctx_train")] public int? NCtxTrain { get; init; }
+    [JsonPropertyName("context_length")] public int? ContextLength { get; init; }
     [JsonPropertyName("max_tokens")] public int MaxTokens { get; init; }
     [JsonPropertyName("reasoning")] public bool Reasoning { get; init; }
     [JsonPropertyName("runnable")] public bool Runnable { get; init; } = true;
@@ -463,8 +465,9 @@ public sealed class AutoTunerStatus
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(Environment, StringComparer.OrdinalIgnoreCase);
 
-        var normalizedEffort = NormalizeAutoSentinel(Launch?.ReasoningEffort);
-        var reasoningEffort = normalizedEffort ?? (Launch?.Thinking == false ? "off" : null);
+        // `Launch.Thinking == false` with `ReasoningEffort == "auto"` simply means AutoTuner did not force
+        // an explicit thinking toggle; rely on explicit effort/budget or server CLI inspection instead.
+        var reasoningEffort = NormalizeAutoSentinel(Launch?.ReasoningEffort);
         var reasoningFormat = NormalizeAutoSentinel(Launch?.ReasoningFormat);
         int? reasoningBudget = Launch?.ReasoningBudget is >= 0 ? Launch.ReasoningBudget : null;
 

@@ -942,7 +942,7 @@ public partial class MainWindow : Window
     private void ResetKpiCards(string placeholder)
     {
         KpiCompositeValue.Text = placeholder;
-        KpiCompositeSub.Text = "Arithm. — · 95% CI [—]";
+        KpiCompositeSub.Text = "Arithm. — · Pass 95% CI [—]";
         KpiCodeValue.Text = "—";
         KpiCodeSub.Text = "Pass@1 — / Pass@2 — · Comp —";
         KpiRulerValue.Text = "—";
@@ -961,7 +961,7 @@ public partial class MainWindow : Window
         var statusTag = isArchivePreview ? "Archiv" : (run.IsOfficialComparable ? "Offiziell" : (run.IsComplete ? "Vollständig" : "Unvollständig"));
 
         KpiCompositeValue.Text = LiveTaskRow.FormatPct(run.CompositeHarmonicBps);
-        KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(run.CompositeArithmeticBps)} · 95% CI [{(run.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(run.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
+        KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(run.CompositeArithmeticBps)} · Pass 95% CI [{(run.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(run.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
 
         if (run.Pillars.TryGetValue(PillarId.CodeHybrid, out var codeP))
         {
@@ -1047,7 +1047,7 @@ public partial class MainWindow : Window
         var inv = CultureInfo.InvariantCulture;
         var statusTag = rec.IsOfficialComparable ? "Offiziell (Archiv)" : (rec.IsComplete ? "Vollständig (Archiv)" : "Unvollständig (Archiv)");
         KpiCompositeValue.Text = LiveTaskRow.FormatPct(rec.CompositeHarmonicBps);
-        KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(rec.CompositeArithmeticBps)} · 95% CI [{(rec.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(rec.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
+        KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(rec.CompositeArithmeticBps)} · Pass 95% CI [{(rec.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(rec.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
 
         if (rec.PillarScores.TryGetValue(PillarId.CodeHybrid, out var codeP))
         {
@@ -1393,15 +1393,16 @@ public partial class MainWindow : Window
             _ => $"{(string.IsNullOrWhiteSpace(r.ModelGroupKey) ? r.ModelId : r.ModelGroupKey)}__kv={r.KvCacheKey}__reason={ReasoningLevel.Normalize(r.EffectiveReasoningLevel)}"
         };
 
+        var maxSeries = string.IsNullOrWhiteSpace(modelFocus) ? 5 : 8;
         var selectedSeries = rulerRuns
             .GroupBy(SeriesKey, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderByDescending(r => r.IsComplete).ThenByDescending(r => r.CompositeHarmonicBps).ThenByDescending(r => r.CompletedAt).First())
-            .Take(8)
+            .Take(maxSeries)
             .Select(r =>
             {
                 var label = string.IsNullOrWhiteSpace(modelFocus)
-                    ? $"{r.ModelFamily} ({r.Quant}) · kv={r.KvCacheKey} · [{r.EffectiveReasoningLevel}]"
-                    : $"kv={r.KvCacheKey} · [{r.EffectiveReasoningLevel}] · {RuntimeKeys.DisplayBackend(r.Backend)}";
+                    ? $"{r.ModelFamily} ({r.Quant}) · {r.KvCacheKey} [{r.EffectiveReasoningLevel}]"
+                    : $"{r.KvCacheKey} · [{r.EffectiveReasoningLevel}] · {RuntimeKeys.DisplayBackend(r.Backend)}";
                 return new RulerChartSeries(label, r);
             })
             .ToList();

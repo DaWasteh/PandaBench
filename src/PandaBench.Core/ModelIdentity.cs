@@ -282,6 +282,7 @@ public static partial class ModelIdentity
             leaf = leaf[..^5];
         }
 
+        leaf = AutoTunerHashSuffixRegex().Replace(leaf, string.Empty);
         leaf = ShardSuffixRegex().Replace(leaf, string.Empty);
         return leaf.Trim();
     }
@@ -427,6 +428,9 @@ public static partial class ModelIdentity
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:imatrix|imat)(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex ImatrixMethodRegex();
+
+    [GeneratedRegex(@"--\d*[0-9a-f]{8,16}$", RegexOptions.IgnoreCase)]
+    private static partial Regex AutoTunerHashSuffixRegex();
 
     [GeneratedRegex(@"-\d{5}-of-\d{5}$", RegexOptions.IgnoreCase)]
     private static partial Regex ShardSuffixRegex();

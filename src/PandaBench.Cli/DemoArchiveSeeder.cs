@@ -73,6 +73,10 @@ internal static class DemoArchiveSeeder
         }
 
         var inTempTree = IsSameOrDescendant(fullTarget, tempRoot);
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var fullUserProfile = string.IsNullOrWhiteSpace(userProfile)
+            ? string.Empty
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(userProfile));
         var dir = new DirectoryInfo(fullTarget);
         while (dir is not null)
         {
@@ -86,12 +90,16 @@ internal static class DemoArchiveSeeder
             var hasGit = Directory.Exists(Path.Combine(dir.FullName, ".git")) || File.Exists(Path.Combine(dir.FullName, ".git"));
             if (hasGit)
             {
-                // On Windows, a parent such as %USERPROFILE%\.git can sit above %TEMP%; ignore .git strictly above %TEMP%
-                // when targeting an ephemeral %TEMP% subfolder, while still rejecting any .git inside %TEMP% or outside it.
+                // On Windows, a user-level dotfiles repo such as %USERPROFILE%\.git sits above %TEMP% and .gemini;
+                // ignore .git on the user profile root (or strictly above %TEMP%) when targeting outside %USERPROFILE%\Desktop/repo,
+                // while still rejecting any git repository anywhere else.
+                var normalizedDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir.FullName));
+                var isUserProfileDotfiles = !string.IsNullOrEmpty(fullUserProfile)
+                    && string.Equals(normalizedDir, fullUserProfile, StringComparison.OrdinalIgnoreCase);
                 var strictlyAboveTemp = inTempTree
                     && IsSameOrDescendant(tempRoot, dir.FullName)
                     && !IsSameOrDescendant(dir.FullName, tempRoot);
-                if (!strictlyAboveTemp)
+                if (!strictlyAboveTemp && !isUserProfileDotfiles)
                 {
                     throw new CliUsageException(
                         $"SAFETY GUARD: Refusing to seed demo archive under repository directory '{dir.FullName}'. Use an isolated directory outside the repository.");
