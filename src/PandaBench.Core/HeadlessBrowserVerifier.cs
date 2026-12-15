@@ -264,6 +264,30 @@ public sealed class CdpSession : IAsyncDisposable
         await SendCommandAsync("Input.dispatchMouseEvent", new { type = "mouseReleased", x, y, button = "left", clickCount = 1 }, ct).ConfigureAwait(false);
     }
 
+    public async Task<byte[]?> TryCaptureScreenshotPngAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await SendCommandAsync("Page.captureScreenshot", new { format = "png" }, ct).ConfigureAwait(false);
+            if (res.ValueKind == JsonValueKind.Object
+                && res.TryGetProperty("data", out var dataEl)
+                && dataEl.ValueKind == JsonValueKind.String)
+            {
+                var base64 = dataEl.GetString();
+                if (!string.IsNullOrWhiteSpace(base64))
+                {
+                    return Convert.FromBase64String(base64);
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort screenshot capture must never fail evaluation.
+        }
+
+        return null;
+    }
+
     public async Task<JsonElement> SendCommandAsync(string method, object? parameters, CancellationToken ct = default)
     {
         var id = Interlocked.Increment(ref _nextId);

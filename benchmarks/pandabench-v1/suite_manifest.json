@@ -12,7 +12,7 @@
   "weightRatio": "1:1:1:1:1",
   "counts": {
     "fullTasks": 86,
-    "quickTasks": 37,
+    "quickTasks": 40,
     "byPillar": {
       "code_hybrid": {
         "full": 16,
@@ -29,7 +29,7 @@
       },
       "oneshot_repo": {
         "full": 6,
-        "quick": 3
+        "quick": 6
       },
       "bidi_perturb": {
         "full": 16,
@@ -67,9 +67,9 @@
       "id": "oneshot_repo",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/oneshot_repo/oneshot_manifest.json",
-      "sha256": "4bdb7752176f4067e6fb1235b59f1070e5719373e3b4255c728eaefdba6b6216",
+      "sha256": "7a52fba425edd1a1457f7949532703626cb3758c00d5e23417b2880fd94cd566",
       "fullCount": 6,
-      "quickCount": 3
+      "quickCount": 6
     },
     {
       "id": "bidi_perturb",

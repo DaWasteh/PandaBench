@@ -53,6 +53,12 @@ public static partial class OneShotEvaluator
         "glm/", "btBullet", "box2d/", "PxPhysicsAPI.h", "AL/al.h", "stb_image.h", "imgui.h"
     ];
 
+    private static readonly JsonSerializerOptions ArtifactJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     public static async Task<OneShotEvaluationResult> EvaluateAsync(
         OneShotManifest manifest,
         BenchmarkOptions options,
@@ -62,7 +68,9 @@ public static partial class OneShotEvaluator
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
         CancellationToken manualAbortToken = default,
-        Action<PillarItemResult>? itemCompleted = null)
+        Action<PillarItemResult>? itemCompleted = null,
+        string? outputRunDirectory = null,
+        IReadOnlySet<string>? taskIdFilter = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(options);
@@ -73,12 +81,17 @@ public static partial class OneShotEvaluator
         var tasks = options.SuiteProfile == SuiteProfileKind.QuickScreening
             ? manifest.Tasks.Where(t => t.QuickSubset).ToList()
             : manifest.Tasks.ToList();
+        if (taskIdFilter is { Count: > 0 })
+        {
+            tasks = tasks.Where(t => taskIdFilter.Contains(t.Id)).ToList();
+        }
 
         var endpoint = new EvaluatorEndpointState(options.ServerUrl, options.Model, options.ServerApiKey);
         var reqOptions = options.ToLlamaRequestOptions() with { SkipResponseFormat = true };
 
         var items = new List<PillarItemResult>(tasks.Count);
         var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var artifacts = new Dictionary<string, OneShotArtifactRecord>(StringComparer.OrdinalIgnoreCase);
         var compiledCount = 0;
         var negViolCount = 0;
         var cleanPassCount = 0;
@@ -93,6 +106,14 @@ public static partial class OneShotEvaluator
 
             var task = tasks[idx];
             progress?.Invoke($"[oneshot_repo] ({idx + 1}/{tasks.Count}) {task.Id} [{task.ArtifactType}]");
+
+            var taskSaveDir = !string.IsNullOrWhiteSpace(outputRunDirectory)
+                ? OneShotArtifactStore.GetTaskFolderPath(outputRunDirectory, task.Id, task.Slug)
+                : null;
+            if (!string.IsNullOrWhiteSpace(taskSaveDir))
+            {
+                PrepareCleanTaskDirectory(taskSaveDir);
+            }
 
             var sw = Stopwatch.StartNew();
             var messages = new List<ChatMessageInput>
@@ -121,7 +142,10 @@ public static partial class OneShotEvaluator
                 OneShotTaskEvaluation eval;
                 if (string.Equals(task.ArtifactType, "multifile_html", StringComparison.OrdinalIgnoreCase))
                 {
-                    var bundleDir = Path.Combine(Path.GetTempPath(), "pandabench-oneshot-" + Guid.NewGuid().ToString("N")[..8]);
+                    var bundleDir = !string.IsNullOrWhiteSpace(taskSaveDir)
+                        ? taskSaveDir
+                        : Path.Combine(Path.GetTempPath(), "pandabench-oneshot-" + Guid.NewGuid().ToString("N")[..8]);
+                    var shouldCleanup = string.IsNullOrWhiteSpace(taskSaveDir);
                     Directory.CreateDirectory(bundleDir);
                     try
                     {
@@ -139,15 +163,22 @@ public static partial class OneShotEvaluator
                                 VerificationLog: "Failed to extract multi-file bundle from assistant output.",
                                 Metadata: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["extractedFiles"] = "0" },
                                 CheckBreakdown: []);
+                            if (!string.IsNullOrWhiteSpace(taskSaveDir))
+                            {
+                                PersistAuxiliaryTaskFiles(taskSaveDir, task, eval.CheckBreakdown);
+                            }
                         }
                         else
                         {
-                            eval = await EvaluateExtractedArtifactAsync(task, bundleDir, toolchain, cancellationToken).ConfigureAwait(false);
+                            eval = await EvaluateExtractedArtifactAsync(task, bundleDir, toolchain, taskSaveDir, cancellationToken).ConfigureAwait(false);
                         }
                     }
                     finally
                     {
-                        CodeHybridEvaluator.DeleteDirectoryBestEffort(bundleDir);
+                        if (shouldCleanup)
+                        {
+                            CodeHybridEvaluator.DeleteDirectoryBestEffort(bundleDir);
+                        }
                     }
                 }
                 else
@@ -155,7 +186,7 @@ public static partial class OneShotEvaluator
                     var extracted = string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase)
                         ? ExtractSingleCpp(cleanOutput)
                         : ExtractSingleHtml(cleanOutput);
-                    eval = await EvaluateExtractedArtifactAsync(task, extracted, toolchain, cancellationToken).ConfigureAwait(false);
+                    eval = await EvaluateExtractedArtifactAsync(task, extracted, toolchain, taskSaveDir, cancellationToken).ConfigureAwait(false);
                 }
 
                 sw.Stop();
@@ -168,6 +199,11 @@ public static partial class OneShotEvaluator
                 if (eval.NegativeConstraintViolated) negViolCount++;
                 if (eval.Passed) cleanPassCount++;
                 taskScores[task.Id] = eval.ScoreBps;
+
+                if (!string.IsNullOrWhiteSpace(outputRunDirectory) && !string.IsNullOrWhiteSpace(taskSaveDir))
+                {
+                    artifacts[task.Id] = OneShotArtifactStore.BuildArtifactRecord(task, outputRunDirectory, taskSaveDir, eval.CheckBreakdown);
+                }
 
                 var status = eval.Passed
                     ? "Passed"
@@ -262,16 +298,25 @@ public static partial class OneShotEvaluator
             NegativeConstraintViolationCount = negViolCount,
             CleanPassCount = cleanPassCount,
             TotalItems = items.Count,
-            TaskScoresBps = taskScores
-        };
+            TaskScoresBps = taskScores,
+            Artifacts = artifacts
+        }.WithRecalculatedScores();
 
         return new OneShotEvaluationResult(summary, diagnostics);
     }
+
+    public static Task<OneShotTaskEvaluation> EvaluateExtractedArtifactAsync(
+        OneShotTaskSpec task,
+        string artifactContentOrDirectory,
+        ToolchainInventory toolchain,
+        CancellationToken ct = default)
+        => EvaluateExtractedArtifactAsync(task, artifactContentOrDirectory, toolchain, artifactSaveDirectory: null, ct);
 
     public static async Task<OneShotTaskEvaluation> EvaluateExtractedArtifactAsync(
         OneShotTaskSpec task,
         string artifactContentOrDirectory,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -280,12 +325,12 @@ public static partial class OneShotEvaluator
 
         return task.Id.ToUpperInvariant() switch
         {
-            "OS-01" => await EvaluateOs01KatzenPortalAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
-            "OS-02" => await EvaluateOs02RubeGoldbergAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
-            "OS-03" => await EvaluateOs03PandaKeynoteAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
-            "OS-04" => await EvaluateOs04AsteroidsAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
-            "OS-05" => await EvaluateOs05SkategameCppAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, ct).ConfigureAwait(false),
-            "OS-06" => await EvaluateOs06PandaLightAsync(task, artifactContentOrDirectory, toolchain, ct).ConfigureAwait(false),
+            "OS-01" => await EvaluateOs01KatzenPortalAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-02" => await EvaluateOs02RubeGoldbergAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-03" => await EvaluateOs03PandaKeynoteAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-04" => await EvaluateOs04AsteroidsAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-05" => await EvaluateOs05SkategameCppAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-06" => await EvaluateOs06PandaLightAsync(task, artifactContentOrDirectory, toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
             _ => throw new InvalidDataException($"Unsupported OneShot task ID '{task.Id}'.")
         };
     }
@@ -433,6 +478,7 @@ public static partial class OneShotEvaluator
         OneShotTaskSpec task,
         string html,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         var trimmed = html.Trim();
@@ -456,6 +502,7 @@ public static partial class OneShotEvaluator
         var alertTriggered = false;
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
 
         if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
@@ -463,7 +510,12 @@ public static partial class OneShotEvaluator
             {
                 await session.AddInitScriptAsync("window.__alertCalled = false; window.alert = function() { window.__alertCalled = true; };", ct).ConfigureAwait(false);
                 await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-                await Task.Delay(300, ct).ConfigureAwait(false);
+                await Task.Delay(400, ct).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                }
 
                 var initState = await session.EvaluateJsonAsync(@"(() => {
                     const isNavAnchor = el => el.tagName === 'A'
@@ -589,13 +641,16 @@ public static partial class OneShotEvaluator
                 $"browserOk={browserOk}, runtimeErrors={runtimeErrors.Count}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        PersistSingleHtmlArtifact(artifactSaveDirectory, task, trimmed, previewPng, eval.CheckBreakdown);
+        return eval;
     }
 
     private static async Task<OneShotTaskEvaluation> EvaluateOs02RubeGoldbergAsync(
         OneShotTaskSpec task,
         string html,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         var trimmed = html.Trim();
@@ -619,6 +674,7 @@ public static partial class OneShotEvaluator
         var statusDrawCount = 0;
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
 
         if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
@@ -673,6 +729,16 @@ public static partial class OneShotEvaluator
                             statusDrawCount = Math.Max(statusDrawCount, txEl.GetArrayLength());
                         }
                     }
+
+                    if (sample == 2 && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        previewPng ??= await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                    }
+                }
+
+                if (previewPng is null && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
                 }
 
                 framesChanged = hashes.Count >= 2;
@@ -714,13 +780,16 @@ public static partial class OneShotEvaluator
                 $"browserOk={browserOk}, runtimeErrors={runtimeErrors.Count}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        PersistSingleHtmlArtifact(artifactSaveDirectory, task, trimmed, previewPng, eval.CheckBreakdown);
+        return eval;
     }
 
     private static async Task<OneShotTaskEvaluation> EvaluateOs03PandaKeynoteAsync(
         OneShotTaskSpec task,
         string html,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         var trimmed = html.Trim();
@@ -745,13 +814,19 @@ public static partial class OneShotEvaluator
         var buzzwordViolations = new List<string>();
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
 
         if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
             await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
             {
                 await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-                await Task.Delay(350, ct).ConfigureAwait(false);
+                await Task.Delay(400, ct).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                }
 
                 var initialProbe = await session.EvaluateJsonAsync(@"(() => {
                     const slides = document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section');
@@ -961,13 +1036,16 @@ public static partial class OneShotEvaluator
                 $"buzzwords=[{string.Join(",", buzzwordViolations.Distinct())}], runtimeErrors={runtimeErrors.Count}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        PersistSingleHtmlArtifact(artifactSaveDirectory, task, trimmed, previewPng, eval.CheckBreakdown);
+        return eval;
     }
 
     private static async Task<OneShotTaskEvaluation> EvaluateOs04AsteroidsAsync(
         OneShotTaskSpec task,
         string html,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         var trimmed = html.Trim();
@@ -994,6 +1072,7 @@ public static partial class OneShotEvaluator
         var framesProgressed = false;
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
 
         if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
@@ -1022,6 +1101,11 @@ public static partial class OneShotEvaluator
 
                 var hash2 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
                 framesProgressed = hash1.Hash != hash2.Hash || hash2.NonZero >= 1;
+
+                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                }
 
                 runtimeErrors.AddRange(session.UncaughtExceptions);
                 runtimeErrors.AddRange(session.ConsoleErrors);
@@ -1052,13 +1136,16 @@ public static partial class OneShotEvaluator
                 $"restart={hasGameOverRestart}, runtimeErrors={runtimeErrors.Count}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        PersistSingleHtmlArtifact(artifactSaveDirectory, task, trimmed, previewPng, eval.CheckBreakdown);
+        return eval;
     }
 
     private static async Task<OneShotTaskEvaluation> EvaluateOs05SkategameCppAsync(
         OneShotTaskSpec task,
         string cppSource,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         var hasForbiddenHeader = ForbiddenCppHeaders.Any(h => cppSource.Contains(h, StringComparison.OrdinalIgnoreCase));
@@ -1109,6 +1196,12 @@ public static partial class OneShotEvaluator
 
                 if (compiled)
                 {
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        Directory.CreateDirectory(artifactSaveDirectory);
+                        File.Copy(exePath, Path.Combine(artifactSaveDirectory, exeName), overwrite: true);
+                    }
+
                     // 1.2s sandboxed exe launch health check (non-crashing Win32/OpenGL startup).
                     using var proc = Process.Start(new ProcessStartInfo
                     {
@@ -1161,13 +1254,28 @@ public static partial class OneShotEvaluator
                 $"controlsScoringReplay={hasControlsScoringReplay}, smokeAlive1200ms={smokeAlive}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, string.IsNullOrWhiteSpace(compileLog) ? [] : [compileLog]);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, string.IsNullOrWhiteSpace(compileLog) ? [] : [compileLog]);
+        if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+        {
+            Directory.CreateDirectory(artifactSaveDirectory);
+            if (!string.IsNullOrWhiteSpace(cppSource))
+            {
+                File.WriteAllText(Path.Combine(artifactSaveDirectory, "skategame.cpp"), cppSource, Utf8NoBom);
+            }
+            File.WriteAllText(Path.Combine(artifactSaveDirectory, "compile_log.txt"), compileLog ?? string.Empty, Utf8NoBom);
+            File.WriteAllText(Path.Combine(artifactSaveDirectory, "compile_and_run.bat"),
+                "@echo off\r\ncd /d \"%~dp0\"\r\nif not exist skategame.exe (\r\n  cl /nologo /std:c++20 /O2 /EHsc skategame.cpp opengl32.lib gdi32.lib user32.lib winmm.lib /Fe:skategame.exe || pause && exit /b 1\r\n)\r\nstart \"\" \"%~dp0skategame.exe\"\r\n",
+                Utf8NoBom);
+            PersistAuxiliaryTaskFiles(artifactSaveDirectory, task, eval.CheckBreakdown);
+        }
+        return eval;
     }
 
     private static async Task<OneShotTaskEvaluation> EvaluateOs06PandaLightAsync(
         OneShotTaskSpec task,
         string bundleDirectoryOrText,
         ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
         CancellationToken ct)
     {
         string? tempExtractedDir = null;
@@ -1181,18 +1289,37 @@ public static partial class OneShotEvaluator
                     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
             }
 
-            tempExtractedDir = Path.Combine(Path.GetTempPath(), "pandabench-os06-" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(tempExtractedDir);
-            var extracted = ExtractMultiFileBundle(bundleDirectoryOrText, tempExtractedDir);
-            if (extracted == 0)
+            if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
             {
-                CodeHybridEvaluator.DeleteDirectoryBestEffort(tempExtractedDir);
-                return new OneShotTaskEvaluation(false, false, 0L, false, 0L, 0, task.RubricChecks.Count,
-                    $"Bundle directory does not exist and raw content could not be extracted: '{EvaluatorChatSupport.Truncate(bundleDirectoryOrText, 120)}'.",
-                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
+                Directory.CreateDirectory(artifactSaveDirectory);
+                bundleDirectory = artifactSaveDirectory;
+            }
+            else
+            {
+                tempExtractedDir = Path.Combine(Path.GetTempPath(), "pandabench-os06-" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.CreateDirectory(tempExtractedDir);
+                bundleDirectory = tempExtractedDir;
             }
 
-            bundleDirectory = tempExtractedDir;
+            var extracted = ExtractMultiFileBundle(bundleDirectoryOrText, bundleDirectory);
+            if (extracted == 0)
+            {
+                if (tempExtractedDir is not null) CodeHybridEvaluator.DeleteDirectoryBestEffort(tempExtractedDir);
+                var emptyEval = new OneShotTaskEvaluation(false, false, 0L, false, 0L, 0, task.RubricChecks.Count,
+                    $"Bundle directory does not exist and raw content could not be extracted: '{EvaluatorChatSupport.Truncate(bundleDirectoryOrText, 120)}'.",
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), []);
+                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    PersistAuxiliaryTaskFiles(artifactSaveDirectory, task, emptyEval.CheckBreakdown);
+                }
+                return emptyEval;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(artifactSaveDirectory)
+                 && !BenchmarkPathResolver.SamePath(bundleDirectory, artifactSaveDirectory))
+        {
+            Directory.CreateDirectory(artifactSaveDirectory);
+            CopyDirectoryContents(bundleDirectory, artifactSaveDirectory);
         }
 
         try
@@ -1246,6 +1373,7 @@ public static partial class OneShotEvaluator
         var canvasNonBlank = false;
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
 
         if (indexPath is not null && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
@@ -1272,6 +1400,11 @@ public static partial class OneShotEvaluator
                 await session.DispatchKeyAsync("m", "KeyM", 77, ct).ConfigureAwait(false);
                 await session.DispatchKeyAsync("Escape", "Escape", 27, ct).ConfigureAwait(false);
                 await Task.Delay(150, ct).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                {
+                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                }
 
                 runtimeErrors.AddRange(session.UncaughtExceptions);
                 runtimeErrors.AddRange(session.ConsoleErrors);
@@ -1317,7 +1450,19 @@ public static partial class OneShotEvaluator
                 $"localStorageAndEquip={hasPersistenceEquip}, runtimeErrors={runtimeErrors.Count}")
         };
 
-        return FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+        {
+            Directory.CreateDirectory(artifactSaveDirectory);
+            if (previewPng is { Length: > 0 })
+            {
+                await File.WriteAllBytesAsync(Path.Combine(artifactSaveDirectory, "preview.png"), previewPng, ct).ConfigureAwait(false);
+            }
+            var batText = "@echo off\r\ncd /d \"%~dp0\"\r\nstart \"\" \"http://127.0.0.1:8765/index.html\"\r\npython -m http.server 8765\r\n";
+            await File.WriteAllTextAsync(Path.Combine(artifactSaveDirectory, "start_pandalight_server.bat"), batText, Utf8NoBom, ct).ConfigureAwait(false);
+            PersistAuxiliaryTaskFiles(artifactSaveDirectory, task, eval.CheckBreakdown);
+        }
+        return eval;
         }
         finally
         {
@@ -1438,6 +1583,134 @@ public static partial class OneShotEvaluator
         }
 
         return await CodeHybridEvaluator.RunProcessAsync(toolchain.ClExePath!, args, tempDir, 45_000, null, ct).ConfigureAwait(false);
+    }
+
+    public static async Task<(bool Compiled, string CompileLog)> CompileCppDirectoryAsync(
+        string taskFolder,
+        ToolchainInventory toolchain,
+        CancellationToken ct = default)
+    {
+        var cppPath = Path.Combine(taskFolder, "skategame.cpp");
+        if (!File.Exists(cppPath))
+        {
+            return (false, "skategame.cpp not found in task folder.");
+        }
+
+        if (string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath) && string.IsNullOrWhiteSpace(toolchain.ClExePath))
+        {
+            return (false, "MSVC compiler (cl.exe / vcvarsall.bat) is not available on this machine.");
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "pandabench-oneshot-recompile-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            const string exeName = "skategame.exe";
+            File.Copy(cppPath, Path.Combine(tempDir, "skategame.cpp"), overwrite: true);
+            var compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: false, ct).ConfigureAwait(false);
+            if (compileOutcome.ExitCode != 0
+                && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("WinMain", StringComparison.OrdinalIgnoreCase)
+                && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("main", StringComparison.OrdinalIgnoreCase))
+            {
+                compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: true, ct).ConfigureAwait(false);
+            }
+
+            var log = $"{compileOutcome.Stdout}\n{compileOutcome.Stderr}".Trim();
+            await File.WriteAllTextAsync(Path.Combine(taskFolder, "compile_log.txt"), log, Utf8NoBom, ct).ConfigureAwait(false);
+
+            var builtExe = Path.Combine(tempDir, exeName);
+            var ok = !compileOutcome.TimedOut && compileOutcome.ExitCode == 0 && File.Exists(builtExe);
+            if (ok)
+            {
+                File.Copy(builtExe, Path.Combine(taskFolder, exeName), overwrite: true);
+            }
+
+            return (ok, log);
+        }
+        finally
+        {
+            CodeHybridEvaluator.DeleteDirectoryBestEffort(tempDir);
+        }
+    }
+
+    private static void PrepareCleanTaskDirectory(string taskFolder)
+    {
+        if (Directory.Exists(taskFolder))
+        {
+            try
+            {
+                Directory.Delete(taskFolder, recursive: true);
+            }
+            catch
+            {
+                // Best-effort cleanup before fresh write.
+            }
+        }
+
+        Directory.CreateDirectory(taskFolder);
+    }
+
+    private static void PersistSingleHtmlArtifact(
+        string? artifactSaveDirectory,
+        OneShotTaskSpec task,
+        string html,
+        byte[]? previewPng,
+        IReadOnlyList<OneShotCheckResult> checks)
+    {
+        if (string.IsNullOrWhiteSpace(artifactSaveDirectory))
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(artifactSaveDirectory);
+        if (!string.IsNullOrWhiteSpace(html))
+        {
+            File.WriteAllText(Path.Combine(artifactSaveDirectory, "index.html"), html, Utf8NoBom);
+        }
+
+        if (previewPng is { Length: > 0 })
+        {
+            File.WriteAllBytes(Path.Combine(artifactSaveDirectory, "preview.png"), previewPng);
+        }
+
+        PersistAuxiliaryTaskFiles(artifactSaveDirectory, task, checks);
+    }
+
+    public static void PersistAuxiliaryTaskFiles(
+        string artifactSaveDirectory,
+        OneShotTaskSpec task,
+        IReadOnlyList<OneShotCheckResult> checks)
+    {
+        Directory.CreateDirectory(artifactSaveDirectory);
+        if (!string.IsNullOrWhiteSpace(task.PromptText))
+        {
+            File.WriteAllText(Path.Combine(artifactSaveDirectory, "prompt.txt"), task.PromptText, Utf8NoBom);
+        }
+
+        var json = JsonSerializer.Serialize(checks, ArtifactJsonOptions);
+        File.WriteAllText(Path.Combine(artifactSaveDirectory, "rubric_breakdown.json"), json, Utf8NoBom);
+    }
+
+    private static void CopyDirectoryContents(string sourceDir, string destDir)
+    {
+        foreach (var dir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, dir);
+            Directory.CreateDirectory(Path.Combine(destDir, rel));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, file);
+            var target = Path.Combine(destDir, rel);
+            var parent = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            File.Copy(file, target, overwrite: true);
+        }
     }
 
     private static async Task<(int Width, int NonZero, string Hash)> SampleCanvasHashAsync(CdpSession session, CancellationToken ct)

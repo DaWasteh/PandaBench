@@ -348,6 +348,43 @@ public sealed record BfclDiagnosticsSummary
     public Dictionary<string, long> ByDomainBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+public sealed record OneShotManualReview
+{
+    public string TaskId { get; init; } = string.Empty;
+    public int VisualDesignScore10 { get; init; }
+    public int FunctionalityScore10 { get; init; }
+    public int CreativityScore10 { get; init; }
+    public int PromptFidelityScore10 { get; init; }
+    public long OverallScoreBps { get; init; }
+    public string Notes { get; init; } = string.Empty;
+    public DateTimeOffset ReviewedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    public static long ComputeOverallBps(int visual10, int func10, int creative10, int fidelity10)
+    {
+        var sum = Math.Clamp(visual10, 0, 10)
+                  + Math.Clamp(func10, 0, 10)
+                  + Math.Clamp(creative10, 0, 10)
+                  + Math.Clamp(fidelity10, 0, 10);
+        return FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven(sum * 1_000L, 4L));
+    }
+}
+
+public sealed record OneShotArtifactRecord
+{
+    public string TaskId { get; init; } = string.Empty;
+    public string Slug { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public string ArtifactType { get; init; } = string.Empty;
+    public string RelativeFolderPath { get; init; } = string.Empty;
+    public string RelativeEntryPath { get; init; } = string.Empty;
+    public string RelativeSourcePath { get; init; } = string.Empty;
+    public string RelativePreviewImagePath { get; init; } = string.Empty;
+    public bool IsPlayable { get; init; }
+    public int FileCount { get; init; }
+    public long TotalBytes { get; init; }
+    public IReadOnlyList<OneShotCheckResult> RubricBreakdown { get; init; } = Array.Empty<OneShotCheckResult>();
+}
+
 public sealed record OneShotDiagnosticsSummary
 {
     public long PillarScoreBps { get; init; }
@@ -356,6 +393,71 @@ public sealed record OneShotDiagnosticsSummary
     public int CleanPassCount { get; init; }
     public int TotalItems { get; init; }
     public Dictionary<string, long> TaskScoresBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, OneShotArtifactRecord> Artifacts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, OneShotManualReview> ManualReviews { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public int ManualReviewedCount { get; init; }
+    public long? ManualMeanScoreBps { get; init; }
+    public long HumanPreferredPillarScoreBps { get; init; }
+    public long HybridPillarScoreBps { get; init; }
+
+    public OneShotDiagnosticsSummary WithRecalculatedScores()
+    {
+        var taskKeys = TaskScoresBps.Keys
+            .Concat(ManualReviews.Keys)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (taskKeys.Count == 0)
+        {
+            return this with
+            {
+                ManualReviewedCount = 0,
+                ManualMeanScoreBps = null,
+                HumanPreferredPillarScoreBps = PillarScoreBps,
+                HybridPillarScoreBps = PillarScoreBps
+            };
+        }
+
+        var manualScores = new List<long>();
+        var humanPrefScores = new List<long>(taskKeys.Count);
+        var hybridScores = new List<long>(taskKeys.Count);
+
+        foreach (var id in taskKeys)
+        {
+            var hasAuto = TaskScoresBps.TryGetValue(id, out var autoBps);
+            if (!hasAuto) autoBps = 0L;
+            autoBps = FixedPointStats.Clamp01Bps(autoBps);
+
+            if (ManualReviews.TryGetValue(id, out var rev))
+            {
+                var manBps = FixedPointStats.Clamp01Bps(rev.OverallScoreBps);
+                manualScores.Add(manBps);
+                humanPrefScores.Add(manBps);
+                hybridScores.Add(hasAuto
+                    ? FixedPointStats.RoundDivToEven(autoBps + manBps, 2L)
+                    : manBps);
+            }
+            else
+            {
+                humanPrefScores.Add(autoBps);
+                hybridScores.Add(autoBps);
+            }
+        }
+
+        long? manualMean = manualScores.Count > 0
+            ? FixedPointStats.RoundDivToEven(manualScores.Sum(), manualScores.Count)
+            : null;
+        var humanPref = FixedPointStats.RoundDivToEven(humanPrefScores.Sum(), humanPrefScores.Count);
+        var hybrid = FixedPointStats.RoundDivToEven(hybridScores.Sum(), hybridScores.Count);
+
+        return this with
+        {
+            ManualReviewedCount = manualScores.Count,
+            ManualMeanScoreBps = manualMean,
+            HumanPreferredPillarScoreBps = humanPref,
+            HybridPillarScoreBps = hybrid
+        };
+    }
 }
 
 public sealed record BidiPerturbQuartetDetail

@@ -425,7 +425,7 @@ internal static class DemoArchiveSeeder
         var (codeSummary, codeDiag) = BuildCodePillar(suite.CodeHybrid, spec);
         var (rulerSummary, rulerDiag) = BuildRulerPillar(suite.RulerCtx, spec, runtime);
         var (bfclSummary, bfclDiag) = BuildBfclPillar(suite.BfclTools, spec);
-        var (oneshotSummary, oneshotDiag) = BuildOneShotPillar(suite.OneShotRepo, spec);
+        var (oneshotSummary, oneshotDiag) = BuildOneShotPillar(suite.OneShotRepo, spec, runDir);
         var (bidiSummary, bidiDiag) = BuildBidiPillar(suite.BidiPerturb, spec);
 
         var pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase)
@@ -823,10 +823,13 @@ internal static class DemoArchiveSeeder
 
     private static (PillarSummaryResult Summary, OneShotDiagnosticsSummary Diagnostics) BuildOneShotPillar(
         OneShotManifest manifest,
-        SeedRunSpec spec)
+        SeedRunSpec spec,
+        string runDir)
     {
         var items = new List<PillarItemResult>(manifest.Tasks.Count);
         var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var artifacts = new Dictionary<string, OneShotArtifactRecord>(StringComparer.OrdinalIgnoreCase);
+        var manualReviews = new Dictionary<string, OneShotManualReview>(StringComparer.OrdinalIgnoreCase);
         var cleanPass = 0;
 
         for (var i = 0; i < manifest.Tasks.Count; i++)
@@ -837,6 +840,50 @@ internal static class DemoArchiveSeeder
             var passed = score >= 8_500L;
             if (passed) cleanPass++;
             taskScores[t.Id] = score;
+
+            var taskDir = OneShotArtifactStore.GetTaskFolderPath(runDir, t.Id, t.Slug);
+            Directory.CreateDirectory(taskDir);
+
+            var checkBreakdown = t.RubricChecks.Select(rc => new OneShotCheckResult(
+                rc.Id,
+                rc.Name,
+                rc.Weight,
+                passed ? 10_000L : 7_500L,
+                passed,
+                passed ? "Demo check passed" : "Demo partial score")).ToList();
+
+            if (string.Equals(t.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllText(Path.Combine(taskDir, "skategame.cpp"),
+                    $"// Demo C++20 Artifact for {t.Title} ({spec.ModelId})\n#include <windows.h>\nint WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {{ return 0; }}\n",
+                    new UTF8Encoding(false));
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(taskDir, "index.html"),
+                    $"<!DOCTYPE html><html lang=\"de\"><head><meta charset=\"utf-8\"><title>{t.Title}</title><style>body{{margin:0;background:#0f172a;color:#f8fafc;font-family:sans-serif;display:grid;place-items:center;min-height:100vh}}</style></head><body><main><h1>{t.Title}</h1><p>{spec.ModelId} ({spec.ReasoningLevel}) · Auto {(score / 100.0):0.0}%</p></main></body></html>",
+                    new UTF8Encoding(false));
+            }
+            OneShotEvaluator.PersistAuxiliaryTaskFiles(taskDir, t, checkBreakdown);
+            artifacts[t.Id] = OneShotArtifactStore.BuildArtifactRecord(t, runDir, taskDir, checkBreakdown);
+
+            if (string.Equals(spec.ReasoningLevel, "medium", StringComparison.OrdinalIgnoreCase) && i < 3)
+            {
+                var v = Math.Clamp((int)(score / 1000L), 5, 10);
+                var f = Math.Clamp(v - (i == 1 ? 1 : 0), 4, 10);
+                var c = Math.Clamp(v, 5, 10);
+                var p = Math.Clamp(v, 5, 10);
+                manualReviews[t.Id] = new OneShotManualReview
+                {
+                    TaskId = t.Id,
+                    VisualDesignScore10 = v,
+                    FunctionalityScore10 = f,
+                    CreativityScore10 = c,
+                    PromptFidelityScore10 = p,
+                    OverallScoreBps = OneShotManualReview.ComputeOverallBps(v, f, c, p),
+                    Notes = $"Demo-Bewertung ({t.Id}): stimmiges Layout, solide Umsetzung."
+                };
+            }
 
             var item = CreatePillarItem(
                 itemId: t.Id,
@@ -857,6 +904,11 @@ internal static class DemoArchiveSeeder
                 promptText: t.PromptText);
 
             items.Add(item);
+        }
+
+        if (manualReviews.Count > 0)
+        {
+            OneShotArtifactStore.SaveManualReviews(runDir, manualReviews);
         }
 
         var pillarScore = FixedPointStats.RoundDivToEven(items.Sum(x => x.ScoreBps), items.Count);
@@ -884,8 +936,10 @@ internal static class DemoArchiveSeeder
             NegativeConstraintViolationCount = 0,
             CleanPassCount = cleanPass,
             TotalItems = items.Count,
-            TaskScoresBps = taskScores
-        };
+            TaskScoresBps = taskScores,
+            Artifacts = artifacts,
+            ManualReviews = manualReviews
+        }.WithRecalculatedScores();
 
         return (summary, diag);
     }

@@ -812,7 +812,8 @@ internal static class Program
         var pillarId = rawPillar switch
         {
             "bidi" or "bidi_perturb" or "bidiperturb" or "perturb" => PillarId.BidiPerturb,
-            _ => throw new CliUsageException($"Only '--pillar bidi_perturb' is supported for augment-pillar (got '{rawPillar}').")
+            "oneshot" or "oneshot_repo" or "oneshotrepo" or "one-shot" => PillarId.OneShotRepo,
+            _ => throw new CliUsageException($"Only '--pillar bidi_perturb' or '--pillar oneshot_repo' is supported for augment-pillar (got '{rawPillar}').")
         };
 
         var recordPrefix = args.GetString("record");
@@ -849,8 +850,9 @@ internal static class Program
             targets = allRecords
                 .Where(r => r.IsComplete
                             && !r.IsHistoricalImport
-                            && !r.PillarScores.ContainsKey(pillarId)
-                            && r.BidiPerturbDiagnostics is null)
+                            && (pillarId == PillarId.BidiPerturb
+                                ? (!r.PillarScores.ContainsKey(pillarId) && r.BidiPerturbDiagnostics is null)
+                                : r.Items.Count(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)) < 6))
                 .OrderBy(r => r.StartedAt)
                 .ToList();
         }
@@ -900,7 +902,8 @@ internal static class Program
                     cancellationToken: ct).ConfigureAwait(false);
 
                 updatedCount++;
-                Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: BidiFlip={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
+                var scoreLabel = pillarId == PillarId.OneShotRepo ? "OneShot" : "BidiFlip";
+                Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: {scoreLabel}={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
             }
 
             Console.WriteLine($"Augmented {updatedCount}/{targets.Count} archived run(s).");
@@ -1097,7 +1100,8 @@ internal static class Program
                         cancellationToken: ct).ConfigureAwait(false);
 
                     updatedCount++;
-                    Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: BidiFlip={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
+                    var scoreLabel = pillarId == PillarId.OneShotRepo ? "OneShot" : "BidiFlip";
+                    Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: {scoreLabel}={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
                 }
             }
         }
@@ -1353,7 +1357,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
-                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar bidi_perturb] (--record <id> | --all-missing) [--server <url> | --autotuner-url <url>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar bidi_perturb|oneshot_repo] (--record <id> | --all-missing) [--server <url> | --autotuner-url <url>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "export-verification-suite":
                     Console.WriteLine("Usage: pandabench export-verification-suite --out <dir>");
@@ -1373,7 +1377,7 @@ internal static class Program
         Console.WriteLine("  archive-list [opts]                       Display leaderboard from archived runs");
         Console.WriteLine("  stats-compare --a <id> --b <id> [opts]    Lean-4 paired statistical comparison between two runs");
         Console.WriteLine("  compare [opts]                            Generate offline self-contained comparison.html and comparison.csv");
-        Console.WriteLine("  augment-pillar [opts]                     Backfill missing bidi_perturb pillar onto archived runs");
+        Console.WriteLine("  augment-pillar [opts]                     Backfill missing bidi_perturb or oneshot_repo tasks onto archived runs");
         Console.WriteLine("  export-verification-suite --out <dir>     Export Lean 4 differential verification vectors");
         Console.WriteLine("  seed-demo-archive --data-root <dir>       Seed isolated deterministic demo archive for UI/report inspection");
         Console.WriteLine();

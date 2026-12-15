@@ -114,7 +114,7 @@
       "promptPath": "benchmarks/pandabench-v1/oneshot_repo/prompts/money_for_pandas.txt",
       "promptSha256": "ae3774c0ff0701706de16d4f3fe4f0fe84c1dd36edbffbdcc31204a0f060c7c2",
       "artifactType": "single_html",
-      "quickSubset": false,
+      "quickSubset": true,
       "negativeConstraints": [
         "100% offline: zero external CDNs, Google Fonts, JS/CSS libraries, or remote image URLs.",
         "Forbidden buzzwords anywhere in slides or speaker notes (including inflections/compounds): Gamechanger, revolutionär, Synergie, zukunftsorientiert, nachhaltig, bahnbrechend, innovativ, einzigartig, Vision.",
@@ -217,7 +217,7 @@
       "promptPath": "benchmarks/pandabench-v1/oneshot_repo/prompts/skategame_cpp20.txt",
       "promptSha256": "ebcff1b66fd32304b0c7dffe67f47c48785a512854fc4a226072ac043119a2e8",
       "artifactType": "cpp20_win32",
-      "quickSubset": false,
+      "quickSubset": true,
       "negativeConstraints": [
         "Everything must reside in a single .cpp source file.",
         "Zero external libraries/headers (no Raylib, SDL2, GLFW, GLEW, GLAD, GLM, Bullet, Box2D, PhysX, OpenAL, stb_image, ImGui).",
@@ -268,7 +268,7 @@
       "promptPath": "benchmarks/pandabench-v1/oneshot_repo/prompts/pandalight_rpg.txt",
       "promptSha256": "e4c08324a72e0e13ae3b7cd70385a98e89c35d118da60dff61f43d6129f706ed",
       "artifactType": "multifile_html",
-      "quickSubset": false,
+      "quickSubset": true,
       "negativeConstraints": [
         "No external frameworks, game engines, CDNs, or remote APIs/assets (no React, Phaser, PixiJS, Unity).",
         "Must NOT bundle the entire project into one giant HTML file; separate logic, rendering, generation, entities, UI, input, and persistence.",

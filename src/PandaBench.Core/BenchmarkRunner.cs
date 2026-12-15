@@ -203,7 +203,8 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted).ConfigureAwait(false);
+                                itemCompleted,
+                                outputRunDirectory: runDirectory).ConfigureAwait(false);
                             pillars[PillarId.OneShotRepo] = res.Summary;
                             oneShotDiagnostics = res.Diagnostics;
                             break;
@@ -359,9 +360,23 @@ public static class BenchmarkRunner
         ArgumentNullException.ThrowIfNull(endpointOptions);
         ArgumentNullException.ThrowIfNull(paths);
 
+        if (string.Equals(pillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+        {
+            return await AugmentArchivedRunWithOneShotAsync(
+                existingRecord,
+                specificTaskIds: null,
+                endpointOptions,
+                paths,
+                progress,
+                streamProgress,
+                itemCompleted,
+                cancellationToken,
+                manualAbortToken).ConfigureAwait(false);
+        }
+
         if (!string.Equals(pillarId, PillarId.BidiPerturb, StringComparison.OrdinalIgnoreCase))
         {
-            throw new NotSupportedException($"Augmenting pillar '{pillarId}' is not supported; only '{PillarId.BidiPerturb}' can be backfilled.");
+            throw new NotSupportedException($"Augmenting pillar '{pillarId}' is not supported; only '{PillarId.BidiPerturb}' and '{PillarId.OneShotRepo}' can be backfilled.");
         }
 
         var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
@@ -492,6 +507,351 @@ public static class BenchmarkRunner
         var archiveRecords = ArchiveStore.LoadAll(paths);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
         return updatedRecord;
+    }
+
+    public static async Task<ArchivedRunRecord> AugmentArchivedRunWithOneShotAsync(
+        ArchivedRunRecord existingRecord,
+        IReadOnlyList<string>? specificTaskIds,
+        BenchmarkOptions endpointOptions,
+        BenchmarkPathSet paths,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(existingRecord);
+        ArgumentNullException.ThrowIfNull(endpointOptions);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var existingOneShotIds = existingRecord.Items
+            .Where(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.ItemId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var targetTaskIds = specificTaskIds is { Count: > 0 }
+            ? specificTaskIds.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : suite.OneShotRepo.Tasks.Select(t => t.Id).Where(id => !existingOneShotIds.Contains(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (targetTaskIds.Count == 0)
+        {
+            return existingRecord;
+        }
+
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths);
+        if (string.IsNullOrWhiteSpace(runDir))
+        {
+            var folderName = !string.IsNullOrWhiteSpace(existingRecord.RunId) ? existingRecord.RunId : existingRecord.RecordId;
+            runDir = Path.Combine(paths.RunsRoot, folderName);
+        }
+        Directory.CreateDirectory(runDir);
+
+        var toolchain = endpointOptions.ToolchainOverride
+            ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var normReason = ReasoningLevel.Normalize(existingRecord.EffectiveReasoningLevel);
+        var augOptions = endpointOptions with
+        {
+            Model = !string.IsNullOrWhiteSpace(endpointOptions.Model) ? endpointOptions.Model : existingRecord.ModelId,
+            SuiteProfile = SuiteProfileKind.OfficialFull,
+            Seed = existingRecord.Seed,
+            ReasoningEffort = normReason,
+            DisableThinking = string.Equals(normReason, "off", StringComparison.Ordinal),
+            ReasoningBudgetTokens = existingRecord.ReasoningBudgetTokens ?? endpointOptions.ReasoningBudgetTokens
+        };
+
+        var requestTimeout = augOptions.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(augOptions.TimeoutSeconds)
+            : BenchmarkDefaults.OfficialRequestTimeout;
+        using var client = new LlamaCppClient(requestTimeout, augOptions.HttpMessageHandler, augOptions.ServerApiKey);
+
+        var evalResult = await OneShotEvaluator.EvaluateAsync(
+            suite.OneShotRepo,
+            augOptions,
+            client,
+            toolchain,
+            progress,
+            streamProgress,
+            cancellationToken,
+            manualAbortToken,
+            itemCompleted,
+            outputRunDirectory: runDir,
+            taskIdFilter: targetTaskIds).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        manualAbortToken.ThrowIfCancellationRequested();
+
+        var taskOrder = suite.OneShotRepo.Tasks
+            .Select((t, idx) => (t.Id, idx))
+            .ToDictionary(x => x.Id, x => x.idx, StringComparer.OrdinalIgnoreCase);
+
+        var diskReviews = OneShotArtifactStore.LoadManualReviews(runDir);
+        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
+        ArchivedRunRecord updatedRecord;
+
+        if (File.Exists(runResultJsonPath))
+        {
+            var rawJson = File.ReadAllText(runResultJsonPath, Encoding.UTF8);
+            var existingRun = JsonSerializer.Deserialize<BenchmarkRunResult>(rawJson, AugmentJsonOptions)
+                ?? throw new InvalidDataException($"Could not deserialize '{runResultJsonPath}'.");
+
+            var mergedById = new Dictionary<string, PillarItemResult>(StringComparer.OrdinalIgnoreCase);
+            if (existingRun.Pillars.TryGetValue(PillarId.OneShotRepo, out var prevSummary))
+            {
+                foreach (var it in prevSummary.Items) mergedById[it.ItemId] = it;
+            }
+            foreach (var it in evalResult.Summary.Items)
+            {
+                mergedById[it.ItemId] = it;
+            }
+
+            var mergedItems = mergedById.Values
+                .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+                .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var cleanPassCount = mergedItems.Count(i => i.Passed);
+            var compiledCount = mergedItems.Count(i => i.Compiled);
+            var negViolCount = mergedItems.Count(i => i.NegativeConstraintViolated);
+            var pillarScoreBps = mergedItems.Count > 0
+                ? FixedPointStats.RoundDivToEven(mergedItems.Sum(i => i.ScoreBps), mergedItems.Count)
+                : 0L;
+            var (wLo, wHi) = FixedPointStats.Wilson95Bps(cleanPassCount, mergedItems.Count);
+
+            var mergedSummary = new PillarSummaryResult
+            {
+                PillarId = PillarId.OneShotRepo,
+                DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+                ScoreBps = pillarScoreBps,
+                WilsonLowerBps = wLo,
+                WilsonUpperBps = wHi,
+                ExecutedItems = mergedItems.Count,
+                PassedItems = cleanPassCount,
+                SkippedItems = 0,
+                TotalItems = mergedItems.Count,
+                DurationMs = mergedItems.Sum(i => i.DurationMs),
+                Items = mergedItems
+            };
+
+            var mergedArtifacts = new Dictionary<string, OneShotArtifactRecord>(
+                existingRun.OneShotDiagnostics?.Artifacts ?? new Dictionary<string, OneShotArtifactRecord>(),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var (k, v) in evalResult.Diagnostics.Artifacts)
+            {
+                mergedArtifacts[k] = v;
+            }
+
+            var mergedReviews = new Dictionary<string, OneShotManualReview>(
+                existingRun.OneShotDiagnostics?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var (k, v) in diskReviews)
+            {
+                mergedReviews[k] = v;
+            }
+
+            var mergedTaskScores = mergedItems.ToDictionary(i => i.ItemId, i => i.ScoreBps, StringComparer.OrdinalIgnoreCase);
+            var mergedDiag = new OneShotDiagnosticsSummary
+            {
+                PillarScoreBps = pillarScoreBps,
+                CompiledCount = compiledCount,
+                NegativeConstraintViolationCount = negViolCount,
+                CleanPassCount = cleanPassCount,
+                TotalItems = mergedItems.Count,
+                TaskScoresBps = mergedTaskScores,
+                Artifacts = mergedArtifacts,
+                ManualReviews = mergedReviews
+            }.WithRecalculatedScores();
+
+            var updatedPillars = new Dictionary<string, PillarSummaryResult>(existingRun.Pillars, StringComparer.OrdinalIgnoreCase)
+            {
+                [PillarId.OneShotRepo] = mergedSummary
+            };
+            var compositeInputs = ResolveAugmentCompositeInputs(existingRun.SuiteProfile, updatedPillars);
+            var compositeArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+            var compositeHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+            var totalExec = updatedPillars.Values.Sum(p => p.ExecutedItems);
+            var totalPass = updatedPillars.Values.Sum(p => p.PassedItems);
+            var (cWilsonLo, cWilsonHi) = FixedPointStats.Wilson95Bps(totalPass, totalExec);
+
+            var sortedItems = new List<PillarItemResult>();
+            foreach (var pid in PillarId.All)
+            {
+                if (updatedPillars.TryGetValue(pid, out var pSum))
+                {
+                    sortedItems.AddRange(pSum.Items);
+                }
+            }
+
+            var notes = existingRun.RunNotes.ToList();
+            notes.Add($"Augmented One-Shot tasks [{string.Join(",", targetTaskIds.OrderBy(x => x))}] on {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC (Score={pillarScoreBps} bps).");
+
+            var allPillarsComplete = PillarId.All.All(pid => updatedPillars.ContainsKey(pid)) && existingRun.IsComplete;
+            var updatedRun = new BenchmarkRunResult
+            {
+                RecordId = existingRun.RecordId,
+                RunId = existingRun.RunId,
+                ToolVersion = BenchmarkDefaults.ToolVersion,
+                SuiteId = existingRun.SuiteId,
+                SuiteManifestSha256 = suite.ManifestSha256,
+                SuiteProfile = existingRun.SuiteProfile,
+                IsComplete = existingRun.IsComplete,
+                IsOfficialComparable = existingRun.SuiteProfile == SuiteProfileKind.OfficialFull && allPillarsComplete,
+                StartedAt = existingRun.StartedAt,
+                CompletedAt = existingRun.CompletedAt,
+                ModelId = existingRun.ModelId,
+                ModelIdentity = existingRun.ModelIdentity,
+                ServerMetadata = existingRun.ServerMetadata,
+                Seed = existingRun.Seed,
+                OptionsSnapshot = existingRun.OptionsSnapshot,
+                Pillars = updatedPillars,
+                CompositeArithmeticBps = compositeArith,
+                CompositeHarmonicBps = compositeHarm,
+                CompositeWilsonLowerBps = cWilsonLo,
+                CompositeWilsonUpperBps = cWilsonHi,
+                RulerDiagnostics = existingRun.RulerDiagnostics,
+                CodeDiagnostics = existingRun.CodeDiagnostics,
+                BfclDiagnostics = existingRun.BfclDiagnostics,
+                OneShotDiagnostics = mergedDiag,
+                BidiPerturbDiagnostics = existingRun.BidiPerturbDiagnostics,
+                AllItemsSorted = sortedItems,
+                RunDirectory = runDir,
+                RunNotes = notes,
+                ServerCrashCount = existingRun.ServerCrashCount,
+                ServerCrashRetriesUsed = existingRun.ServerCrashRetriesUsed,
+                EffectiveReasoningLevel = existingRun.EffectiveReasoningLevel
+            };
+
+            ReasoningAnalyticsCalculator.EnrichAndSummarize(updatedRun);
+            ReportWriter.WriteRunArtifacts(updatedRun, runDir);
+            updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
+        }
+        else
+        {
+            updatedRecord = BuildAugmentedOneShotArchiveRecordDirect(existingRecord, evalResult, suite.ManifestSha256, runDir, diskReviews, taskOrder);
+        }
+
+        ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
+        var archiveRecords = ArchiveStore.LoadAll(paths);
+        ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
+        return updatedRecord;
+    }
+
+    private static ArchivedRunRecord BuildAugmentedOneShotArchiveRecordDirect(
+        ArchivedRunRecord existing,
+        OneShotEvaluationResult evalResult,
+        string manifestSha,
+        string runDir,
+        Dictionary<string, OneShotManualReview> diskReviews,
+        Dictionary<string, int> taskOrder)
+    {
+        var mergedItemsById = existing.Items
+            .Where(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(i => i.ItemId, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in evalResult.Summary.Items)
+        {
+            mergedItemsById[item.ItemId] = new ArchivedItemScore
+            {
+                ItemId = item.ItemId,
+                PillarId = item.PillarId,
+                Category = item.Category,
+                SubCategory = item.SubCategory,
+                Tier = item.Tier,
+                ScoreBps = item.ScoreBps,
+                Passed = item.Passed,
+                Status = item.Status,
+                SkippedDueToContextLimit = item.SkippedDueToContextLimit,
+                DurationMs = item.DurationMs,
+                PromptTokens = item.PromptTokens,
+                CompletionTokens = item.CompletionTokens,
+                ThinkingChars = item.ThinkingChars,
+                EstimatedThinkingTokens = item.EstimatedThinkingTokens,
+                EstimatedAnswerTokens = item.EstimatedAnswerTokens,
+                ThinkingLoopDetected = item.ThinkingLoopDetected,
+                TruncatedInThinking = item.TruncatedInThinking,
+                GenTokPerSec = item.GenTokPerSec,
+                PrefillTokPerSec = item.PrefillTokPerSec
+            };
+        }
+
+        var mergedOneShotItems = mergedItemsById.Values
+            .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+            .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var passedCount = mergedOneShotItems.Count(i => i.Passed);
+        var pillarScoreBps = mergedOneShotItems.Count > 0
+            ? FixedPointStats.RoundDivToEven(mergedOneShotItems.Sum(i => i.ScoreBps), mergedOneShotItems.Count)
+            : 0L;
+        var (wLo, wHi) = FixedPointStats.Wilson95Bps(passedCount, mergedOneShotItems.Count);
+
+        var snapshots = new Dictionary<string, PillarScoreSnapshot>(existing.PillarScores, StringComparer.OrdinalIgnoreCase)
+        {
+            [PillarId.OneShotRepo] = new PillarScoreSnapshot
+            {
+                PillarId = PillarId.OneShotRepo,
+                DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+                ScoreBps = pillarScoreBps,
+                WilsonLowerBps = wLo,
+                WilsonUpperBps = wHi,
+                ExecutedItems = mergedOneShotItems.Count,
+                PassedItems = passedCount,
+                SkippedItems = 0,
+                TotalItems = mergedOneShotItems.Count,
+                DurationMs = mergedOneShotItems.Sum(i => i.DurationMs)
+            }
+        };
+
+        var compositeInputs = (existing.SuiteProfile == SuiteProfileKind.OfficialFull || PillarId.All.All(snapshots.ContainsKey))
+            ? PillarId.All.Select(pid => snapshots.TryGetValue(pid, out var p) ? p.ScoreBps : 0L).ToList()
+            : PillarId.All.Where(snapshots.ContainsKey).Select(pid => snapshots[pid].ScoreBps).ToList();
+
+        var compArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+        var compHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+        var allItems = existing.Items
+            .Where(i => !string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        allItems.AddRange(mergedOneShotItems);
+
+        var executed = allItems.Where(i => !i.SkippedDueToContextLimit).ToList();
+        var (cWLo, cWHi) = FixedPointStats.Wilson95Bps(executed.Count(i => i.Passed), executed.Count);
+
+        var mergedArtifacts = new Dictionary<string, OneShotArtifactRecord>(
+            existing.OneShotDiagnostics?.Artifacts ?? new Dictionary<string, OneShotArtifactRecord>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in evalResult.Diagnostics.Artifacts) mergedArtifacts[k] = v;
+
+        var mergedReviews = new Dictionary<string, OneShotManualReview>(
+            existing.OneShotDiagnostics?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in diskReviews) mergedReviews[k] = v;
+
+        var mergedDiag = new OneShotDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScoreBps,
+            CompiledCount = Math.Max(existing.OneShotDiagnostics?.CompiledCount ?? 0, evalResult.Diagnostics.CompiledCount),
+            NegativeConstraintViolationCount = (existing.OneShotDiagnostics?.NegativeConstraintViolationCount ?? 0) + evalResult.Diagnostics.NegativeConstraintViolationCount,
+            CleanPassCount = passedCount,
+            TotalItems = mergedOneShotItems.Count,
+            TaskScoresBps = mergedOneShotItems.ToDictionary(i => i.ItemId, i => i.ScoreBps, StringComparer.OrdinalIgnoreCase),
+            Artifacts = mergedArtifacts,
+            ManualReviews = mergedReviews
+        }.WithRecalculatedScores();
+
+        return existing with
+        {
+            SuiteManifestSha256 = manifestSha,
+            RunDirectory = runDir,
+            CompositeArithmeticBps = compArith,
+            CompositeHarmonicBps = compHarm,
+            CompositeWilsonLowerBps = cWLo,
+            CompositeWilsonUpperBps = cWHi,
+            PillarScores = snapshots,
+            OneShotDiagnostics = mergedDiag,
+            Items = allItems
+        };
     }
 
     public static string? TryReadAutoTunerModelIdFromRunDirectory(string? runDirectory)
