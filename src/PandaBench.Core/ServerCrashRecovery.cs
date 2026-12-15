@@ -642,6 +642,7 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
     private readonly IDictionary<string, object?>? _settings;
     private readonly TimeSpan _switchTimeout;
     private readonly string? _tunerVersion;
+    private readonly AutoTunerModel? _catalogModel;
 
     public AutoTunerServerCrashRecoveryHandler(
         AutoTunerClient sharedClient,
@@ -649,7 +650,8 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
         string? runtimeId,
         IDictionary<string, object?>? settings,
         TimeSpan switchTimeout,
-        string? tunerVersion = null)
+        string? tunerVersion = null,
+        AutoTunerModel? catalogModel = null)
     {
         _sharedClient = sharedClient ?? throw new ArgumentNullException(nameof(sharedClient));
         _modelId = modelId;
@@ -657,6 +659,7 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
         _settings = settings;
         _switchTimeout = switchTimeout;
         _tunerVersion = tunerVersion;
+        _catalogModel = catalogModel;
     }
 
     public AutoTunerServerCrashRecoveryHandler(
@@ -665,7 +668,8 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
         string? runtimeId,
         IDictionary<string, object?>? settings,
         TimeSpan switchTimeout,
-        string? tunerVersion = null)
+        string? tunerVersion = null,
+        AutoTunerModel? catalogModel = null)
     {
         _connection = connection ?? throw new ArgumentNullException(nameof(connection));
         _modelId = modelId;
@@ -673,6 +677,7 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
         _settings = settings;
         _switchTimeout = switchTimeout;
         _tunerVersion = tunerVersion;
+        _catalogModel = catalogModel;
     }
 
     public async Task<ServerRecoveryResult> RecoverAsync(
@@ -695,15 +700,7 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
                 client = ownedClient;
             }
 
-            string? logTail = null;
-            try
-            {
-                logTail = ServerCrashDiagnostics.TrimLogTail(await client.TryGetLogsAsync(60, cancellationToken).ConfigureAwait(false));
-            }
-            catch
-            {
-                // Best effort only.
-            }
+            var logTail = TryReadAutoTunerLocalLogTail(context.Runtime?.ProbeNotes);
 
             if (winCrash is not null)
             {
@@ -760,7 +757,7 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
                 };
             }
 
-            var updatedRuntime = status.ToRuntimeInfo(_tunerVersion ?? client.Version);
+            var updatedRuntime = status.ToRuntimeInfo(_tunerVersion ?? client.Version, _catalogModel);
             var updatedModel = string.IsNullOrWhiteSpace(status.Alias) ? context.Model : status.Alias;
             progress?.Invoke($"{context.StageName}: AutoTuner restarted {updatedModel} on {backendUrl} (PID {status.Pid?.ToString() ?? "?"}). Resuming {context.StageName}...");
 
@@ -796,6 +793,67 @@ public sealed class AutoTunerServerCrashRecoveryHandler : IServerCrashRecoveryHa
         finally
         {
             ownedClient?.Dispose();
+        }
+    }
+
+    private static string? TryReadAutoTunerLocalLogTail(IReadOnlyList<string>? probeNotes)
+    {
+        try
+        {
+            string? path = null;
+            if (probeNotes is not null)
+            {
+                const string prefix = "autotuner server log:";
+                foreach (var note in probeNotes)
+                {
+                    if (note.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var candidate = note[prefix.Length..].Trim();
+                        if (File.Exists(candidate))
+                        {
+                            path = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (path is null)
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!string.IsNullOrWhiteSpace(home))
+                {
+                    var fallback = Path.Combine(home, ".autotuner", "logs", "autotuner-app.log");
+                    if (File.Exists(fallback))
+                    {
+                        path = fallback;
+                    }
+                }
+            }
+
+            if (path is null)
+            {
+                return null;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var lines = new Queue<string>(60);
+            while (reader.ReadLine() is { } line)
+            {
+                if (lines.Count >= 60)
+                {
+                    lines.Dequeue();
+                }
+
+                lines.Enqueue(line);
+            }
+
+            return lines.Count == 0 ? null : ServerCrashDiagnostics.TrimLogTail(string.Join(Environment.NewLine, lines));
+        }
+        catch
+        {
+            return null;
         }
     }
 }

@@ -426,13 +426,15 @@ internal static class DemoArchiveSeeder
         var (rulerSummary, rulerDiag) = BuildRulerPillar(suite.RulerCtx, spec, runtime);
         var (bfclSummary, bfclDiag) = BuildBfclPillar(suite.BfclTools, spec);
         var (oneshotSummary, oneshotDiag) = BuildOneShotPillar(suite.OneShotRepo, spec);
+        var (bidiSummary, bidiDiag) = BuildBidiPillar(suite.BidiPerturb, spec);
 
         var pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase)
         {
             [PillarId.CodeHybrid] = codeSummary,
             [PillarId.RulerCtx] = rulerSummary,
             [PillarId.BfclTools] = bfclSummary,
-            [PillarId.OneShotRepo] = oneshotSummary
+            [PillarId.OneShotRepo] = oneshotSummary,
+            [PillarId.BidiPerturb] = bidiSummary
         };
 
         var compInputs = new List<long>
@@ -440,7 +442,8 @@ internal static class DemoArchiveSeeder
             codeSummary.ScoreBps,
             rulerSummary.ScoreBps,
             bfclSummary.ScoreBps,
-            oneshotSummary.ScoreBps
+            oneshotSummary.ScoreBps,
+            bidiSummary.ScoreBps
         };
 
         var compArith = ScoringKernel.ArithmeticCompositeBps(compInputs);
@@ -482,6 +485,7 @@ internal static class DemoArchiveSeeder
             RulerDiagnostics = rulerDiag,
             BfclDiagnostics = bfclDiag,
             OneShotDiagnostics = oneshotDiag,
+            BidiPerturbDiagnostics = bidiDiag,
             AllItemsSorted = allSorted,
             RunDirectory = runDir,
             RunNotes =
@@ -881,6 +885,126 @@ internal static class DemoArchiveSeeder
             CleanPassCount = cleanPass,
             TotalItems = items.Count,
             TaskScoresBps = taskScores
+        };
+
+        return (summary, diag);
+    }
+
+    private static (PillarSummaryResult Summary, BidiPerturbDiagnosticsSummary Diagnostics) BuildBidiPillar(
+        BidiPerturbSpec bidiSpec,
+        SeedRunSpec spec)
+    {
+        var items = new List<PillarItemResult>(bidiSpec.Quartets.Count);
+        var details = new List<BidiPerturbQuartetDetail>(bidiSpec.Quartets.Count);
+        var outcomes = new List<QuartetOutcome>(bidiSpec.Quartets.Count);
+
+        var targetBps = FixedPointStats.RoundDivToEven(spec.TargetCodeBps + spec.TargetBfclBps, 2L);
+        var thresholdIdx = (int)Math.Round(bidiSpec.Quartets.Count * (targetBps / 10_000.0));
+
+        for (var i = 0; i < bidiSpec.Quartets.Count; i++)
+        {
+            var q = bidiSpec.Quartets[i];
+            var tierInt = BidiPerturbEvaluator.ParseTierNumber(q.Tier);
+            var fullPass = i < thresholdIdx;
+            var fwd = fullPass || (i == thresholdIdx && targetBps >= 6_000L);
+            var inv = fullPass || (fwd && i % 2 == 0);
+            var cf = fullPass || (fwd && i % 3 == 0);
+            var iso = fullPass || (fwd && (i % 2 == 1 || targetBps >= 7_500L));
+
+            var itemBps = ScoringKernel.ScoreQuartetItem(fwd, inv, cf, iso);
+            var passed = fwd && inv && cf && iso;
+            var passedAssertions = (fwd ? 1 : 0) + (inv ? 1 : 0) + (cf ? 1 : 0) + (iso ? 1 : 0);
+
+            outcomes.Add(new QuartetOutcome(tierInt, fwd, inv, cf, iso));
+            details.Add(new BidiPerturbQuartetDetail
+            {
+                QuartetId = q.Id,
+                Domain = q.Domain,
+                Tier = q.Tier,
+                AnswerType = q.AnswerType,
+                FwdPass = fwd,
+                InvPass = inv,
+                CfPass = cf,
+                IsoPass = iso,
+                ItemScoreBps = itemBps,
+                ExpectedFwd = q.ExpectedFwd,
+                ActualFwd = fwd ? q.ExpectedFwd : "0",
+                ExpectedInv = q.ExpectedInv,
+                ActualInv = inv ? q.ExpectedInv : "0",
+                ExpectedCf = q.ExpectedCf,
+                ActualCf = cf ? q.ExpectedCf : q.ExpectedFwd,
+                ExpectedIso = q.ExpectedIso,
+                ActualIso = iso ? q.ExpectedIso : "0"
+            });
+
+            items.Add(CreatePillarItem(
+                itemId: q.Id,
+                pillarId: PillarId.BidiPerturb,
+                category: q.Domain,
+                subCategory: q.Title,
+                tier: q.Tier,
+                scoreBps: itemBps,
+                passed: passed,
+                compiled: true,
+                passedAssertions: passedAssertions,
+                totalAssertions: 4,
+                promptTokens: 640,
+                answerTokens: 160,
+                thinkTokens: spec.TargetThinkTokPerItem,
+                durationMs: 1_200 + spec.TargetThinkTokPerItem * 4L,
+                spec: spec,
+                promptText: q.FwdPrompt));
+        }
+
+        var pillarScore = ScoringKernel.ScoreQuartetPillar(outcomes);
+        var passCount = items.Count(x => x.Passed);
+        var (wLo, wHi) = FixedPointStats.Wilson95Bps(passCount, items.Count);
+
+        var byDomain = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var grp in details.Select((d, idx) => (Detail: d, Outcome: outcomes[idx])).GroupBy(x => x.Detail.Domain, StringComparer.OrdinalIgnoreCase))
+        {
+            byDomain[grp.Key] = ScoringKernel.ScoreQuartetPillar(grp.Select(x => x.Outcome).ToList());
+        }
+
+        var byTier = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var grp in details.Select((d, idx) => (Detail: d, Outcome: outcomes[idx])).GroupBy(x => x.Detail.Tier, StringComparer.OrdinalIgnoreCase))
+        {
+            byTier[grp.Key] = ScoringKernel.ScoreQuartetPillar(grp.Select(x => x.Outcome).ToList());
+        }
+
+        var summary = new PillarSummaryResult
+        {
+            PillarId = PillarId.BidiPerturb,
+            DisplayName = PillarId.DisplayName(PillarId.BidiPerturb),
+            ScoreBps = pillarScore,
+            WilsonLowerBps = wLo,
+            WilsonUpperBps = wHi,
+            ExecutedItems = items.Count,
+            PassedItems = passCount,
+            SkippedItems = 0,
+            TotalItems = items.Count,
+            DurationMs = items.Sum(x => x.DurationMs),
+            Items = items
+        };
+
+        var diag = new BidiPerturbDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScore,
+            TotalQuartets = details.Count,
+            FullPassCount = details.Count(d => d.FwdPass && d.InvPass && d.CfPass && d.IsoPass),
+            CanonicalForwardPassCount = details.Count(d => d.FwdPass),
+            CanonicalForwardBps = ScoringKernel.CanonicalForwardBps(outcomes),
+            RawInverseBps = ScoringKernel.RawInverseBps(outcomes),
+            GroundedBidirectionalBps = ScoringKernel.GroundedBidirectionalBps(outcomes),
+            CondBidirectionalBps = ScoringKernel.CondBidirectionalBps(outcomes),
+            GroundedFlipSensitivityBps = ScoringKernel.GroundedFlipSensitivityBps(outcomes),
+            CondFlipSensitivityBps = ScoringKernel.CondFlipSensitivityBps(outcomes),
+            GroundedInvarianceBps = ScoringKernel.GroundedInvarianceBps(outcomes),
+            CondInvarianceBps = ScoringKernel.CondInvarianceBps(outcomes),
+            CondFalseFlipRateBps = ScoringKernel.CondFalseFlipRateBps(outcomes),
+            ByDomainBps = byDomain,
+            ByTierBps = byTier,
+            Quartets = details
         };
 
         return (summary, diag);

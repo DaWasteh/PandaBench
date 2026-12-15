@@ -266,6 +266,37 @@ private def verifyOfficialLiveSection (pj : Json) : Except String Unit := do
     checkEq s!"officialLive[{idx}]" ek ak
     idx := idx + 1
 
+private def verifyBidiPerturbSection (bpj : Json) : Except String Unit := do
+  let qArr ← getArrField bpj "quartets"
+  let mut outcomes : List QuartetOutcome := []
+  let mut idx : Nat := 0
+  for qj in qArr do
+    let tier ← parseCodeTier (← getField qj "tier")
+    let fwdPass ← getBoolField qj "fwdPass"
+    let invPass ← getBoolField qj "invPass"
+    let cfPass ← getBoolField qj "cfPass"
+    let isoPass ← getBoolField qj "isoPass"
+    let itemBps := scoreQuartetItem fwdPass invPass cfPass isoPass
+    checkEq s!"quartet[{idx}].itemBps" (← getIntField qj "expectedItemBps") itemBps
+    outcomes := outcomes ++ [{
+      tier := tier
+      fwdPass := fwdPass
+      invPass := invPass
+      cfPass := cfPass
+      isoPass := isoPass
+    }]
+    idx := idx + 1
+  checkEq "bidiPillarBps" (← getIntField bpj "expectedPillarBps") (scoreQuartetPillar outcomes)
+  checkEq "bidiCanonicalForwardBps" (← getIntField bpj "expectedCanonicalForwardBps") (canonicalForwardBps outcomes)
+  checkEq "bidiRawInverseBps" (← getIntField bpj "expectedRawInverseBps") (rawInverseBps outcomes)
+  checkEq "bidiGroundedBidirectionalBps" (← getIntField bpj "expectedGroundedBidirectionalBps") (groundedBidirectionalBps outcomes)
+  checkEq "bidiCondBidirectionalBps" (← getIntField bpj "expectedCondBidirectionalBps") (condBidirectionalBps outcomes)
+  checkEq "bidiGroundedFlipSensitivityBps" (← getIntField bpj "expectedGroundedFlipSensitivityBps") (groundedFlipSensitivityBps outcomes)
+  checkEq "bidiCondFlipSensitivityBps" (← getIntField bpj "expectedCondFlipSensitivityBps") (condFlipSensitivityBps outcomes)
+  checkEq "bidiGroundedInvarianceBps" (← getIntField bpj "expectedGroundedInvarianceBps") (groundedInvarianceBps outcomes)
+  checkEq "bidiCondInvarianceBps" (← getIntField bpj "expectedCondInvarianceBps") (condInvarianceBps outcomes)
+  checkEq "bidiCondFalseFlipRateBps" (← getIntField bpj "expectedCondFalseFlipRateBps") (condFalseFlipRateBps outcomes)
+
 private def verifyPillarScoresCase (j : Json) : Except String Unit := do
   let mut verifiedSections : Nat := 0
   if let some cj := getOptionalField j "codeHybrid" then
@@ -282,8 +313,11 @@ private def verifyPillarScoresCase (j : Json) : Except String Unit := do
   if let some pj := getOptionalField j "pipelineIsolation" then
     verifyOfficialLiveSection pj
     verifiedSections := verifiedSections + 1
+  if let some bpj := getOptionalField j "bidiPerturb" then
+    verifyBidiPerturbSection bpj
+    verifiedSections := verifiedSections + 1
   if verifiedSections == 0 then
-    throw "pillar_scores case contained no recognized pillar sections (codeHybrid, bfclTools, oneShotRepo, pipelineIsolation)"
+    throw "pillar_scores case contained no recognized pillar sections (codeHybrid, bfclTools, oneShotRepo, pipelineIsolation, bidiPerturb)"
 
 /-- Parse and verify a single JSON verification envelope emitted by `export-verification-suite`. -/
 def verifyEnvelopeJson (content : String) : Except String String := do

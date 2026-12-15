@@ -59,6 +59,7 @@ public static class ReportWriter
             CodeDiagnostics = run.CodeDiagnostics,
             BfclDiagnostics = run.BfclDiagnostics,
             OneShotDiagnostics = run.OneShotDiagnostics,
+            BidiPerturbDiagnostics = run.BidiPerturbDiagnostics,
             AllItemsSorted = run.AllItemsSorted,
             RunDirectory = run.RunDirectory,
             RunNotes = run.RunNotes,
@@ -151,6 +152,24 @@ public static class ReportWriter
                 var pTps = t.MeanPrefillTokPerSec.HasValue ? t.MeanPrefillTokPerSec.Value.ToString("0.0", inv) : "—";
                 var gTps = t.MeanGenTokPerSec.HasValue ? t.MeanGenTokPerSec.Value.ToString("0.0", inv) : "—";
                 sb.AppendLine($"| {t.Label} (`{t.TierTokens}`) | {t.ExecutedCount}/{t.SkippedContextLimitCount} | {FmtPct(t.MeanScoreBps)} | {FmtPct(t.MkNiahBps)} | {FmtPct(t.MvHopBps)} | {FmtPct(t.FreqAggBps)} | {FmtPct(t.QaSynthBps)} | {pTps} | {gTps} |");
+            }
+        }
+
+        if (run.BidiPerturbDiagnostics is { } bidi)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Bidirectional & Perturbation Reasoning Breakdown");
+            sb.AppendLine();
+            sb.AppendLine($"- **Pillar Score:** {FmtPct(bidi.PillarScoreBps)} ({bidi.PillarScoreBps.ToString(inv)} bps) · **Full Quartet Pass:** {bidi.FullPassCount}/{bidi.TotalQuartets} · **Canonical Forward Pass:** {bidi.CanonicalForwardPassCount}/{bidi.TotalQuartets} ({FmtPct(bidi.CanonicalForwardBps)})");
+            sb.AppendLine($"- **Cond. Bidirectional Consistency:** {FmtPct(bidi.CondBidirectionalBps)} (Grounded {FmtPct(bidi.GroundedBidirectionalBps)}, Raw Inverse {FmtPct(bidi.RawInverseBps)})");
+            sb.AppendLine($"- **Cond. True Flip-Rate (Counterfactual):** {FmtPct(bidi.CondFlipSensitivityBps)} (Grounded {FmtPct(bidi.GroundedFlipSensitivityBps)})");
+            sb.AppendLine($"- **Cond. Invariance Stability / False-Flip Rate:** {FmtPct(bidi.CondInvarianceBps)} / {FmtPct(bidi.CondFalseFlipRateBps)} (Grounded Invariance {FmtPct(bidi.GroundedInvarianceBps)})");
+            sb.AppendLine();
+            sb.AppendLine("| Quartet | Domain | Tier | Score | FWD | INV | CF | ISO |");
+            sb.AppendLine("| --- | --- | --- | ---: | :---: | :---: | :---: | :---: |");
+            foreach (var q in bidi.Quartets)
+            {
+                sb.AppendLine($"| `{q.QuartetId}` | {q.Domain} | {q.Tier} | {FmtPct(q.ItemScoreBps)} | {(q.FwdPass ? "PASS" : "FAIL")} | {(q.InvPass ? "PASS" : "FAIL")} | {(q.CfPass ? "PASS" : "FAIL")} | {(q.IsoPass ? "PASS" : "FAIL")} |");
             }
         }
 

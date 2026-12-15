@@ -24,7 +24,7 @@ public static class ReasoningLevel
             "low" => "low",
             "med" or "medium" => "medium",
             "high" => "high",
-            "xhigh" or "x-high" or "very_high" or "max" or "ultra" => "xhigh",
+            "xhigh" or "x-high" or "extra_high" or "extra-high" or "very_high" or "max" or "ultra" => "xhigh",
             _ => trimmed
         };
     }
@@ -150,13 +150,15 @@ public static class PillarId
     public const string RulerCtx = "ruler_ctx";
     public const string BfclTools = "bfcl_tools";
     public const string OneShotRepo = "oneshot_repo";
+    public const string BidiPerturb = "bidi_perturb";
 
     public static readonly IReadOnlyList<string> All =
     [
         CodeHybrid,
         RulerCtx,
         BfclTools,
-        OneShotRepo
+        OneShotRepo,
+        BidiPerturb
     ];
 
     public static string DisplayName(string pillarId) => pillarId switch
@@ -165,6 +167,7 @@ public static class PillarId
         RulerCtx => "RULER Long-Context",
         BfclTools => "BFCL Tool Calling",
         OneShotRepo => "One-Shot Repo",
+        BidiPerturb => "Bidirectional & Perturbation",
         _ => pillarId
     };
 }
@@ -177,6 +180,7 @@ public enum SuiteProfileKind
     RulerOnly,
     BfclOnly,
     OneShotOnly,
+    BidiPerturbOnly,
     Custom
 }
 
@@ -354,6 +358,47 @@ public sealed record OneShotDiagnosticsSummary
     public Dictionary<string, long> TaskScoresBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+public sealed record BidiPerturbQuartetDetail
+{
+    public string QuartetId { get; init; } = string.Empty;
+    public string Domain { get; init; } = string.Empty;
+    public string Tier { get; init; } = "T1";
+    public string AnswerType { get; init; } = "int";
+    public bool FwdPass { get; init; }
+    public bool InvPass { get; init; }
+    public bool CfPass { get; init; }
+    public bool IsoPass { get; init; }
+    public long ItemScoreBps { get; init; }
+    public string ExpectedFwd { get; init; } = string.Empty;
+    public string? ActualFwd { get; init; }
+    public string ExpectedInv { get; init; } = string.Empty;
+    public string? ActualInv { get; init; }
+    public string ExpectedCf { get; init; } = string.Empty;
+    public string? ActualCf { get; init; }
+    public string ExpectedIso { get; init; } = string.Empty;
+    public string? ActualIso { get; init; }
+}
+
+public sealed record BidiPerturbDiagnosticsSummary
+{
+    public long PillarScoreBps { get; init; }
+    public int TotalQuartets { get; init; }
+    public int FullPassCount { get; init; }
+    public int CanonicalForwardPassCount { get; init; }
+    public long CanonicalForwardBps { get; init; }
+    public long RawInverseBps { get; init; }
+    public long GroundedBidirectionalBps { get; init; }
+    public long CondBidirectionalBps { get; init; }
+    public long GroundedFlipSensitivityBps { get; init; }
+    public long CondFlipSensitivityBps { get; init; }
+    public long GroundedInvarianceBps { get; init; }
+    public long CondInvarianceBps { get; init; }
+    public long CondFalseFlipRateBps { get; init; }
+    public Dictionary<string, long> ByDomainBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> ByTierBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<BidiPerturbQuartetDetail> Quartets { get; init; } = Array.Empty<BidiPerturbQuartetDetail>();
+}
+
 public sealed record ReasoningAnalyticsSummary
 {
     public string RequestedReasoningLevel { get; init; } = "default";
@@ -423,6 +468,7 @@ public sealed class BenchmarkRunResult
     public CodeHybridDiagnosticsSummary? CodeDiagnostics { get; set; }
     public BfclDiagnosticsSummary? BfclDiagnostics { get; set; }
     public OneShotDiagnosticsSummary? OneShotDiagnostics { get; set; }
+    public BidiPerturbDiagnosticsSummary? BidiPerturbDiagnostics { get; set; }
     public List<PillarItemResult> AllItemsSorted { get; init; } = [];
     public string RunDirectory { get; set; } = string.Empty;
     public List<string> RunNotes { get; init; } = [];

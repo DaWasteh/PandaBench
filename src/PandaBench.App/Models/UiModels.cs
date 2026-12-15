@@ -53,8 +53,9 @@ public sealed class SelectableModelItem : INotifyPropertyChanged
     public string ParamsDisplay => Model.ParamsB is > 0 ? $"{Model.ParamsB.Value.ToString("0.#", CultureInfo.InvariantCulture)}B" : "—";
     public string MaxContextDisplay => Model.ContextWindow > 0 ? ServerRuntimeInfo.FormatContextSize(Model.ContextWindow) : "—";
     public bool Runnable => Model.Runnable;
+    public string LoraDisplay => (Model.LoraCount ?? Model.AvailableLoras?.Count ?? 0) is > 0 and var lc ? $" · {lc} LoRA(s)" : string.Empty;
     public string DisplayText => Model.Runnable
-        ? $"{Model.Id} · {QuantDisplay} · {ParamsDisplay} · Max {MaxContextDisplay}"
+        ? $"{Model.Id} · {QuantDisplay} · {ParamsDisplay} · Max {MaxContextDisplay}{LoraDisplay}"
         : $"{Model.Id} · {QuantDisplay} · [nicht startbar: {Model.UnavailableReason}]";
 
     public bool IsChecked
@@ -422,6 +423,8 @@ public sealed class LeaderboardRow
     public required string BfclDisplay { get; init; }
     public required long OneShotRepoBps { get; init; }
     public required string OneShotDisplay { get; init; }
+    public required long BidiPerturbBps { get; init; }
+    public required string BidiDisplay { get; init; }
     public required int EffectiveContextK { get; init; }
     public required string EffectiveContextDisplay { get; init; }
     public required long MeanThinkingTokensPerItem { get; init; }
@@ -456,6 +459,8 @@ public sealed class LeaderboardRow
             BfclDisplay = LiveTaskRow.FormatPct(e.BfclToolsBps),
             OneShotRepoBps = e.OneShotRepoBps,
             OneShotDisplay = LiveTaskRow.FormatPct(e.OneShotRepoBps),
+            BidiPerturbBps = e.BidiPerturbBps,
+            BidiDisplay = e.HasBidiPerturb ? LiveTaskRow.FormatPct(e.BidiPerturbBps) : "—",
             EffectiveContextK = e.EffectiveContextK,
             EffectiveContextDisplay = e.EffectiveContextK > 0 ? $"{e.EffectiveContextK}k" : "—",
             MeanThinkingTokensPerItem = e.MeanThinkingTokensPerItem,

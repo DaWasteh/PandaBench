@@ -674,6 +674,28 @@ internal sealed record RecordedSwitchCall(
     Dictionary<string, JsonElement> Settings,
     bool ForceRestart);
 
+internal sealed record RecordedResetCall(
+    string ModelId,
+    string? RuntimeId,
+    string? ProfileSlot,
+    string? ActiveRuntimeAtReset);
+
+internal sealed record RecordedPatchCall(
+    string ModelId,
+    string? RuntimeId,
+    string? ProfileSlot,
+    Dictionary<string, JsonElement> Values);
+
+internal sealed class MockScopeSettingsState
+{
+    public string ProfileSlot { get; set; } = "auto";
+    public int CtxSize { get; set; }
+    public string CacheK { get; set; } = "q8_0";
+    public string CacheV { get; set; } = "q8_0";
+    public string Reasoning { get; set; } = "auto";
+    public int ThinkBudget { get; set; } = -1;
+}
+
 internal sealed class MockAutoTunerServer : IAsyncDisposable
 {
     private readonly HttpListener _listener;
@@ -682,6 +704,9 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
     private readonly MockLlamaServer _llama;
     private readonly ConcurrentQueue<RecordedSwitchCall> _switchCalls = new();
     private readonly ConcurrentQueue<string> _resetModelIds = new();
+    private readonly ConcurrentQueue<RecordedResetCall> _resetCalls = new();
+    private readonly ConcurrentQueue<RecordedPatchCall> _patchCalls = new();
+    private readonly ConcurrentDictionary<string, MockScopeSettingsState> _scopeStates = new(StringComparer.OrdinalIgnoreCase);
     private int _stopCalls;
 
     private string _activeModelId;
@@ -691,10 +716,54 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
     private string _kvV = "f16";
     private int _activeCtxSize = 262_144;
     private string? _reasoningEffort;
+    private string? _managedBy = "api";
 
     public bool RejectSettingsWhileActive { get; init; }
     public bool RequireValuesSchemaForThinking { get; init; }
+    public bool ForkCustomSlotOnSwitch { get; init; }
     public string? InitialValuesReasoning { get; set; }
+    public string Version { get; set; } = "5.8.0";
+    public string KvUnified { get; set; } = "auto";
+    public bool KvUnifiedEffective { get; set; }
+    public int? EffectiveCtxPerSlot { get; set; }
+    public bool ParallelClamped { get; set; }
+    public int ParallelCount { get; set; } = 1;
+
+    public void SetManualServerState(string modelId, string runtimeId, int ctxSize)
+    {
+        _activeModelId = modelId;
+        _activeRuntimeId = runtimeId;
+        _activeCtxSize = ctxSize;
+        _isActive = true;
+        _managedBy = "manual";
+    }
+
+    public void ConfigureScopeState(
+        string modelId,
+        string runtimeId,
+        string profileSlot,
+        int ctxSize,
+        string cacheK = "q8_0",
+        string cacheV = "q8_0",
+        string reasoning = "auto",
+        int thinkBudget = -1)
+    {
+        _scopeStates[ScopeKey(modelId, runtimeId)] = new MockScopeSettingsState
+        {
+            ProfileSlot = profileSlot,
+            CtxSize = ctxSize,
+            CacheK = cacheK,
+            CacheV = cacheV,
+            Reasoning = reasoning,
+            ThinkBudget = thinkBudget
+        };
+    }
+
+    public MockScopeSettingsState? TryGetScopeState(string modelId, string runtimeId)
+        => _scopeStates.TryGetValue(ScopeKey(modelId, runtimeId), out var s) ? s : null;
+
+    private static string ScopeKey(string modelId, string? runtimeId)
+        => $"{modelId.Trim()}|{runtimeId?.Trim() ?? string.Empty}";
 
     public MockAutoTunerServer(MockLlamaServer llama, IReadOnlyList<MockAutoTunerModelDef> models)
     {
@@ -716,6 +785,8 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
 
     public IReadOnlyList<RecordedSwitchCall> SwitchCalls => _switchCalls.ToArray();
     public IReadOnlyList<string> ResetModelIds => _resetModelIds.ToArray();
+    public IReadOnlyList<RecordedResetCall> ResetCalls => _resetCalls.ToArray();
+    public IReadOnlyList<RecordedPatchCall> PatchCalls => _patchCalls.ToArray();
     public int StopCalls => Volatile.Read(ref _stopCalls);
 
     private async Task ServeLoopAsync(CancellationToken ct)
@@ -752,7 +823,7 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 {
                     status = "ok",
                     service = "autotuner",
-                    version = "5.7.1"
+                    version = Version
                 }).ConfigureAwait(false);
                 return;
             }
@@ -772,7 +843,9 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                         runnable = true,
                         default_runtime_id = "llama-vulkan",
                         quant = m.Quant,
-                        params_b = m.ParamsB
+                        params_b = m.ParamsB,
+                        available_loras = Array.Empty<string>(),
+                        lora_count = 0
                     }).ToList()
                 }).ConfigureAwait(false);
                 return;
@@ -837,6 +910,29 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 var segment = path["/api/v1/models/".Length..^"/settings".Length];
                 var modelId = Uri.UnescapeDataString(segment);
                 var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                var effRuntime = string.IsNullOrWhiteSpace(requestedRuntime) ? _activeRuntimeId : requestedRuntime;
+                if (_scopeStates.TryGetValue(ScopeKey(def.Id, effRuntime), out var scoped))
+                {
+                    await WriteJsonAsync(ctx.Response, 200, new
+                    {
+                        model_id = def.Id,
+                        model_name = def.Id,
+                        runtime_id = effRuntime,
+                        profile_slot = scoped.ProfileSlot,
+                        values = new
+                        {
+                            ctx = scoped.CtxSize,
+                            cache_k = scoped.CacheK,
+                            cache_v = scoped.CacheV,
+                            reasoning = scoped.Reasoning,
+                            think_budget = scoped.ThinkBudget
+                        },
+                        launch_options = new { ctx_size = scoped.CtxSize },
+                        capabilities = new { n_ctx_train = def.NCtxTrain }
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
                 var effectiveValues = InitialValuesReasoning is null
                     ? (object)new { ctx_size = def.DefaultContextWindow }
                     : new { ctx_size = def.DefaultContextWindow, reasoning = InitialValuesReasoning };
@@ -844,10 +940,96 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 {
                     model_id = def.Id,
                     model_name = def.Id,
-                    runtime_id = requestedRuntime ?? _activeRuntimeId,
+                    runtime_id = effRuntime,
                     values = effectiveValues,
                     launch_options = new { ctx_size = def.DefaultContextWindow },
                     capabilities = new { n_ctx_train = def.NCtxTrain }
+                }).ConfigureAwait(false);
+                return;
+            }
+
+            if (path.StartsWith("/api/v1/models/", StringComparison.OrdinalIgnoreCase)
+                && path.EndsWith("/settings", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(ctx.Request.HttpMethod, "PATCH", StringComparison.OrdinalIgnoreCase))
+            {
+                var segment = path["/api/v1/models/".Length..^"/settings".Length];
+                var modelId = Uri.UnescapeDataString(segment);
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                var runtimeId = root.TryGetProperty("runtime_id", out var rtEl) && rtEl.ValueKind == JsonValueKind.String
+                    ? rtEl.GetString()
+                    : _activeRuntimeId;
+                var profileSlot = root.TryGetProperty("profile_slot", out var psEl) && psEl.ValueKind == JsonValueKind.String
+                    ? psEl.GetString()
+                    : null;
+
+                var valuesDict = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                if (root.TryGetProperty("values", out var valsEl) && valsEl.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var p in valsEl.EnumerateObject())
+                    {
+                        if (string.Equals(p.Name, "thinking", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await WriteJsonAsync(ctx.Response, 400, new
+                            {
+                                error = new
+                                {
+                                    code = "invalid_request",
+                                    message = "Unknown setting key(s): thinking.",
+                                    type = "autotuner_control_error"
+                                }
+                            }).ConfigureAwait(false);
+                            return;
+                        }
+                        valuesDict[p.Name] = p.Value.Clone();
+                    }
+                    if (root.TryGetProperty("thinking", out var topThinkEl)
+                        && (topThinkEl.ValueKind is JsonValueKind.True or JsonValueKind.False))
+                    {
+                        valuesDict["thinking"] = topThinkEl.Clone();
+                    }
+                }
+                else
+                {
+                    foreach (var p in root.EnumerateObject())
+                    {
+                        if (p.Name is not ("runtime_id" or "profile_slot" or "restart" or "timeout_s"))
+                        {
+                            valuesDict[p.Name] = p.Value.Clone();
+                        }
+                    }
+                }
+
+                _patchCalls.Enqueue(new RecordedPatchCall(modelId, runtimeId, profileSlot, valuesDict));
+
+                var effRt = string.IsNullOrWhiteSpace(runtimeId) ? _activeRuntimeId : runtimeId;
+                var state = _scopeStates.GetOrAdd(ScopeKey(modelId, effRt), _ =>
+                {
+                    var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                    return new MockScopeSettingsState { CtxSize = def.DefaultContextWindow };
+                });
+                if (!string.IsNullOrWhiteSpace(profileSlot)) state.ProfileSlot = profileSlot!;
+                if (valuesDict.TryGetValue("ctx", out var ctxEl) && ctxEl.TryGetInt32(out var ctxV)) state.CtxSize = ctxV;
+                if (valuesDict.TryGetValue("ctx_size", out var ctxSizeEl) && ctxSizeEl.TryGetInt32(out var ctxSizeV)) state.CtxSize = ctxSizeV;
+                if (valuesDict.TryGetValue("cache_k", out var ckEl) && ckEl.ValueKind == JsonValueKind.String) state.CacheK = ckEl.GetString() ?? state.CacheK;
+                if (valuesDict.TryGetValue("cache_v", out var cvEl) && cvEl.ValueKind == JsonValueKind.String) state.CacheV = cvEl.GetString() ?? state.CacheV;
+                if (valuesDict.TryGetValue("reasoning", out var rEl) && rEl.ValueKind == JsonValueKind.String) state.Reasoning = rEl.GetString() ?? state.Reasoning;
+                if (valuesDict.TryGetValue("think_budget", out var tbEl) && tbEl.TryGetInt32(out var tbV)) state.ThinkBudget = tbV;
+
+                await WriteJsonAsync(ctx.Response, 200, new
+                {
+                    model_id = modelId,
+                    runtime_id = effRt,
+                    profile_slot = state.ProfileSlot,
+                    values = new
+                    {
+                        ctx = state.CtxSize,
+                        cache_k = state.CacheK,
+                        cache_v = state.CacheV,
+                        reasoning = state.Reasoning,
+                        think_budget = state.ThinkBudget
+                    }
                 }).ConfigureAwait(false);
                 return;
             }
@@ -858,7 +1040,35 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
             {
                 var segment = path["/api/v1/models/".Length..^"/settings/reset".Length];
                 var modelId = Uri.UnescapeDataString(segment);
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                string? runtimeId = null;
+                string? profileSlot = null;
+                if (!string.IsNullOrWhiteSpace(body))
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("runtime_id", out var rEl) && rEl.ValueKind == JsonValueKind.String)
+                        runtimeId = rEl.GetString();
+                    if (doc.RootElement.TryGetProperty("profile_slot", out var pEl) && pEl.ValueKind == JsonValueKind.String)
+                        profileSlot = pEl.GetString();
+                }
+
                 _resetModelIds.Enqueue(modelId);
+                _resetCalls.Enqueue(new RecordedResetCall(modelId, runtimeId, profileSlot, _activeRuntimeId));
+
+                var effRt = string.IsNullOrWhiteSpace(runtimeId) ? _activeRuntimeId : runtimeId;
+                if (_scopeStates.TryGetValue(ScopeKey(modelId, effRt), out var state)
+                    && (string.IsNullOrWhiteSpace(profileSlot) || !profileSlot.StartsWith("custom", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var def = Models.FirstOrDefault(m => string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase)) ?? Models[0];
+                    if (string.IsNullOrWhiteSpace(profileSlot))
+                    {
+                        state.ProfileSlot = "auto";
+                        state.CtxSize = def.DefaultContextWindow;
+                        state.Reasoning = "auto";
+                        state.ThinkBudget = -1;
+                    }
+                }
+
                 await WriteJsonAsync(ctx.Response, 200, new { model_id = modelId, restarted = false }).ConfigureAwait(false);
                 return;
             }
@@ -901,6 +1111,7 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 _activeModelId = def.Id;
                 _activeRuntimeId = string.IsNullOrWhiteSpace(runtimeId) ? "llama-vulkan" : runtimeId;
                 _isActive = true;
+                _managedBy = "api";
                 _activeCtxSize = settingsDict.TryGetValue("ctx_size", out var cEl) && cEl.TryGetInt32(out var patchedCtx)
                     ? patchedCtx
                     : (settingsDict.TryGetValue("ctx", out var c2El) && c2El.TryGetInt32(out var patchedCtx2) ? patchedCtx2 : def.DefaultContextWindow);
@@ -919,6 +1130,29 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                     InitialValuesReasoning = _reasoningEffort;
                 }
 
+                if (_scopeStates.TryGetValue(ScopeKey(def.Id, _activeRuntimeId), out var scopedState))
+                {
+                    if (settingsDict.Count > 0)
+                    {
+                        if (ForkCustomSlotOnSwitch && scopedState.ProfileSlot.StartsWith("custom", StringComparison.OrdinalIgnoreCase))
+                        {
+                            scopedState.ProfileSlot = "custom2";
+                        }
+
+                        if (settingsDict.ContainsKey("ctx_size") || settingsDict.ContainsKey("ctx"))
+                        {
+                            scopedState.CtxSize = _activeCtxSize;
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(_reasoningEffort))
+                        {
+                            scopedState.Reasoning = _reasoningEffort;
+                        }
+                    }
+
+                    _activeCtxSize = scopedState.CtxSize;
+                }
+
                 _llama.ModelId = def.Id;
                 _llama.ModelFtype = def.Quant;
                 _llama.ContextSize = _activeCtxSize;
@@ -931,11 +1165,51 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
                 return;
             }
 
+            if (string.Equals(path, "/api/v1/lora-adapters", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+                {
+                    await WriteJsonAsync(ctx.Response, 200, new { status = "ready", active_model = _activeModelId, lora_adapters = Array.Empty<object>(), available_loras = Array.Empty<object>() }).ConfigureAwait(false);
+                    return;
+                }
+
+                await WriteJsonAsync(ctx.Response, 200, new { status = "ready", active_model = _activeModelId, lora_adapters = Array.Empty<object>(), available_loras = Array.Empty<object>() }).ConfigureAwait(false);
+                return;
+            }
+
             if (string.Equals(path, "/api/v1/stop", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(ctx.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
             {
+                var body = await ReadBodyAsync(ctx.Request).ConfigureAwait(false);
+                var force = false;
+                if (!string.IsNullOrWhiteSpace(body))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(body);
+                        if (doc.RootElement.TryGetProperty("force", out var fEl) && fEl.ValueKind == JsonValueKind.True)
+                        {
+                            force = true;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore empty/malformed stop body.
+                    }
+                }
+
+                if (_isActive && string.Equals(_managedBy, "manual", StringComparison.OrdinalIgnoreCase) && !force)
+                {
+                    await WriteJsonAsync(ctx.Response, 409, new
+                    {
+                        error = new { code = "manual_server_protected", message = "Manual GUI server is protected; send {\"force\": true} to stop." }
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
                 Interlocked.Increment(ref _stopCalls);
                 _isActive = false;
+                _managedBy = null;
                 await WriteJsonAsync(ctx.Response, 200, new { stopped = true }).ConfigureAwait(false);
                 return;
             }
@@ -968,6 +1242,7 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
             backend_url = _isActive ? _llama.BaseUrl : null,
             active_runtime = _isActive ? _activeRuntimeId : null,
             default_runtime_id = "llama-vulkan",
+            managed_by = _isActive ? _managedBy : null,
             pid = _isActive ? Environment.ProcessId : (int?)null,
             runtime = new
             {
@@ -993,8 +1268,13 @@ internal sealed class MockAutoTunerServer : IAsyncDisposable
             launch = new
             {
                 ctx_size = _activeCtxSize,
+                effective_ctx_per_slot = EffectiveCtxPerSlot ?? _activeCtxSize,
                 kv_type_k = _kvK,
                 kv_type_v = _kvV,
+                kv_unified = KvUnified,
+                kv_unified_effective = KvUnifiedEffective,
+                parallel = ParallelCount,
+                parallel_clamped = ParallelClamped,
                 flash_attention = "on",
                 reasoning_effort = _reasoningEffort
             }

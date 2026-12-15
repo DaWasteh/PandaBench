@@ -21,7 +21,9 @@ internal static class Program
             ("Ruler_32k_To_512k_Generation_And_Dual_Context_Ceiling_AntiOom", TestRulerAndDualCeilingAsync),
             ("Bfcl_AllSixCategories_Hungarian_Abstention_Sandbox", TestBfclAllCategoriesAsync),
             ("OneShot_Gates_Msvc_And_HeadlessCdp", TestOneShotGatesAndLiveVerifiersAsync),
-            ("ReasoningLevels_WireProtocol_Sweep_AutoTunerCampaign_Pareto_And_Html", TestReasoningSweepCampaignParetoHtmlAsync)
+            ("ReasoningLevels_WireProtocol_Sweep_AutoTunerCampaign_Pareto_And_Html", TestReasoningSweepCampaignParetoHtmlAsync),
+            ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
+            ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync)
         };
 
         var passed = 0;
@@ -89,13 +91,15 @@ internal static class Program
         TestAssert.True(validation.LoadedSuite is not null, "LoadedSuite must not be null.");
 
         var suite = validation.LoadedSuite!;
-        TestAssert.Equal(70, suite.TotalFullTasks, "TotalFullTasks");
-        TestAssert.Equal(29, suite.TotalQuickTasks, "TotalQuickTasks");
-        TestAssert.Equal(4, suite.Manifest.Pillars.Count, "Manifest pillars count");
+        TestAssert.Equal(86, suite.TotalFullTasks, "TotalFullTasks");
+        TestAssert.Equal(37, suite.TotalQuickTasks, "TotalQuickTasks");
+        TestAssert.Equal(5, suite.Manifest.Pillars.Count, "Manifest pillars count");
         TestAssert.Equal(16, suite.CodeHybrid.Tasks.Count, "CodeHybrid task count");
         TestAssert.Equal(24, suite.RulerCtx.TaskMatrix.Count, "RulerCtx task count");
         TestAssert.Equal(24, suite.BfclTools.Scenarios.Count, "BfclTools scenario count");
         TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count, "OneShotRepo task count");
+        TestAssert.Equal(16, suite.BidiPerturb.Quartets.Count, "BidiPerturb quartet count");
+        TestAssert.Equal(8, suite.BidiPerturb.Quartets.Count(q => q.QuickSubset), "BidiPerturb quick quartet count");
 
         foreach (var task in suite.OneShotRepo.Tasks)
         {
@@ -701,6 +705,8 @@ internal static class Program
         TestAssert.Contains(html, "data:image/png;base64,", "comparison.html must embed Base64 PandaBench.png");
         TestAssert.Contains(html, "32k", "comparison.html must include 32k RULER label");
         TestAssert.Contains(html, "512k", "comparison.html must include 512k RULER label");
+        TestAssert.Contains(html, "skipped_model", "comparison.html must distinguish skipped_model markers cleanly from untested quick tiers");
+        TestAssert.Contains(html, "skipped_server", "comparison.html must distinguish skipped_server markers cleanly from untested quick tiers");
         TestAssert.Contains(html, "Pareto", "comparison.html must include Pareto section");
         TestAssert.Contains(html, "Sweet-Spot", "comparison.html must include Sweet-Spot marker");
         TestAssert.True(!Regex.IsMatch(html, @"https?://", RegexOptions.IgnoreCase),
@@ -820,5 +826,372 @@ internal static class Program
         TestAssert.Equal("auto", autoSwitch.Settings["reasoning"].GetString() ?? string.Empty, "Default level must restore reasoning='auto' from stuck 'off'");
         TestAssert.Equal("off", strictResult.CompletedRuns[0].EffectiveReasoningLevel, "Strict item 1 effective reasoning");
         TestAssert.Equal("default", strictResult.CompletedRuns[1].EffectiveReasoningLevel, "Strict item 2 effective reasoning after auto restore");
+
+        // Part H: Cross-runtime scope isolation (vulkan 'auto' -> hip 'custom1' 1048576) with forked slot cleanup.
+        var hybridModels = new[]
+        {
+            new MockAutoTunerModelDef("model-1m-Q8_0", "Q8_0", 32.0, DefaultContextWindow: 131_072, NCtxTrain: 1_048_576)
+        };
+        await using var crossRtAutoTuner = new MockAutoTunerServer(mockLlama, hybridModels)
+        {
+            RequireValuesSchemaForThinking = true,
+            ForkCustomSlotOnSwitch = true
+        };
+        crossRtAutoTuner.ConfigureScopeState("model-1m-Q8_0", "llama-vulkan", "auto", 131_072, "q8_0", "q8_0", "auto", -1);
+        crossRtAutoTuner.ConfigureScopeState("model-1m-Q8_0", "llama-hip", "custom1", 1_048_576, "q8_0", "q8_0", "auto", -1);
+
+        var crossRtArchive = Path.Combine(tempDir, "campaign-crossrt", "BenchmarkArchive");
+        var crossRtResult = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = crossRtAutoTuner.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["model-1m-Q8_0"],
+            SelectedRuntimeIds = ["llama-vulkan", "llama-hip"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off"],
+            ResetModelSettingsAfterSweep = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = crossRtArchive,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(2, crossRtResult.CompletedRuns.Count, "Cross-runtime campaign must complete vulkan and hip runs");
+        TestAssert.True(
+            crossRtAutoTuner.ResetCalls.Any(r =>
+                string.Equals(r.RuntimeId, "llama-vulkan", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(r.ProfileSlot)
+                && string.Equals(r.ActiveRuntimeAtReset, "llama-vulkan", StringComparison.OrdinalIgnoreCase)),
+            "Vulkan 'auto' scope must be reset BEFORE stopping/switching away from llama-vulkan");
+        TestAssert.True(
+            crossRtAutoTuner.ResetCalls.Any(r =>
+                string.Equals(r.RuntimeId, "llama-hip", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.ProfileSlot, "custom2", StringComparison.OrdinalIgnoreCase)),
+            "Forked temporary slot 'custom2' on llama-hip must be reset before restoring custom1");
+        TestAssert.True(
+            !crossRtAutoTuner.ResetCalls.Any(r =>
+                string.Equals(r.RuntimeId, "llama-hip", StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(r.ProfileSlot) || string.Equals(r.ProfileSlot, "custom1", StringComparison.OrdinalIgnoreCase))),
+            "Blind /settings/reset must NEVER target llama-hip custom1 slot");
+
+        var hipRestoredState = crossRtAutoTuner.TryGetScopeState("model-1m-Q8_0", "llama-hip");
+        TestAssert.True(hipRestoredState is not null, "llama-hip scope state must exist");
+        TestAssert.Equal("custom1", hipRestoredState!.ProfileSlot, "llama-hip must re-select custom1 after campaign");
+        TestAssert.Equal(1_048_576, hipRestoredState.CtxSize, "llama-hip custom1 ctx=1048576 must remain intact");
+        TestAssert.Equal("auto", hipRestoredState.Reasoning, "llama-hip custom1 reasoning='auto' must be restored");
+
+        // Part I: Intra-custom1 sweep ('off' -> 'default') preserves custom1 (1048576) and restores reasoning='auto' mid-sweep.
+        await using var customSweepAutoTuner = new MockAutoTunerServer(mockLlama, hybridModels)
+        {
+            RequireValuesSchemaForThinking = true,
+            ForkCustomSlotOnSwitch = false
+        };
+        customSweepAutoTuner.ConfigureScopeState("model-1m-Q8_0", "llama-hip", "custom1", 1_048_576, "q8_0", "q8_0", "auto", -1);
+
+        var customSweepArchive = Path.Combine(tempDir, "campaign-customsweep", "BenchmarkArchive");
+        var customSweepResult = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = customSweepAutoTuner.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["model-1m-Q8_0"],
+            SelectedRuntimeIds = ["llama-hip"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off", "default"],
+            ResetModelSettingsAfterSweep = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = customSweepArchive,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(2, customSweepResult.CompletedRuns.Count, "Intra-custom1 sweep must complete both off and default runs");
+        TestAssert.Equal(0, customSweepAutoTuner.ResetCalls.Count, "Intra-custom1 sweep without fork must NEVER call /settings/reset");
+        TestAssert.True(
+            customSweepAutoTuner.PatchCalls.Any(p =>
+                string.Equals(p.RuntimeId, "llama-hip", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(p.ProfileSlot, "custom1", StringComparison.OrdinalIgnoreCase)
+                && p.Values.TryGetValue("ctx", out var cEl) && cEl.GetInt32() == 1_048_576
+                && p.Values.TryGetValue("reasoning", out var rEl) && rEl.GetString() == "auto"),
+            "Intra-custom1 sweep must restore custom1 ctx=1048576 and reasoning='auto' via PATCH before 'default' item");
+        TestAssert.True(customSweepAutoTuner.SwitchCalls[1].ForceRestart, "Switch after mid-sweep restore must forceRestart llama-server cleanly");
+        TestAssert.Equal("off", customSweepResult.CompletedRuns[0].EffectiveReasoningLevel, "Custom1 item 1 effective reasoning");
+        TestAssert.Equal("default", customSweepResult.CompletedRuns[1].EffectiveReasoningLevel, "Custom1 item 2 effective reasoning");
+        var finalCustomState = customSweepAutoTuner.TryGetScopeState("model-1m-Q8_0", "llama-hip")!;
+        TestAssert.Equal("custom1", finalCustomState.ProfileSlot, "Final custom1 slot preserved");
+        TestAssert.Equal(1_048_576, finalCustomState.CtxSize, "Final custom1 ctx=1048576 preserved");
+        TestAssert.Equal("auto", finalCustomState.Reasoning, "Final custom1 reasoning='auto' preserved");
     }
+
+    private static async Task TestBidiPerturbAndAugmentAsync(string tempDir)
+    {
+        // 1. Unit checks for ScoringKernel canonical gate & diagnostic rates.
+        TestAssert.Equal(0L, ScoringKernel.ScoreQuartetItem(false, true, true, true), "Canonical fwd failure gates quartet item to 0");
+        TestAssert.Equal(10_000L, ScoringKernel.ScoreQuartetItem(true, true, true, true), "All four legs passing -> 10000");
+        TestAssert.Equal(5_000L, ScoringKernel.ScoreQuartetItem(true, true, false, false), "fwd+inv only -> 5000");
+
+        var unitOutcomes = new QuartetOutcome[]
+        {
+            new(1, true, true, true, true),
+            new(2, true, false, true, false),
+            new(3, false, true, true, true),
+            new(4, true, true, false, true)
+        };
+        TestAssert.Equal(7_500L, ScoringKernel.CanonicalForwardBps(unitOutcomes), "CanonicalForwardBps 3/4");
+        TestAssert.Equal(6_667L, ScoringKernel.CondBidirectionalBps(unitOutcomes), "CondBidirectionalBps 2/3");
+        TestAssert.Equal(6_667L, ScoringKernel.CondFlipSensitivityBps(unitOutcomes), "CondFlipSensitivityBps 2/3");
+        TestAssert.Equal(3_333L, ScoringKernel.CondFalseFlipRateBps(unitOutcomes), "CondFalseFlipRateBps 1/3");
+
+        // 2. Answer verifier across int, string, string_set + inline <thought> stripping.
+        var intParsed = BidiPerturbEvaluator.VerifyLegOutput("<thought>reasoning step</thought>\n```json\n{\"answer\": 55}\n```", "int", "55");
+        TestAssert.True(intParsed.Passed, "Bidi int parser with <thought> + fence must pass");
+        var setParsed = BidiPerturbEvaluator.VerifyLegOutput("{\"answer\": [\"S-K2\", \"M-B1\", \"S-K1\"]}", "string_set", "[\"M-B1\", \"S-K1\", \"S-K2\"]");
+        TestAssert.True(setParsed.Passed, "Bidi string_set order-invariant parser must pass");
+        var strParsed = BidiPerturbEvaluator.VerifyLegOutput("{\"answer\": \"audit\"}", "string", "AUDIT");
+        TestAssert.True(strParsed.Passed, "Bidi string parser case-insensitive pass");
+
+        // 3. Evaluate Full (16 quartets = 64 shuffled prompts) -> 10,000 bps and shuffled request order.
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: false).ConfigureAwait(false);
+
+        await using var mockLlama = new MockLlamaServer { ModelId = "Qwen3-32B-Q8_0" };
+        mockLlama.ChatResponder = TestFixtures.CreateBidiPerturbResponder(suite.BidiPerturb);
+
+        var fullEval = await BidiPerturbEvaluator.EvaluateAsync(
+            suite.BidiPerturb,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                SuiteProfile = SuiteProfileKind.OfficialFull,
+                Seed = 20261214
+            },
+            new LlamaCppClient(BenchmarkDefaults.OfficialRequestTimeout)).ConfigureAwait(false);
+
+        TestAssert.Equal(16, fullEval.Summary.ExecutedItems, "Full BidiPerturb item count");
+        TestAssert.Equal(64, mockLlama.ChatRequests.Count, "Full BidiPerturb shuffled chat request count");
+        TestAssert.Equal(10_000L, fullEval.Summary.ScoreBps, "Full BidiPerturb oracle score");
+        TestAssert.Equal(10_000L, fullEval.Diagnostics.CondFlipSensitivityBps, "Full BidiPerturb CondFlipSensitivityBps");
+        TestAssert.Equal(0L, fullEval.Diagnostics.CondFalseFlipRateBps, "Full BidiPerturb CondFalseFlipRateBps");
+
+        // Confirm first 4 requests are NOT all the exact same quartet in FWD/INV/CF/ISO sequence.
+        var first4ContainNonEt01 = mockLlama.ChatRequests.Take(4).Any(r =>
+            !string.Equals(r.UserPrompt.Trim(), suite.BidiPerturb.Quartets[0].FwdPrompt.Trim(), StringComparison.Ordinal)
+            && !string.Equals(r.UserPrompt.Trim(), suite.BidiPerturb.Quartets[0].InvPrompt.Trim(), StringComparison.Ordinal)
+            && !string.Equals(r.UserPrompt.Trim(), suite.BidiPerturb.Quartets[0].CfPrompt.Trim(), StringComparison.Ordinal)
+            && !string.Equals(r.UserPrompt.Trim(), suite.BidiPerturb.Quartets[0].IsoPrompt.Trim(), StringComparison.Ordinal));
+        TestAssert.True(first4ContainNonEt01, "Shuffled evaluation must mix quartet legs rather than asking one quartet sequentially");
+
+        // 4. Quick subset with injected fwd gate failure on BP-ET-01 and false-flip on BP-SC-06.
+        mockLlama.ClearRecordedRequests();
+        mockLlama.ChatResponder = TestFixtures.CreateBidiPerturbResponder(suite.BidiPerturb, (q, leg, exp) =>
+        {
+            if (q.Id == "BP-ET-01" && leg == "FWD") return "{\"answer\": 9999}";
+            if (q.Id == "BP-SC-06" && leg == "ISO") return "{\"answer\": 9999}";
+            return q.AnswerType == "string_set" || q.AnswerType == "int"
+                ? $"{{\"answer\": {exp}}}"
+                : $"{{\"answer\": {JsonSerializer.Serialize(exp)}}}";
+        });
+
+        var quickFault = await BidiPerturbEvaluator.EvaluateAsync(
+            suite.BidiPerturb,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                Seed = 12345
+            },
+            new LlamaCppClient(BenchmarkDefaults.OfficialRequestTimeout)).ConfigureAwait(false);
+        TestAssert.Equal(8, quickFault.Summary.ExecutedItems, "Quick BidiPerturb item count");
+        TestAssert.Equal(0L, quickFault.Diagnostics.Quartets.First(q => q.QuartetId == "BP-ET-01").ItemScoreBps, "BP-ET-01 fwd failure must gate item to 0");
+        TestAssert.Equal(8750L, quickFault.Diagnostics.CanonicalForwardBps, "7/8 fwd pass -> 8750 bps");
+        TestAssert.True(quickFault.Diagnostics.CondFalseFlipRateBps > 0, "Injected ISO failure must raise CondFalseFlipRateBps");
+
+        // 5. Augment an existing 4-pillar QuickScreening archive record in place with bidi_perturb.
+        var bfclByPrompt = suite.BfclTools.Scenarios.ToDictionary(s => s.Prompt.Trim(), StringComparer.Ordinal);
+        var bfclResponder = TestFixtures.CreateBfclResponder(suite.BfclTools);
+        var bidiResponder = TestFixtures.CreateBidiPerturbResponder(suite.BidiPerturb);
+        mockLlama.ChatResponder = (req, root) =>
+            bfclByPrompt.ContainsKey(req.UserPrompt.Trim()) ? bfclResponder(req, root) : bidiResponder(req, root);
+
+        var augRoot = Path.Combine(tempDir, "aug_data");
+        var augPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = augRoot
+        });
+
+        var initial4Run = await BenchmarkRunner.RunSingleAsync(new BenchmarkOptions
+        {
+            ServerUrl = mockLlama.BaseUrl,
+            Model = mockLlama.ModelId,
+            SuiteProfile = SuiteProfileKind.QuickScreening,
+            EnabledPillars = [PillarId.RulerCtx, PillarId.BfclTools],
+            AssetDirectory = augPaths.AssetRoot,
+            ArchiveDirectory = augPaths.ArchiveRoot,
+            ToolchainOverride = toolchain
+        }).ConfigureAwait(false);
+
+        var preRecords = ArchiveStore.LoadFromDirectory(augPaths.ArchiveRoot);
+        TestAssert.Equal(1, preRecords.Count, "Pre-augment archive count");
+        TestAssert.False(preRecords[0].PillarScores.ContainsKey(PillarId.BidiPerturb), "Pre-augment must lack bidi_perturb");
+
+        var updatedRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+            preRecords[0],
+            PillarId.BidiPerturb,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                AssetDirectory = augPaths.AssetRoot,
+                ArchiveDirectory = augPaths.ArchiveRoot
+            },
+            augPaths).ConfigureAwait(false);
+
+        var postRecords = ArchiveStore.LoadFromDirectory(augPaths.ArchiveRoot);
+        TestAssert.Equal(1, postRecords.Count, "Augment must replace archive file in place without duplicating records");
+        TestAssert.Equal(initial4Run.RecordId, postRecords[0].RecordId, "Augment must preserve original RecordId");
+        TestAssert.True(postRecords[0].PillarScores.ContainsKey(PillarId.BidiPerturb), "Post-augment archive must include bidi_perturb");
+        TestAssert.Equal(10_000L, updatedRec.PillarScores[PillarId.BidiPerturb].ScoreBps, "Augmented bidi_perturb score");
+        TestAssert.True(updatedRec.BidiPerturbDiagnostics is not null && updatedRec.BidiPerturbDiagnostics.TotalQuartets == 8, "Augmented Quick run must have 8 quartets diagnostics");
+
+        var htmlReport = await File.ReadAllTextAsync(Path.Combine(augPaths.ArchiveRoot, "_reports", "comparison.html")).ConfigureAwait(false);
+        TestAssert.Contains(htmlReport, "BidiFlip", "comparison.html must include BidiFlip column");
+        TestAssert.Contains(htmlReport, "#f43f5e", "comparison.html must include bidi_perturb rose bar color");
+
+        // 6. Verify inline reasoning tag extraction across Mistral [THINK]...[/THINK] and Gemma-4 <|channel>thought...<channel|>.
+        var (mistralOut, mistralThink) = LenientJsonRepair.ExtractInlineThinkBlocks("[THINK]Candidate {\"answer\": 999} discarded.[/THINK]\n{\"answer\": 55}");
+        TestAssert.Equal("{\"answer\": 55}", mistralOut, "Ministral [THINK] block stripped cleanly");
+        TestAssert.Contains(mistralThink, "999", "Ministral inline reasoning preserved");
+        var mistralVerdict = BidiPerturbEvaluator.VerifyLegOutput(mistralOut, "int", "55", truncatedInThinking: false);
+        TestAssert.True(mistralVerdict.Passed, "Verified clean answer after stripping Ministral [THINK]");
+
+        var (gemmaOut, gemmaThink) = LenientJsonRepair.ExtractInlineThinkBlocks("<|channel>thought\nWait {\"answer\": 12} is wrong.\n<channel|>{\"answer\": 42}");
+        TestAssert.Equal("{\"answer\": 42}", gemmaOut, "Gemma-4 <|channel>thought block stripped cleanly");
+        TestAssert.Contains(gemmaThink, "Wait", "Gemma-4 inline thought preserved");
+    }
+
+    private static async Task TestAutoTunerV580CompatibilityAsync(string tempDir)
+    {
+        // 1. extra_high normalization & H1 runtime resolution priority.
+        TestAssert.Equal("xhigh", ReasoningLevel.Normalize("extra_high"), "Normalize extra_high");
+        TestAssert.Equal("xhigh", ReasoningLevel.Normalize("extra-high"), "Normalize extra-high");
+
+        var sampleRuntimes = new[]
+        {
+            new AutoTunerRuntime { Id = "2b-b12303-hip-llama-cpp", Label = "2b_b12303_hip_llama.cpp", Backend = "hip", BuildInfo = "b12303-ba8becbe8", Available = true },
+            new AutoTunerRuntime { Id = "b12000-hip-llama-cpp", Label = "llama.cpp HIP b12000", Backend = "hip", BuildNumber = 12000, Available = true },
+            new AutoTunerRuntime { Id = "b13267_hip_llama.cpp", Label = "llama.cpp HIP b13267", Backend = "hip", BuildInfo = "b13267-fe1563f36", Available = true },
+            new AutoTunerRuntime { Id = "b13267-vulkan-llama-cpp", Label = "b13267_vulkan_llama.cpp", Backend = "vulkan", BuildInfo = "b13267-fe1563f36", Available = true, IsDefault = true }
+        };
+        TestAssert.Equal("b13267_hip_llama.cpp", CampaignRunner.ResolveRuntimeId("b13267-hip", null, sampleRuntimes), "H1 normalized prefix match must beat generic backend");
+        TestAssert.Equal("b12000-hip-llama-cpp", CampaignRunner.ResolveRuntimeId("b12000-hip", null, sampleRuntimes), "H1 specific older build must stay pinned");
+        TestAssert.Equal("b13267_hip_llama.cpp", CampaignRunner.ResolveRuntimeId("hip", null, sampleRuntimes), "Generic hip shorthand picks paired default/latest build rather than 2b-b12303");
+        TestAssert.Equal("k99_missing_hip", CampaignRunner.ResolveRuntimeId("k99_missing_hip", null, sampleRuntimes), "H1 missing specific build must not silently map to another build");
+
+        var sampleCatalog = new[]
+        {
+            new AutoTunerModel { Id = "swift-qwen4-35b-a3b-gsq-rco-iq3_s--89440e7840", Name = "Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S" },
+            new AutoTunerModel { Id = "vibecoder-20b-rl1-0-moe-mxfp4--fdea5a1703", Name = "VibeCoder-20b-RL1.0-MOE-MXFP4" }
+        };
+        TestAssert.Equal("swift-qwen4-35b-a3b-gsq-rco-iq3_s--89440e7840", CampaignRunner.ResolveCatalogModel("Swift-Qwen4-35B-A3B-GSQ-RCO", sampleCatalog), "ResolveCatalogModel stem prefix");
+        TestAssert.Equal("vibecoder-20b-rl1-0-moe-mxfp4--fdea5a1703", CampaignRunner.ResolveCatalogModel("VibeCoder-20b-RL1.0-MOE-MXFP4", sampleCatalog), "ResolveCatalogModel dot/dash normalized exact stem");
+
+        // 2. Mock AutoTuner v5.8.0 manual server protection, EffectiveCtxPerSlot, LoRA wrapper, reasoning_budget=0 on off, and StopServerWhenDone=false cleanup.
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: false).ConfigureAwait(false);
+        var bfclResponder = TestFixtures.CreateBfclResponder(suite.BfclTools);
+
+        await using var mockLlama = new MockLlamaServer { ModelId = "model-a-Q8_0" };
+        mockLlama.ChatResponder = bfclResponder;
+
+        var models = new[]
+        {
+            new MockAutoTunerModelDef("model-a-Q8_0", "Q8_0", 20.0, DefaultContextWindow: 262_144, NCtxTrain: 262_144),
+            new MockAutoTunerModelDef("model-b-Q8_0", "Q8_0", 20.0, DefaultContextWindow: 262_144, NCtxTrain: 262_144)
+        };
+        await using var mockAt = new MockAutoTunerServer(mockLlama, models)
+        {
+            KvUnified = "on",
+            KvUnifiedEffective = true,
+            EffectiveCtxPerSlot = 196_608,
+            ParallelCount = 2,
+            ParallelClamped = false
+        };
+        mockAt.SetManualServerState("model-a-Q8_0", "llama-vulkan", 262_144);
+
+        using (var atClient = new AutoTunerClient(new AutoTunerConnection { BaseUrl = mockAt.BaseUrl, Source = "test" }))
+        {
+            var st = await atClient.GetStatusAsync().ConfigureAwait(false);
+            TestAssert.True(st.IsManualServer, "Mock status must report IsManualServer=true");
+            var rt = st.ToRuntimeInfo("5.8.0", models[0].ToCatalogStubOrNull());
+            TestAssert.Equal(196_608, rt.EffectiveContextPerSlot, "EffectiveContextPerSlot mapped from launch");
+            TestAssert.Equal(true, rt.KvUnifiedEffective, "KvUnifiedEffective mapped from launch");
+            TestAssert.Equal("manual", rt.ManagedBy, "ManagedBy mapped from status");
+
+            var loras = await atClient.GetLoraAdaptersAsync().ConfigureAwait(false);
+            TestAssert.True(loras.LoraAdapters is not null && loras.LoraAdapters.Count == 0, "GetLoraAdaptersAsync succeeds on v5.8.0");
+
+            var blocked409 = false;
+            try
+            {
+                await atClient.StopAsync(force: false).ConfigureAwait(false);
+            }
+            catch (AutoTunerApiException ex) when (ex.Status == 409)
+            {
+                blocked409 = true;
+            }
+            TestAssert.True(blocked409, "StopAsync without force on manual server must receive HTTP 409 manual_server_protected");
+        }
+
+        // Now run CampaignRunner with ForceStopManualServer = true, reasoning_sweep = ["off"], StopServerWhenDone = false, ResetModelSettingsAfterSweep = true.
+        var archiveDir = Path.Combine(tempDir, "at580_archive", "BenchmarkArchive");
+        var campResult = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = mockAt.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["model-b-Q8_0"],
+            SelectedRuntimeIds = ["llama-hip"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off"],
+            ResetModelSettingsAfterSweep = true,
+            StopServerWhenDone = false,
+            ForceStopManualServer = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = archiveDir,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(1, campResult.CompletedRuns.Count, "AutoTuner v5.8.0 campaign run count");
+        TestAssert.Equal(196_608, campResult.CompletedRuns[0].OptionsSnapshot.RequestedContextSize, "Campaign must propagate EffectiveCtxPerSlot to RequestedContextSize");
+        TestAssert.True(mockAt.SwitchCalls[0].Settings.TryGetValue("reasoning_budget", out var rbEl) && rbEl.GetInt32() == 0,
+            "M8: 'off' reasoning must send reasoning_budget=0");
+        TestAssert.Equal(1, mockAt.StopCalls, "StopServerWhenDone=false must NOT trigger extra stop during finally restore after initial force-stop");
+    }
+}
+
+internal static class MockAutoTunerModelDefTestExt
+{
+    public static AutoTunerModel? ToCatalogStubOrNull(this MockAutoTunerModelDef def) => new()
+    {
+        Id = def.Id,
+        Name = def.Id,
+        ContextWindow = def.DefaultContextWindow,
+        Quant = def.Quant
+    };
 }

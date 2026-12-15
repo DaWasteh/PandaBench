@@ -5,21 +5,21 @@
 <h1 align="center">PandaBench</h1>
 
 <p align="center">
-  <strong>Wissenschaftliche Multi-Pillar-Benchmark-Suite für lokale LLMs (OpenAI-kompatibel / <code>llama-server</code> / AutoTuner v5.7.x)</strong>
+  <strong>Wissenschaftliche Multi-Pillar-Benchmark-Suite für lokale LLMs (OpenAI-kompatibel / <code>llama-server</code> / AutoTuner v5.8.0)</strong>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-emerald.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Formal_Verification-Lean_4.36-blue" alt="Lean 4.36" />
-  <img src="https://img.shields.io/badge/Suite-pandabench--v1_(70_Tasks)-teal" alt="pandabench-v1" />
+  <img src="https://img.shields.io/badge/Suite-pandabench--v1_(86_Tasks)-teal" alt="pandabench-v1" />
 </p>
 
 ---
 
 ## Überblick
 
-**PandaBench v0.1.0** misst die reale Engineering-, Langkontext-, Tool-Calling- und One-Shot-Repo-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.7.x) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **Reasoning-Level-Sweeps & Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
+**PandaBench v0.1.0** misst die reale Engineering-, Langkontext-, Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **Reasoning-Level-Sweeps & Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
 
 ### Orthogonalität zum `SuperCalc Sicherheitsbenchmark`
 
@@ -27,25 +27,26 @@ PandaBench ist bewusst **orthogonal** zum *SuperCalc Sicherheitsbenchmark* konzi
 
 | Dimension | `SuperCalc Sicherheitsbenchmark` | `PandaBench (pandabench-v1)` |
 | :--- | :--- | :--- |
-| **Fokus** | Sicherheit, Jailbreak-Resistenz, Guardrails, Policy-Compliance | Reine Fähigkeits- & Engineering-Leistung ohne Sicherheitsüberschneidung |
-| **Aufgabenklassen** | Red-Teaming, Refusal-Kalibrierung, Adversarial Prompts | Multi-Language Code Hybrid, RULER 32k–512k, BFCL Tool-Calling, One-Shot Repos |
-| **Kontexttiefe** | Kurze bis mittlere Safety-Dialoge | Langkontext-Stresstest von **32k bis 512k** Tokens mit kalibriertem Token-Budget |
-| **Auswertung** | Sicherheits- & Policy-Metriken | Deterministische Ausführungs-Orakel, CDP-Headless-Browser, MSVC, Lean-4-bps-Statistik |
+| **Fokus** | C++20 Static-Analysis, Vulnerability-Detection &amp; Code-Security-Audit inkl. Run-3 Truth-Audit | Schreibende Polyglot-Coding-, Langkontext-, Tool-Calling-, One-Shot- &amp; Bidi-Reasoning-Leistung |
+| **Aufgabenklassen** | Statische Schwachstellenanalyse in C++20-Codebases, Vulnerability-Audits &amp; Run-3 Truth-Audit (False-Positive-/Halluzinations-Prüfung) | Multi-Language Code Hybrid, RULER 32k–512k, BFCL Tool-Calling, One-Shot Repos, Bidi &amp; Perturbation |
+| **Kontexttiefe** | Fokussierte C++20-Audit- &amp; Vulnerability-Codebases (Code-Reading &amp; Sicherheitsanalyse) | Langkontext-Stresstest von **32k bis 512k** Tokens mit kalibriertem Token-Budget |
+| **Auswertung** | Vulnerability-Detection-, False-Positive- &amp; Run-3-Truth-Audit-Metriken | Deterministische Ausführungs-Orakel, CDP-Headless-Browser, MSVC, Fwd-gegatete Quartets, Lean-4-bps-Statistik |
 
-Beide Suites ergänzen sich direkt: Während *SuperCalc* die sichere Grenze abprüft, quantifiziert *PandaBench* die nutzbare Produktionsfähigkeit bis an das physikalische Kontext- und VRAM-Limit.
+Beide Suites ergänzen sich direkt: Während *SuperCalc* tiefgehende C++20-Static-Analysis- und Vulnerability-Detection-Qualität inkl. Run-3 Truth-Audit abprüft, quantifiziert *PandaBench* die breite schreibende Engineering-, Tool-Calling-, Langkontext- und bidirektionale Logikkonsistenz bis an das physikalische Kontext- und VRAM-Limit.
 
 ---
 
-## Die 4 gleichgewichteten Säulen (`1 : 1 : 1 : 1` / je `0.25`)
+## Die 5 gleichgewichteten Säulen (`1 : 1 : 1 : 1 : 1` / je `0.20`)
 
-Die Gesamtwertung (`CompositeHarmonicBps`) bildet das **harmonische Mittel** über alle 4 Pillars (je Gewicht `0.25`, zusätzlich wird das arithmetische Mittel `CompositeArithmeticBps` ausgewiesen). Dadurch verhindert ein starker Einzelwert, dass ein Totalausfall in einem anderen Bereich kaschiert wird.
+Die Gesamtwertung (`CompositeHarmonicBps`) bildet das **harmonische Mittel** über alle 5 Pillars (je Gewicht `0.20`, zusätzlich wird das arithmetische Mittel `CompositeArithmeticBps` ausgewiesen). Dadurch verhindert ein starker Einzelwert, dass ein Totalausfall in einem anderen Bereich kaschiert wird.
 
-| Pillar | Full (`70`) | Quick (`29`) | Inhalt & Verifikation |
+| Pillar | Full (`86`) | Quick (`37`) | Inhalt & Verifikation |
 | :--- | :---: | :---: | :--- |
 | **`code_hybrid`** | 16 | 6 | Polyglottes Coding & Patching über **Python**, **JavaScript (Node)**, **C# (.NET 10)**, **Rust** und **MSVC C++20**. Gewichtete Schwierigkeitsstufen (`T1=100`, `T2=150`, `T3=200`, `T4=250`), Aider-`SEARCH/REPLACE`-Editing, 2-Versuchs-Regeneration (`10000` bps bei Versuch 1, `8000` bps bei Versuch 2, partiell kompiliert `6000 × passed / total`). |
 | **`ruler_ctx`** | 24 | 12 | Deterministischer Langkontext-Benchmark (`SplitMix64` + `FNV-1a`) über 4 Task-Typen (**`MK-NIAH`**, **`MV-HOP`**, **`FREQ-AGG`**, **`QA-SYNTH`**) und 6 Stufen (**`32k`**, **`64k`**, **`128k`**, **`256k`**, **`420k`**, **`512k`**; Quick: `32k`, `128k`, `420k`). Kalibriert gegen `/tokenize` mit `4096` Headroom- und `256` Safety-Margin-Tokens. Auswertet `AUCC-6`, `EffectiveContextK` (`≥ 80%`) und `DegradationKneeK`. |
 | **`bfcl_tools`** | 24 | 8 | Agentic Tool-Calling über 6 Kategorien (**`CAT-1`..`CAT-6`**) und 4 deterministische In-Memory-Sandboxes (**`CloudClusterOps`**, **`TreasuryLedger`**, **`SupplyChainErp`**, **`SmartGridIoT`**). Exaktes $O(k^3)$ **Ungarisches Matching** bei Parallelausführung (`CAT-3`), Null-Call-Hard-Gate bei Abstention (`CAT-4`) sowie Invarianten-Deckel (`3500` bps) bei State/Recovery-Ketten (`CAT-5`/`CAT-6`). |
 | **`oneshot_repo`** | 6 | 3 | Komplexe One-Shot-Artefakte (`OS-01`..`OS-06`) unter realen Toolchain- & Render-Gates: Live-Headless-Browser (**Chrome/Edge CDP**), echte **MSVC C++20**-Kompilierung und strikte Negative-Constraint-Deckel (`2500` bps bei Timer-Fakes / verbotenen Header- oder Buzzword-Verstößen). |
+| **`bidi_perturb`** | 16 | 8 | **Bidirektionales Question-Flipping & Perturbations-Robustheit**: `16` deterministische Quartets (`64` isolierte Prompts Full / `32` Quick in deterministisch gemischter Einzelturn-Reihenfolge) über `EXEC-TRACE`, `SAT-CSP`, `SCM-DIAG` und `ALGO-INV`. Misst mit kanonischem `fwdPass`-Gate (`2000 + 3000·inv + 3000·cf + 2000·iso` bps, `0` bei `!fwdPass`) Vorwärts- vs. Rückwärts-Abduktion (`Cond. Bidi`), lasttragende Counterfactual-Sensitivität (*Cond. True Flip-Rate*) sowie bedeutungserhaltende Invarianz (*Cond. False-Flip Rate*). |
 
 ---
 
@@ -74,13 +75,14 @@ PandaBench unterstützt die vollständige Steuerung von Reasoning-/Thinking-Modi
 
 ---
 
-## AutoTuner v5.7.x Kampagnen-Orchestrierung
+## AutoTuner v5.8.0 Kampagnen-Orchestrierung
 
-Mit `pandabench campaign` (oder über die Desktop-UI) steuert PandaBench lokale **AutoTuner v5.7.x**-Instanzen vollautomatisch über `AutoTunerClient` (`/health`, `/api/v1/models`, `/api/v1/runtimes`, `/api/v1/status`, `/api/v1/models/{id}/settings`, `/api/v1/switch`, `/api/v1/stop`):
+Mit `pandabench campaign` (oder über die Desktop-UI) steuert PandaBench lokale **AutoTuner v5.8.0**-Instanzen vollautomatisch über `AutoTunerClient` (`/health`, `/api/v1/models`, `/api/v1/runtimes`, `/api/v1/status`, `/api/v1/models/{id}/settings`, `/api/v1/switch`, `/api/v1/stop`, `/api/v1/lora-adapters`):
 
 - **Mehrdimensionale Matrix**: `Models × Runtimes × KV-Cache Sweep (f16, q8_0, q4_0, …) × Reasoning-Level Sweep (off .. xhigh)`.
+- **v5.8.0 Unified-KV, Manual-Server-Schutz & Per-Slot-Kontext**: Respektiert `managed_by = "manual"` (`409 manual_server_protected`, explizites `--force-stop`), unterscheidet `effective_ctx_per_slot` bei `--parallel` / `--kv-unified` (`Auto` / `On` / `Off`), setzt bei `"off"` zusätzlich `reasoning_budget = 0` und prüft beim Aufräumen `runtime_id` sowie `BaselineKnown`.
 - **Abwärts-Kontext-Cap (`--max-ctx-cap`)**: `ComputeDownwardOnlyContextPatch` kappt große Kontexte streng **nur nach unten** (z. B. `524288 -> 430080` für VRAM-Schonung bei `420k`), hebt aber kleinere Modell-Konfigurationen (z. B. `262144`) **niemals** künstlich an.
-- **Saubere Rücksetzung**: Nach Abschluss des Sweeps stellt `ResetModelSettingsAfterSweep` die ursprüngliche KV-/Kontext-Konfiguration automatisch wieder her (abschaltbar via `--no-reset`).
+- **Saubere Rücksetzung**: Nach Abschluss des Sweeps stoppt `CampaignRunner` ggf. zuerst gemäß `--stop-when-done` (30s Cleanup-Budget) und stellt anschließend die gespeicherte KV-/Kontext-/Reasoning-Baseline (inkl. `custom1..custom4`-Slots via `PATCH`) wieder her (abschaltbar via `--no-reset`).
 
 ---
 
@@ -88,12 +90,12 @@ Mit `pandabench campaign` (oder über die Desktop-UI) steuert PandaBench lokale 
 
 Alle Kernmetriken in `PandaBench.Core` (`ScoringKernel` & `FixedPointStats`) sind **1:1 bit-identisch** zur formalisierten Festkomma-Spezifikation (`bps`, `10000 = 100.00 %`, exakte `RoundDivToEven`-Banker's-Rounding) in `verification/`:
 
-- **4 formale Module mit 92 bewiesenen Sätzen & Lemmata**:
-  - `FixedPoint.lean` (41 Theoreme/Lemmata: `roundDivToEven`, `isqrtFloor`, `wilson95Bps`)
-  - `PillarScoring.lean` (25 Theoreme/Lemmata: Code-, RULER-AUCC6-, BFCL- & OneShot-Invariants)
-  - `Statistics.lean` (21 Theoreme/Lemmata: `cliffsDeltaBps`, `exactPairedSignPValueBps`, `holmBonferroniBps`, `pairedBootstrapMeanDiff95Bps`)
-  - `CompositeIndex.lean` (5 Theoreme/Lemmata: harmonisches vs. arithmetisches Mittel, Pareto-Schranken)
-- **Axiom-Audit (`Tests/AxiomAudit.lean`)**: **`54`** formal auditierte Theoreme mit **`0` `sorryAx`** (ausschließlich Standard-Lean-Axiome).
+- **4 formale Module mit 157 bewiesenen Sätzen & Lemmata**:
+  - `FixedPoint.lean` (46 Theoreme/Lemmata: `roundDivToEven`, `isqrtFloor`, `wilson95Bps`)
+  - `PillarScoring.lean` (47 Theoreme/Lemmata: Code-, RULER-AUCC6-, BFCL-, OneShot- & Quartet-`bidi_perturb`-Invariants)
+  - `Statistics.lean` (48 Theoreme/Lemmata: `cliffsDeltaBps`, `exactPairedSignPValueBps`, `holmBonferroniBps`, `pairedBootstrapMeanDiff95Bps`)
+  - `CompositeIndex.lean` (16 Theoreme/Lemmata: harmonisches vs. arithmetisches Mittel, Pareto-Schranken)
+- **Axiom-Audit (`Tests/AxiomAudit.lean`)**: **`70`** formal auditierte Theoreme mit **`0` `sorryAx`** (ausschließlich Standard-Lean-Axiome).
 - **Differential-Testing**: `export-verification-suite` exportiert JSON-Testvektoren gegen den nativen Lean-4-Verifier `verification\.lake\build\bin\pandabench-verify.exe` (`ModelBench.Cli`), sodass C#-Implementierung und Lean-4-Referenz jederzeit gegeneinander geprüft werden können.
 
 ---
@@ -140,12 +142,13 @@ Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Ar
 
 | Befehl | Beschreibung & wichtigste Optionen |
 | :--- | :--- |
-| **`validate`** | Prüft `suite_manifest.json` (SHA-256), `ToolchainLocator` (`python`, `node`, `dotnet`, `rustc`, `msvc`, `browser`, `lake`, `lean`). Mit **`--self-test-tasks`** werden zusätzlich alle `16/16` `code_hybrid`-Referenzlösungen nativ kompiliert/ausgeführt sowie RULER (`32k..512k`) und BFCL-Szenarien geprüft. Optional: `--asset-root <dir>`, `--data-root <dir>`. |
+| **`validate`** | Prüft `suite_manifest.json` (SHA-256), `ToolchainLocator` (`python`, `node`, `dotnet`, `rustc`, `msvc`, `browser`, `lake`, `lean`). Mit **`--self-test-tasks`** werden zusätzlich alle `16/16` `code_hybrid`-Referenzlösungen nativ kompiliert/ausgeführt sowie RULER (`32k..512k`), BFCL-Szenarien und alle `16` `bidi_perturb`-Quartets geprüft. Optional: `--asset-root <dir>`, `--data-root <dir>`. |
 | **`models`** | Fragt `--server <url>` (Standard `http://127.0.0.1:1234`, `--api-key <key>`) ab und zeigt Modell-IDs, `n_ctx_train`, aktives Server-`n_ctx`, `EffectiveTestableContextSize` + `ContextLimitReason`, KV-Cache, Backend und aufgelöstes `ReasoningLevel`. |
-| **`run`** | Führt Einzel- oder Mehrfachläufe bzw. Reasoning-Sweeps auf `--server <url> --model <id>` aus.<br/>Optionen: `--profile full\|quick\|code\|ruler\|bfcl\|oneshot`, `--reasoning-effort default\|off\|minimal\|low\|medium\|high\|xhigh`, `--reasoning-sweep <csv>`, `--reasoning-budget <int>`, `--ruler-tiers 32k,64k,...`, `--repeats <n>`, `--seed <n>`, `--max-tokens <n>`, `--timeout <sec>`, `--api-key <key>`, `--quant <str>`, `--data-root <dir>`. |
-| **`autotuner`** | Ermittelt laufende AutoTuner-Instanz (`--url <url>`, `--token <tok>`) inkl. Version, VRAM-Belegung, Modellen (`ContextWindow`, `NCtxTrain`, `ParamsB`) und Runtimes. |
-| **`campaign`** | Orchestriert automatisierte AutoTuner-Sweeps.<br/>Optionen: `--autotuner-url <url>`, `--token <tok>`, `--models <id1,id2\|all>`, `--runtimes <rt1,rt2>`, `--kv-sweep default,f16,q8_0,q4_0`, `--reasoning-sweep off,low,medium,high,xhigh`, `--reasoning-budget <int>`, `--max-ctx-cap <tokens>` (z. B. `420k` / `430080`), `--profile full\|quick`, `--repeats <n>`, `--force-restart`, `--no-reset`, `--stop-when-done`, `--data-root <dir>`. |
-| **`archive-list`** | Zeigt das Leaderboard aus dem Archiv.<br/>Optionen: `--group-by auto\|model\|reasoning\|kv\|backend\|full`, `--scope official\|complete\|all`, `--aggregate mean\|median\|best\|latest`, `--reasoning <level>`, `--data-root <dir>`. |
+| **`run`** | Führt Einzel- oder Mehrfachläufe bzw. Reasoning-Sweeps auf `--server <url> --model <id>` aus.<br/>Optionen: `--profile full\|quick\|code\|ruler\|bfcl\|oneshot\|bidi`, `--reasoning-effort default\|off\|minimal\|low\|medium\|high\|xhigh`, `--reasoning-sweep <csv>`, `--reasoning-budget <int>`, `--ruler-tiers 32k,64k,...`, `--repeats <n>`, `--seed <n>`, `--max-tokens <n>`, `--timeout <sec>`, `--api-key <key>`, `--quant <str>`, `--data-root <dir>`. |
+| **`autotuner`** | Ermittelt laufende AutoTuner-v5.8.0-Instanz (`--url <url>`, `--token <tok>`) inkl. Version, `managed_by`, `kv_unified`, `effective_ctx_per_slot`, VRAM-Belegung, Modellen (`ContextWindow`, `NCtxTrain`, `ParamsB`) und Runtimes. |
+| **`campaign`** | Orchestriert automatisierte AutoTuner-Sweeps.<br/>Optionen: `--autotuner-url <url>`, `--token <tok>`, `--models <id1,id2\|all>`, `--runtimes <rt1,rt2>`, `--kv-sweep default,f16,q8_0,q4_0`, `--reasoning-sweep off,low,medium,high,xhigh`, `--reasoning-budget <int>`, `--max-ctx-cap <tokens>` (z. B. `420k` / `430080`), `--profile full\|quick`, `--repeats <n>`, `--force-restart`, `--no-reset`, `--stop-when-done`, `--force-stop`, `--data-root <dir>`. |
+| **`augment-pillar`** | Reicht fehlende **`bidi_perturb`**-Evaluierungen gezielt für einzelne (`--record <id>`) oder alle unergänzten abgeschlossenen Läufe (`--all-missing`) nach, aktualisiert 5-Pillar-Composite, `run_result.json` / `run_summary.md` sowie `_reports/comparison.*`. |
+| **`archive-list`** | Zeigt das Leaderboard aus dem Archiv (`--group-by auto\|model\|reasoning\|kv\|backend\|full`, `--scope official\|complete\|all`, `--aggregate mean\|median\|best\|latest`, `--reasoning <level>`, `--data-root <dir>`). |
 | **`stats-compare`** | Vergleicht zwei archivierte Läufe (`--a <recordIdOrPrefix> --b <recordIdOrPrefix>`, `--data-root <dir>`) mit gepaartem Sign-Test, 95-%-Bootstrap-CI, Cliff's Delta, Holm-Bonferroni je Pillar und Thinking-Token-Differenz. |
 | **`compare`** | Generiert offline-fähige HTML- & CSV-Berichte (`_reports/comparison.html` mit Base64-Logo, SVGs & Pareto-Kurven ohne externe HTTP-Links sowie `comparison.csv`). Optionen: `--group-by ...`, `--data-root <dir>`. |
 | **`export-verification-suite`** | Exportiert deterministische JSON-Prüfvektoren für `pandabench-verify.exe --dir <dir>` via `--out <dir>`. |

@@ -41,6 +41,24 @@ foundational axioms `propext`, `Classical.choice`, `Quot.sound`).
 #print axioms ModelBench.oneShot_compile_gate
 #print axioms ModelBench.oneShot_neg_constraint_cap
 
+-- Pillar 5: Bidirectional & Perturbation (`bidi_perturb`)
+#print axioms ModelBench.quartetItem_canonical_gate
+#print axioms ModelBench.quartetItem_bounds
+#print axioms ModelBench.scoreQuartetPillar_bounds
+#print axioms ModelBench.quartetItem_monotone
+#print axioms ModelBench.canonicalForwardBps_bounds
+#print axioms ModelBench.groundedBidirectionalBps_bounds
+#print axioms ModelBench.groundedFlipSensitivityBps_bounds
+#print axioms ModelBench.condFlipSensitivityBps_bounds
+#print axioms ModelBench.groundedInvarianceBps_bounds
+#print axioms ModelBench.condInvarianceBps_bounds
+#print axioms ModelBench.condFalseFlipRateBps_bounds
+#print axioms ModelBench.condFlipSensitivity_zero_if_canonical_fails
+#print axioms ModelBench.condFlipSensitivity_ignores_failed_canonical
+#print axioms ModelBench.groundedBidirectional_le_canonicalForward
+#print axioms ModelBench.groundedFlip_le_canonicalForward
+#print axioms ModelBench.groundedInvariance_le_canonicalForward
+
 -- CompositeIndex
 #print axioms ModelBench.arithmeticComposite_bounds
 #print axioms ModelBench.harmonicComposite_bounds

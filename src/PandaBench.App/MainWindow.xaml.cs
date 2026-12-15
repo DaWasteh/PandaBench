@@ -96,6 +96,16 @@ public partial class MainWindow : Window
         _streamFlushTimer.Tick += StreamFlushTimer_Tick;
 
         PopulateStaticComboBoxes();
+        AutoTunerUrlTextBox.TextChanged += (_, _) =>
+        {
+            if (!_isInitializing && !_updatingAutoTunerUrl)
+            {
+                _autoTunerUrlEdited = !string.Equals(
+                    AutoTunerUrlTextBox.Text.Trim(),
+                    _autoTunerPrefilledUrl,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+        };
         ApplySettingsToUi(initialSettings);
         _isInitializing = false;
 
@@ -197,12 +207,13 @@ public partial class MainWindow : Window
     {
         ProfileComboBox.ItemsSource = new List<ComboOption<SuiteProfileKind>>
         {
-            new(SuiteProfileKind.OfficialFull, "Official Full (70)"),
-            new(SuiteProfileKind.QuickScreening, "Quick Screening (29)"),
+            new(SuiteProfileKind.OfficialFull, "Official Full (86)"),
+            new(SuiteProfileKind.QuickScreening, "Quick Screening (37)"),
             new(SuiteProfileKind.CodeOnly, "Code Hybrid (16)"),
             new(SuiteProfileKind.RulerOnly, "RULER 32k–512k (24)"),
             new(SuiteProfileKind.BfclOnly, "BFCL Tools (24)"),
-            new(SuiteProfileKind.OneShotOnly, "One-Shot Repo (6)")
+            new(SuiteProfileKind.OneShotOnly, "One-Shot Repo (6)"),
+            new(SuiteProfileKind.BidiPerturbOnly, "Bidi & Perturbation (16)")
         };
 
         ReasoningComboBox.ItemsSource = ReasoningLevel.SelectableLevels
@@ -329,7 +340,11 @@ public partial class MainWindow : Window
         OptReasoningLoopGuardCheck.IsChecked = settings.AbortOnReasoningLoop;
         OptApiKeyTextBox.Text = settings.ServerApiKey ?? string.Empty;
 
+        _updatingAutoTunerUrl = true;
         AutoTunerUrlTextBox.Text = settings.AutoTunerUrl ?? string.Empty;
+        _autoTunerPrefilledUrl = AutoTunerUrlTextBox.Text.Trim();
+        _autoTunerUrlEdited = false;
+        _updatingAutoTunerUrl = false;
         AutoTunerTokenTextBox.Text = settings.AutoTunerToken ?? string.Empty;
 
         if (settings.MaxContextCapTokens is int cap)
@@ -841,13 +856,14 @@ public partial class MainWindow : Window
         var quickTierCount = Math.Max(1, options.QuickRulerTiers.Count);
         return options.SuiteProfile switch
         {
-            SuiteProfileKind.OfficialFull => 16 + tierCount * 4 + 24 + 6,
-            SuiteProfileKind.QuickScreening => 6 + quickTierCount * 4 + 8 + 3,
+            SuiteProfileKind.OfficialFull => 16 + tierCount * 4 + 24 + 6 + 16,
+            SuiteProfileKind.QuickScreening => 6 + quickTierCount * 4 + 8 + 3 + 8,
             SuiteProfileKind.CodeOnly => 16,
             SuiteProfileKind.RulerOnly => tierCount * 4,
             SuiteProfileKind.BfclOnly => 24,
             SuiteProfileKind.OneShotOnly => 6,
-            _ => 70
+            SuiteProfileKind.BidiPerturbOnly => 16,
+            _ => 86
         };
     }
 
@@ -881,6 +897,7 @@ public partial class MainWindow : Window
         var rulerItems = items.Where(i => string.Equals(i.PillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase)).ToList();
         var bfclItems = items.Where(i => string.Equals(i.PillarId, PillarId.BfclTools, StringComparison.OrdinalIgnoreCase)).ToList();
         var oneshotItems = items.Where(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)).ToList();
+        var bidiItems = items.Where(i => string.Equals(i.PillarId, PillarId.BidiPerturb, StringComparison.OrdinalIgnoreCase)).ToList();
 
         var activeScores = new List<long>();
         if (codeItems.Count > 0)
@@ -913,6 +930,20 @@ public partial class MainWindow : Window
             activeScores.Add(s);
             KpiOneShotValue.Text = LiveTaskRow.FormatPct(s);
             KpiOneShotSub.Text = $"{oneshotItems.Count(i => i.Passed)}/{oneshotItems.Count} bestanden · Neg.-Gates {oneshotItems.Count(i => i.NegativeConstraintViolated)}";
+        }
+
+        if (bidiItems.Count > 0)
+        {
+            var outcomes = bidiItems.Select(i => new QuartetOutcome(
+                BidiPerturbEvaluator.ParseTierNumber(i.Tier),
+                i.Metadata.TryGetValue("fwdPass", out var f) && f == "true",
+                i.Metadata.TryGetValue("invPass", out var v) && v == "true",
+                i.Metadata.TryGetValue("cfPass", out var c) && c == "true",
+                i.Metadata.TryGetValue("isoPass", out var s2) && s2 == "true")).ToList();
+            var s = ScoringKernel.ScoreQuartetPillar(outcomes);
+            activeScores.Add(s);
+            KpiBidiValue.Text = LiveTaskRow.FormatPct(s);
+            KpiBidiSub.Text = $"Fwd {(ScoringKernel.CanonicalForwardBps(outcomes) / 100.0).ToString("0.0", inv)}% · TrueFlip {(ScoringKernel.CondFlipSensitivityBps(outcomes) / 100.0).ToString("0.0", inv)}% · FFlip {(ScoringKernel.CondFalseFlipRateBps(outcomes) / 100.0).ToString("0.0", inv)}%";
         }
 
         if (activeScores.Count > 0)
@@ -951,6 +982,8 @@ public partial class MainWindow : Window
         KpiBfclSub.Text = "Nat — / Fallb — · Abst —";
         KpiOneShotValue.Text = "—";
         KpiOneShotSub.Text = "Clean — · Neg.-Gates —";
+        KpiBidiValue.Text = "—";
+        KpiBidiSub.Text = "Canon — · TrueFlip — · FFlip —";
         KpiRuntimeValue.Text = "—";
         KpiRuntimeSub.Text = "Think-Tok — · Share — · KV —";
     }
@@ -1017,6 +1050,20 @@ public partial class MainWindow : Window
         {
             KpiOneShotValue.Text = "—";
             KpiOneShotSub.Text = "Nicht im Profil enthalten";
+        }
+
+        if (run.Pillars.TryGetValue(PillarId.BidiPerturb, out var bidiP))
+        {
+            KpiBidiValue.Text = LiveTaskRow.FormatPct(bidiP.ScoreBps);
+            var bd = run.BidiPerturbDiagnostics;
+            KpiBidiSub.Text = bd is not null
+                ? $"Fwd {(bd.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Flip {(bd.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · FFlip {(bd.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%"
+                : $"{bidiP.PassedItems}/{bidiP.ExecutedItems} Quartette";
+        }
+        else
+        {
+            KpiBidiValue.Text = "—";
+            KpiBidiSub.Text = "Nicht im Profil enthalten";
         }
 
         var genVals = run.AllItemsSorted.Where(i => !i.SkippedDueToContextLimit && i.GenTokPerSec is > 0).Select(i => i.GenTokPerSec!.Value).ToList();
@@ -1105,6 +1152,20 @@ public partial class MainWindow : Window
             KpiOneShotSub.Text = "Nicht enthalten";
         }
 
+        if (rec.PillarScores.TryGetValue(PillarId.BidiPerturb, out var bidiP))
+        {
+            KpiBidiValue.Text = LiveTaskRow.FormatPct(bidiP.ScoreBps);
+            var bd = rec.BidiPerturbDiagnostics;
+            KpiBidiSub.Text = bd is not null
+                ? $"Fwd {(bd.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Flip {(bd.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · FFlip {(bd.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%"
+                : $"{bidiP.PassedItems}/{bidiP.ExecutedItems} Quartette";
+        }
+        else
+        {
+            KpiBidiValue.Text = "—";
+            KpiBidiSub.Text = "Nicht enthalten";
+        }
+
         var ra = rec.ReasoningAnalytics;
         var genText = rec.MeanGenTokPerSec is > 0 ? $"{rec.MeanGenTokPerSec.Value.ToString("0.0", inv)} tok/s" : "— tok/s";
         KpiRuntimeValue.Text = rec.EffectiveReasoningLevel;
@@ -1126,7 +1187,8 @@ public partial class MainWindow : Window
             run.CodeDiagnostics,
             run.RulerDiagnostics,
             run.BfclDiagnostics,
-            run.OneShotDiagnostics);
+            run.OneShotDiagnostics,
+            run.BidiPerturbDiagnostics);
 
     private void UpdateSubBreakdowns(ArchivedRunRecord rec)
         => UpdateSubBreakdownsCore(
@@ -1134,14 +1196,16 @@ public partial class MainWindow : Window
             rec.CodeDiagnostics,
             rec.RulerDiagnostics,
             rec.BfclDiagnostics,
-            rec.OneShotDiagnostics);
+            rec.OneShotDiagnostics,
+            rec.BidiPerturbDiagnostics);
 
     private void UpdateSubBreakdownsCore(
         string title,
         CodeHybridDiagnosticsSummary? code,
         RulerDiagnosticsSummary? ruler,
         BfclDiagnosticsSummary? bfcl,
-        OneShotDiagnosticsSummary? oneshot)
+        OneShotDiagnosticsSummary? oneshot,
+        BidiPerturbDiagnosticsSummary? bidi)
     {
         var inv = CultureInfo.InvariantCulture;
         SubBreakdownHeaderText.Text = $"Säulen-Detailaufschlüsselung ({title})";
@@ -1205,6 +1269,20 @@ public partial class MainWindow : Window
         else
         {
             SubOneShotBreakdownText.Text = "Keine One-Shot-Diagnose vorhanden.";
+        }
+
+        if (bidi is not null)
+        {
+            var doms = bidi.ByDomainBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
+            SubBidiBreakdownText.Text = string.Join("\n",
+                $"Canon.Fwd: {(bidi.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Cond.Bidi: {(bidi.CondBidirectionalBps / 100.0).ToString("0.0", inv)}% · Full: {bidi.FullPassCount}/{bidi.TotalQuartets}",
+                $"TrueFlip: {(bidi.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · Invar: {(bidi.CondInvarianceBps / 100.0).ToString("0.0", inv)}% · FFlip: {(bidi.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%",
+                $"Domänen: {(doms.Any() ? string.Join(" · ", doms) : "—")}");
+        }
+        else
+        {
+            SubBidiBreakdownText.Text = "Keine Bidirectional/Perturbation-Diagnose vorhanden.";
         }
     }
 
@@ -1787,19 +1865,25 @@ public partial class MainWindow : Window
 
     // ==================== TAB 5: KAMPAGNE (AUTOTUNER) ====================
 
+    private string _autoTunerPrefilledUrl = string.Empty;
+    private bool _autoTunerUrlEdited;
+    private bool _updatingAutoTunerUrl;
+
     private void AutoDiscoverButton_Click(object sender, RoutedEventArgs e)
     {
-        var manualUrl = string.IsNullOrWhiteSpace(AutoTunerUrlTextBox.Text) ? null : AutoTunerUrlTextBox.Text.Trim();
         var manualToken = string.IsNullOrWhiteSpace(AutoTunerTokenTextBox.Text) ? null : AutoTunerTokenTextBox.Text.Trim();
-
-        var conn = AutoTunerDiscovery.Discover(manualUrl, manualToken);
+        var conn = AutoTunerDiscovery.Discover(manualUrl: null, manualToken: manualToken);
         if (conn is null)
         {
             AutoTunerStatusPillText.Text = "Auto-Discover: Kein Sidecar / Env gefunden";
             return;
         }
 
+        _updatingAutoTunerUrl = true;
         AutoTunerUrlTextBox.Text = conn.BaseUrl;
+        _autoTunerPrefilledUrl = conn.BaseUrl;
+        _autoTunerUrlEdited = false;
+        _updatingAutoTunerUrl = false;
         if (!string.IsNullOrWhiteSpace(conn.Token))
         {
             AutoTunerTokenTextBox.Text = conn.Token;
@@ -1811,13 +1895,21 @@ public partial class MainWindow : Window
 
     private async void ConnectAutoTunerButton_Click(object sender, RoutedEventArgs e)
     {
-        var manualUrl = string.IsNullOrWhiteSpace(AutoTunerUrlTextBox.Text) ? null : AutoTunerUrlTextBox.Text.Trim();
+        var enteredUrl = string.IsNullOrWhiteSpace(AutoTunerUrlTextBox.Text) ? null : AutoTunerUrlTextBox.Text.Trim();
         var manualToken = string.IsNullOrWhiteSpace(AutoTunerTokenTextBox.Text) ? null : AutoTunerTokenTextBox.Text.Trim();
+        var discovered = AutoTunerDiscovery.Discover();
+        var manualUrl = !_autoTunerUrlEdited && discovered is not null && manualToken is null
+            ? null
+            : (enteredUrl is not null && discovered is not null
+               && string.Equals(AutoTunerDiscovery.NormalizeBaseUrl(enteredUrl), discovered.BaseUrl, StringComparison.OrdinalIgnoreCase)
+               && manualToken is null
+                ? null
+                : enteredUrl);
 
         var conn = AutoTunerDiscovery.Discover(manualUrl, manualToken)
             ?? new AutoTunerConnection
             {
-                BaseUrl = AutoTunerDiscovery.NormalizeBaseUrl(manualUrl ?? "http://127.0.0.1:1233"),
+                BaseUrl = AutoTunerDiscovery.NormalizeBaseUrl(enteredUrl ?? "http://127.0.0.1:1233"),
                 Token = manualToken ?? string.Empty,
                 Source = "manual"
             };
@@ -1859,7 +1951,7 @@ public partial class MainWindow : Window
             var statusParts = new List<string>
             {
                 $"AutoTuner {health.Version}",
-                $"{status.Status}{(string.IsNullOrWhiteSpace(status.ActiveModel) ? "" : $" ({status.ActiveModel})")}",
+                $"{status.Status}{(status.IsManualServer ? " [manuell]" : string.Empty)}{(string.IsNullOrWhiteSpace(status.ActiveModel) ? "" : $" ({status.ActiveModel})")}",
                 $"{models.Count} Modelle · {runtimes.Count} Runtimes"
             };
             if (!string.IsNullOrWhiteSpace(memText))
@@ -1868,7 +1960,11 @@ public partial class MainWindow : Window
             }
 
             AutoTunerStatusPillText.Text = string.Join(" · ", statusParts);
+            _updatingAutoTunerUrl = true;
             AutoTunerUrlTextBox.Text = conn.BaseUrl;
+            _autoTunerPrefilledUrl = conn.BaseUrl;
+            _autoTunerUrlEdited = false;
+            _updatingAutoTunerUrl = false;
             SaveSettingsSafe();
         }
         catch (Exception ex)
@@ -2486,6 +2582,7 @@ public partial class MainWindow : Window
             SuiteProfileKind.RulerOnly => new[] { PillarId.RulerCtx },
             SuiteProfileKind.BfclOnly => new[] { PillarId.BfclTools },
             SuiteProfileKind.OneShotOnly => new[] { PillarId.OneShotRepo },
+            SuiteProfileKind.BidiPerturbOnly => new[] { PillarId.BidiPerturb },
             _ => PillarId.All
         };
 
@@ -2604,6 +2701,7 @@ public partial class MainWindow : Window
         "ruler" or "ruleronly" => SuiteProfileKind.RulerOnly,
         "bfcl" or "bfclonly" => SuiteProfileKind.BfclOnly,
         "oneshot" or "oneshotonly" => SuiteProfileKind.OneShotOnly,
+        "bidi" or "bidionly" or "bidi_perturb" => SuiteProfileKind.BidiPerturbOnly,
         _ => SuiteProfileKind.OfficialFull
     };
 
@@ -2614,6 +2712,7 @@ public partial class MainWindow : Window
         SuiteProfileKind.RulerOnly => "ruler",
         SuiteProfileKind.BfclOnly => "bfcl",
         SuiteProfileKind.OneShotOnly => "oneshot",
+        SuiteProfileKind.BidiPerturbOnly => "bidi",
         _ => "full"
     };
 

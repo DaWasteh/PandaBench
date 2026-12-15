@@ -61,6 +61,7 @@ internal static class Program
                 "archive-list" => RunArchiveList(parsed),
                 "stats-compare" => RunStatsCompare(parsed),
                 "compare" => RunCompare(parsed),
+                "augment-pillar" => await RunAugmentPillarAsync(parsed, cts.Token).ConfigureAwait(false),
                 "export-verification-suite" => RunExportVerificationSuite(parsed),
                 "seed-demo-archive" => RunSeedDemoArchive(parsed),
                 _ => throw new CliUsageException($"Unknown subcommand '{parsed.Command}'.")
@@ -142,7 +143,7 @@ internal static class Program
         var allOk = true;
 
         // 1. Run all 16/16 code_hybrid reference solutions natively.
-        Console.WriteLine($"[1/3] Code Hybrid reference solutions ({suite.CodeHybrid.Tasks.Count} tasks):");
+        Console.WriteLine($"[1/4] Code Hybrid reference solutions ({suite.CodeHybrid.Tasks.Count} tasks):");
         var codePassed = 0;
         foreach (var task in suite.CodeHybrid.Tasks)
         {
@@ -157,7 +158,7 @@ internal static class Program
         Console.WriteLine($"  Code Hybrid summary: {codePassed}/{suite.CodeHybrid.Tasks.Count} passed.");
 
         // 2. Verify RULER deterministic generation across 32k..512k.
-        Console.WriteLine($"[2/3] RULER deterministic generation across 32k..512k ({suite.RulerCtx.TaskMatrix.Count} tasks):");
+        Console.WriteLine($"[2/4] RULER deterministic generation across 32k..512k ({suite.RulerCtx.TaskMatrix.Count} tasks):");
         var cal = RulerGenerator.CreateEstimatedCalibration(suite.RulerCtx);
         var rulerPassed = 0;
         foreach (var entry in suite.RulerCtx.TaskMatrix)
@@ -187,7 +188,7 @@ internal static class Program
         Console.WriteLine($"  RULER generation summary: {rulerPassed}/{suite.RulerCtx.TaskMatrix.Count} valid.");
 
         // 3. Verify BFCL sandbox scenarios load cleanly.
-        Console.WriteLine($"[3/3] BFCL scenarios & VirtualEnvSandbox ({suite.BfclTools.Scenarios.Count} scenarios):");
+        Console.WriteLine($"[3/4] BFCL scenarios & VirtualEnvSandbox ({suite.BfclTools.Scenarios.Count} scenarios):");
         var bfclLoaded = 0;
         foreach (var scenario in suite.BfclTools.Scenarios)
         {
@@ -211,6 +212,36 @@ internal static class Program
         }
 
         Console.WriteLine($"  BFCL summary: {bfclLoaded}/{suite.BfclTools.Scenarios.Count} scenarios + sandboxes loaded cleanly.");
+
+        // 4. Verify Bidirectional & Perturbation Quartets (parse/normalizer self-check + scoring kernel bounds).
+        Console.WriteLine($"[4/4] Bidirectional & Perturbation Quartets ({suite.BidiPerturb.Quartets.Count} quartets / {suite.BidiPerturb.Quartets.Count * 4} prompts):");
+        var bidiOk = 0;
+        var allPassOutcomes = new List<QuartetOutcome>(suite.BidiPerturb.Quartets.Count);
+        foreach (var q in suite.BidiPerturb.Quartets)
+        {
+            var fwdJson = $"{{\"answer\": {(q.AnswerType == "int" || q.AnswerType == "string_set" ? q.ExpectedFwd : $"\"{q.ExpectedFwd}\"")}}}";
+            var cfJson = $"{{\"answer\": {(q.AnswerType == "int" || q.AnswerType == "string_set" ? q.ExpectedCf : $"\"{q.ExpectedCf}\"")}}}";
+            var fwdCheck = BidiPerturbEvaluator.VerifyLegOutput(fwdJson, q.AnswerType, q.ExpectedFwd);
+            var cfShouldFailFwd = BidiPerturbEvaluator.VerifyLegOutput(cfJson, q.AnswerType, q.ExpectedFwd);
+            var ok = fwdCheck.Passed && !cfShouldFailFwd.Passed;
+            if (ok) bidiOk++;
+            else
+            {
+                allOk = false;
+                Console.Error.WriteLine($"  [FAIL] {q.Id} answer parser self-check failed.");
+            }
+
+            allPassOutcomes.Add(new QuartetOutcome(BidiPerturbEvaluator.ParseTierNumber(q.Tier), true, true, true, true));
+        }
+
+        var fullBidiScore = ScoringKernel.ScoreQuartetPillar(allPassOutcomes);
+        if (fullBidiScore != 10_000L)
+        {
+            allOk = false;
+            Console.Error.WriteLine($"  [FAIL] Expected all-pass quartet score 10000 bps, got {fullBidiScore}.");
+        }
+
+        Console.WriteLine($"  BidiPerturb summary: {bidiOk}/{suite.BidiPerturb.Quartets.Count} quartets verified (FullScore={FmtPct(fullBidiScore)}).");
         return allOk ? 0 : 1;
     }
 
@@ -401,10 +432,15 @@ internal static class Program
 
         Console.WriteLine($"AutoTuner URL    : {conn.BaseUrl} (source={conn.Source})");
         Console.WriteLine($"Version          : {health.Version} ({health.Service}, status={health.Status})");
-        Console.WriteLine($"Active Status    : {status.Status} | ActiveModel={status.ActiveModel ?? "—"} | Runtime={status.ActiveRuntime ?? "—"} | Backend={status.BackendUrl ?? "—"}");
-        if (status.Model?.NCtxTrain is > 0 || status.Launch?.CtxSize is > 0)
+        Console.WriteLine($"Active Status    : {status.Status}{(status.IsManualServer ? " [manual]" : string.Empty)} | ManagedBy={status.ManagedBy ?? "-"} | ActiveModel={status.ActiveModel ?? "—"} | Runtime={status.ActiveRuntime ?? "—"} | Backend={status.BackendUrl ?? "—"}");
+        if (status.Model?.NCtxTrain is > 0 || status.Launch?.CtxSize is > 0 || status.Launch?.EffectiveCtxPerSlot is > 0)
         {
-            Console.WriteLine($"Active Context   : Launch n_ctx={FmtCtx(status.Launch?.CtxSize)} | Model n_ctx_train={FmtCtx(status.Model?.NCtxTrain)}");
+            var effPerSlot = status.Launch?.EffectiveCtxPerSlot is > 0 ? $" (per-slot={FmtCtx(status.Launch.EffectiveCtxPerSlot)})" : string.Empty;
+            var kvu = status.Launch?.KvUnified ?? "-";
+            var kvuEff = status.Launch?.KvUnifiedEffective is bool b ? (b ? "on" : "off") : "-";
+            var par = status.Launch?.Parallel?.ToString(Inv) ?? "-";
+            var parClamp = status.Launch?.ParallelClamped == true ? " [clamped]" : string.Empty;
+            Console.WriteLine($"Active Context   : Launch n_ctx={FmtCtx(status.Launch?.CtxSize)}{effPerSlot} | kv_unified={kvu} (eff={kvuEff}) | parallel={par}{parClamp} | Model n_ctx_train={FmtCtx(status.Model?.NCtxTrain)}");
         }
 
         if (status.Memory is not null)
@@ -542,6 +578,7 @@ internal static class Program
             ForceRestartOnSwitch = args.HasOption("force-restart"),
             ResetModelSettingsAfterSweep = !args.HasOption("no-reset"),
             StopServerWhenDone = args.HasOption("stop-when-done"),
+            ForceStopManualServer = args.HasOption("force-stop"),
             BaseOptions = new BenchmarkOptions
             {
                 SuiteProfile = profile,
@@ -645,13 +682,14 @@ internal static class Program
             FmtPct(e.RulerCtxBps),
             FmtPct(e.BfclToolsBps),
             FmtPct(e.OneShotRepoBps),
+            e.HasBidiPerturb ? FmtPct(e.BidiPerturbBps) : "—",
             $"{e.EffectiveContextK}k",
             e.MeanThinkingTokensPerItem.ToString(Inv),
             e.RepresentativeRecord.RecordId[..Math.Min(8, e.RepresentativeRecord.RecordId.Length)]
         }).ToList();
 
         PrintTable(
-            ["Rank", "Model", "Quant", "Backend", "KV", "Reasoning", "Harmonic", "Arithm.", "Code", "RULER", "BFCL", "OneShot", "Eff.Ctx", "Think/Item", "RecordId"],
+            ["Rank", "Model", "Quant", "Backend", "KV", "Reasoning", "Harmonic", "Arithm.", "Code", "RULER", "BFCL", "OneShot", "BidiFlip", "Eff.Ctx", "Think/Item", "RecordId"],
             rows);
         return 0;
     }
@@ -768,6 +806,350 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> RunAugmentPillarAsync(ParsedCliArgs args, CancellationToken ct)
+    {
+        var rawPillar = (args.GetString("pillar") ?? PillarId.BidiPerturb).Trim().ToLowerInvariant();
+        var pillarId = rawPillar switch
+        {
+            "bidi" or "bidi_perturb" or "bidiperturb" or "perturb" => PillarId.BidiPerturb,
+            _ => throw new CliUsageException($"Only '--pillar bidi_perturb' is supported for augment-pillar (got '{rawPillar}').")
+        };
+
+        var recordPrefix = args.GetString("record");
+        var allMissing = args.HasOption("all-missing");
+        if (string.IsNullOrWhiteSpace(recordPrefix) && !allMissing)
+        {
+            throw new CliUsageException("Specify either '--record <idOrPrefix>' or '--all-missing'.");
+        }
+
+        var dataRoot = args.GetString("data-root");
+        var assetRoot = args.GetString("asset-root");
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = assetRoot,
+            ExplicitDataRoot = dataRoot
+        });
+
+        var warnings = new List<string>();
+        var allRecords = !string.IsNullOrWhiteSpace(dataRoot)
+            ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot, warnings)
+            : ArchiveStore.LoadAll(paths, warnings);
+        foreach (var w in warnings)
+        {
+            Console.Error.WriteLine($"Warning: {w}");
+        }
+
+        List<ArchivedRunRecord> targets;
+        if (!string.IsNullOrWhiteSpace(recordPrefix))
+        {
+            targets = [ResolveUniqueRecord(allRecords, recordPrefix, "--record")];
+        }
+        else
+        {
+            targets = allRecords
+                .Where(r => r.IsComplete
+                            && !r.IsHistoricalImport
+                            && !r.PillarScores.ContainsKey(pillarId)
+                            && r.BidiPerturbDiagnostics is null)
+                .OrderBy(r => r.StartedAt)
+                .ToList();
+        }
+
+        if (targets.Count == 0)
+        {
+            Console.WriteLine($"No matching archived runs require '{pillarId}' augmentation.");
+            return 0;
+        }
+
+        var maxTokens = args.GetInt("max-tokens") ?? BenchmarkDefaults.DefaultMaxTokens;
+        var timeoutSeconds = args.GetInt("timeout") ?? BenchmarkDefaults.OfficialRequestTimeoutSeconds;
+        var directServer = args.GetString("server");
+        var directApiKey = args.GetString("api-key");
+
+        Console.WriteLine($"Augmenting {targets.Count} archived run(s) with pillar '{pillarId}'...");
+        var updatedCount = 0;
+
+        if (!string.IsNullOrWhiteSpace(directServer))
+        {
+            var endpointUrl = AutoTunerDiscovery.NormalizeBaseUrl(directServer);
+            using var probe = new ServerRuntimeProbe(apiKey: directApiKey);
+            var runtime = await probe.ProbeAsync(endpointUrl, inspectLocalProcess: true, cancellationToken: ct).ConfigureAwait(false);
+
+            foreach (var rec in targets)
+            {
+                ct.ThrowIfCancellationRequested();
+                Console.WriteLine($"=== Augmenting {rec.RecordId[..Math.Min(8, rec.RecordId.Length)]}: {rec.ModelId} ({rec.Backend}, {rec.EffectiveReasoningLevel}) ===");
+                var opts = new BenchmarkOptions
+                {
+                    ServerUrl = endpointUrl,
+                    ServerApiKey = directApiKey,
+                    Model = rec.ModelId,
+                    PresetRuntime = runtime,
+                    MaxTokens = maxTokens,
+                    TimeoutSeconds = timeoutSeconds,
+                    AssetDirectory = paths.AssetRoot,
+                    ArchiveDirectory = paths.ArchiveRoot
+                };
+
+                var updated = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                    rec,
+                    pillarId,
+                    opts,
+                    paths,
+                    progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                    cancellationToken: ct).ConfigureAwait(false);
+
+                updatedCount++;
+                Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: BidiFlip={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
+            }
+
+            Console.WriteLine($"Augmented {updatedCount}/{targets.Count} archived run(s).");
+            return 0;
+        }
+
+        // AutoTuner orchestration mode: resolve retired build IDs via generic Backend shorthand,
+        // apply requested reasoning/kv overrides, restore dirty profiles, and stop if requested.
+        var atUrl = args.GetString("autotuner-url");
+        var atToken = args.GetString("token");
+        var conn = AutoTunerDiscovery.Discover(atUrl, atToken)
+            ?? throw new InvalidOperationException("Provide '--server <url>' or ensure AutoTuner is running/discoverable.");
+        var stopWhenDone = args.HasOption("stop-when-done");
+        var forceStop = args.HasOption("force-stop");
+
+        using var atClient = new AutoTunerClient(conn);
+        var health = await atClient.GetHealthAsync(ct).ConfigureAwait(false);
+        var models = await atClient.GetModelsAsync(ct).ConfigureAwait(false);
+        var runtimes = await atClient.GetRuntimesAsync(ct).ConfigureAwait(false);
+        var modelById = models.ToDictionary(m => m.Id, m => m, StringComparer.OrdinalIgnoreCase);
+
+        var groups = targets
+            .Select(r =>
+            {
+                var atModelId = BenchmarkRunner.TryReadAutoTunerModelIdFromRunDirectory(r.RunDirectory);
+                if (string.IsNullOrWhiteSpace(atModelId) || !modelById.ContainsKey(atModelId))
+                {
+                    atModelId = CampaignRunner.ResolveCatalogModel(r.ModelId, models);
+                }
+
+                return (Record: r, AutoTunerModelId: atModelId, Backend: RuntimeKeys.NormalizeBackend(r.Backend), Reason: ReasoningLevel.Normalize(r.EffectiveReasoningLevel));
+            })
+            .GroupBy(x => (x.AutoTunerModelId, x.Backend, x.Reason))
+            .OrderBy(g => g.Key.AutoTunerModelId, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(g => g.Key.Backend, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(g => string.Equals(g.Key.Reason, "default", StringComparison.Ordinal) ? 0 : 1)
+            .ThenBy(g => ReasoningLevel.Rank(g.Key.Reason))
+            .ToList();
+
+        var restoreActions = new List<(string ModelId, string? RuntimeId, string? ProfileSlot, string? Mode, bool? Thinking, Dictionary<string, object?> Values, bool AllowRestore)>();
+        try
+        {
+            foreach (var grp in groups)
+            {
+                ct.ThrowIfCancellationRequested();
+                var rep = grp.First().Record;
+                modelById.TryGetValue(grp.Key.AutoTunerModelId, out var catalogModel);
+                var targetRuntimeId = CampaignRunner.ResolveRuntimeId(
+                    grp.Key.Backend == ServerRuntimeInfo.UnknownValue ? rep.Backend : grp.Key.Backend,
+                    catalogModel,
+                    runtimes);
+
+                var liveStatus = await atClient.GetStatusAsync(ct).ConfigureAwait(false);
+                if ((liveStatus.IsReady || !string.IsNullOrWhiteSpace(liveStatus.ActiveModel))
+                    && (!string.Equals(liveStatus.ActiveModel, grp.Key.AutoTunerModelId, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(liveStatus.ActiveRuntime, targetRuntimeId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (liveStatus.IsManualServer && !forceStop)
+                    {
+                        throw new InvalidOperationException(
+                            $"AutoTuner has a manual GUI server running ('{liveStatus.ActiveModel}', managed_by=manual). Stop it or pass '--force-stop'.");
+                    }
+
+                    await atClient.StopAsync(force: forceStop, ct).ConfigureAwait(false);
+                }
+
+                AutoTunerSettingsSnapshot? baselineSnap = null;
+                try
+                {
+                    baselineSnap = await atClient.GetSettingsAsync(grp.Key.AutoTunerModelId, targetRuntimeId, cancellationToken: ct).ConfigureAwait(false);
+                }
+                catch (AutoTunerApiException ex) when (ex.Status == 409)
+                {
+                    var st = await atClient.GetStatusAsync(ct).ConfigureAwait(false);
+                    if (st.IsManualServer && !forceStop)
+                    {
+                        throw new InvalidOperationException("AutoTuner /settings blocked by manual GUI server (pass '--force-stop').", ex);
+                    }
+                    await atClient.StopAsync(force: forceStop, ct).ConfigureAwait(false);
+                    baselineSnap = await atClient.GetSettingsAsync(grp.Key.AutoTunerModelId, targetRuntimeId, cancellationToken: ct).ConfigureAwait(false);
+                }
+
+                Dictionary<string, object?>? switchSettings = null;
+                if (string.Equals(grp.Key.Reason, "off", StringComparison.Ordinal))
+                {
+                    switchSettings = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["thinking"] = false,
+                        ["reasoning_effort"] = "off",
+                        ["reasoning_budget"] = 0
+                    };
+                }
+                else if (grp.Key.Reason is "minimal" or "low" or "medium" or "high" or "xhigh")
+                {
+                    switchSettings = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["thinking"] = true,
+                        ["reasoning_effort"] = grp.Key.Reason
+                    };
+                    if (rep.ReasoningBudgetTokens is >= 0)
+                    {
+                        switchSettings["reasoning_budget"] = rep.ReasoningBudgetTokens.Value;
+                    }
+                }
+
+                if (switchSettings is not null && baselineSnap is not null)
+                {
+                    var capturedValues = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    if (baselineSnap.Values is not null)
+                    {
+                        foreach (var k in new[] { "ctx", "ctx_size", "cache_k", "kv_type_k", "cache_v", "kv_type_v", "reasoning", "reasoning_effort", "think_budget", "reasoning_budget" })
+                        {
+                            if (baselineSnap.Values.TryGetValue(k, out var vel))
+                            {
+                                capturedValues[k] = vel.ValueKind switch
+                                {
+                                    System.Text.Json.JsonValueKind.String => vel.GetString(),
+                                    System.Text.Json.JsonValueKind.Number => vel.TryGetInt64(out var l) ? l : vel.GetDouble(),
+                                    System.Text.Json.JsonValueKind.True => true,
+                                    System.Text.Json.JsonValueKind.False => false,
+                                    _ => null
+                                };
+                            }
+                        }
+                    }
+
+                    bool? capturedThinking = null;
+                    if (baselineSnap.LaunchOptions is not null
+                        && baselineSnap.LaunchOptions.TryGetValue("thinking", out var launchThinkEl)
+                        && (launchThinkEl.ValueKind == System.Text.Json.JsonValueKind.True
+                            || launchThinkEl.ValueKind == System.Text.Json.JsonValueKind.False))
+                    {
+                        capturedThinking = launchThinkEl.GetBoolean();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(baselineSnap.ProfileSlot)
+                        && baselineSnap.ProfileSlot.StartsWith("custom", StringComparison.OrdinalIgnoreCase))
+                    {
+                        capturedValues.TryAdd("reasoning", "auto");
+                        capturedValues.TryAdd("think_budget", -1);
+                        capturedThinking ??= true;
+                    }
+                    var rtMatches = string.IsNullOrWhiteSpace(baselineSnap.RuntimeId)
+                        || string.Equals(baselineSnap.RuntimeId, targetRuntimeId, StringComparison.OrdinalIgnoreCase);
+                    restoreActions.Add((grp.Key.AutoTunerModelId, targetRuntimeId, baselineSnap.ProfileSlot, baselineSnap.Mode, capturedThinking, capturedValues, rtMatches));
+                }
+
+                Console.WriteLine($"=== Switching AutoTuner -> {grp.Key.AutoTunerModelId} ({targetRuntimeId}, reason={grp.Key.Reason}) ===");
+                var switchStatus = await atClient.SwitchAsync(
+                    grp.Key.AutoTunerModelId,
+                    targetRuntimeId,
+                    TimeSpan.FromMinutes(15),
+                    progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                    cancellationToken: ct,
+                    settings: switchSettings).ConfigureAwait(false);
+
+                var endpointUrl = AutoTunerDiscovery.NormalizeBaseUrl(switchStatus.BackendUrl!);
+                var endpointModel = new[] { switchStatus.Alias, switchStatus.ActiveModel, switchStatus.Model?.Id, rep.ModelId }
+                    .FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))!.Trim();
+                var presetRuntime = switchStatus.ToRuntimeInfo(health.Version, catalogModel);
+                var crashHandler = new AutoTunerServerCrashRecoveryHandler(
+                    atClient,
+                    grp.Key.AutoTunerModelId,
+                    targetRuntimeId,
+                    switchSettings,
+                    TimeSpan.FromMinutes(15),
+                    health.Version,
+                    catalogModel);
+
+                foreach (var entry in grp)
+                {
+                    var rec = entry.Record;
+                    ct.ThrowIfCancellationRequested();
+                    Console.WriteLine($"  Augmenting {rec.RecordId[..Math.Min(8, rec.RecordId.Length)]} ({rec.ModelFamily} {rec.Quant} · {rec.Backend} · {rec.EffectiveReasoningLevel})...");
+                    var opts = new BenchmarkOptions
+                    {
+                        ServerUrl = endpointUrl,
+                        ServerApiKey = switchStatus.BackendApiKey,
+                        Model = endpointModel,
+                        PresetRuntime = presetRuntime,
+                        ServerCrashRecoveryHandler = crashHandler,
+                        MaxTokens = maxTokens,
+                        TimeoutSeconds = timeoutSeconds,
+                        AssetDirectory = paths.AssetRoot,
+                        ArchiveDirectory = paths.ArchiveRoot
+                    };
+
+                    var updated = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                        rec,
+                        pillarId,
+                        opts,
+                        paths,
+                        progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                        cancellationToken: ct).ConfigureAwait(false);
+
+                    updatedCount++;
+                    Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: BidiFlip={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
+                }
+            }
+        }
+        finally
+        {
+            using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            if (stopWhenDone)
+            {
+                try
+                {
+                    await atClient.StopAsync(force: forceStop, cleanupCts.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore best-effort cleanup failure.
+                }
+            }
+
+            foreach (var r in restoreActions)
+            {
+                if (!r.AllowRestore) continue;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(r.ProfileSlot) && r.ProfileSlot.StartsWith("custom", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+                        {
+                            ["profile_slot"] = r.ProfileSlot,
+                            ["values"] = r.Values,
+                            ["restart"] = false,
+                            ["runtime_id"] = r.RuntimeId
+                        };
+                        if (r.Thinking is bool origThinking) payload["thinking"] = origThinking;
+                        if (!string.IsNullOrWhiteSpace(r.Mode)) payload["mode"] = r.Mode;
+                        await atClient.UpdateSettingsAsync(r.ModelId, payload, restart: false, cancellationToken: cleanupCts.Token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await atClient.ResetSettingsAsync(r.ModelId, restart: false, profileSlot: null, cancellationToken: cleanupCts.Token, runtimeId: r.RuntimeId).ConfigureAwait(false);
+                    }
+                }
+                catch
+                {
+                    // Best-effort baseline restore.
+                }
+            }
+        }
+
+        Console.WriteLine($"Augmented {updatedCount}/{targets.Count} archived run(s).");
+        return 0;
+    }
+
     private static IReadOnlyList<ArchivedRunRecord> LoadArchiveRecords(
         string? explicitDataRoot,
         out BenchmarkPathSet paths,
@@ -852,6 +1234,7 @@ internal static class Program
             var ruler = r.Pillars.TryGetValue(PillarId.RulerCtx, out var ru) ? FmtPct(ru.ScoreBps) : "-";
             var bfcl = r.Pillars.TryGetValue(PillarId.BfclTools, out var b) ? FmtPct(b.ScoreBps) : "-";
             var oneshot = r.Pillars.TryGetValue(PillarId.OneShotRepo, out var o) ? FmtPct(o.ScoreBps) : "-";
+            var bidi = r.Pillars.TryGetValue(PillarId.BidiPerturb, out var bd) ? FmtPct(bd.ScoreBps) : "-";
 
             var rulerDiag = r.RulerDiagnostics is { } rd
                 ? $"{FmtPct(rd.FullAucc6Bps)}/{rd.EffectiveContextK}k/{(rd.DegradationKneeK > 0 ? rd.DegradationKneeK + "k" : "none")}"
@@ -865,7 +1248,7 @@ internal static class Program
                 r.EffectiveReasoningLevel,
                 FmtPct(r.CompositeHarmonicBps),
                 FmtPct(r.CompositeArithmeticBps),
-                $"{code} | {ruler} | {bfcl} | {oneshot}",
+                $"{code} | {ruler} | {bfcl} | {oneshot} | {bidi}",
                 rulerDiag,
                 r.ReasoningAnalytics.MeanThinkingTokensPerItem.ToString(Inv),
                 FmtDuration(durationMs),
@@ -874,7 +1257,7 @@ internal static class Program
         }).ToList();
 
         PrintTable(
-            ["Model", "KV", "Reasoning", "Harmonic", "Arithm.", "4 Pillars (Code|RUL|BFCL|1S)", "RULER AUCC/Eff.Ctx/Knee", "Think-Tok/Task", "Duration", "RecordId"],
+            ["Model", "KV", "Reasoning", "Harmonic", "Arithm.", "5 Pillars (Code|RUL|BFCL|1S|Bidi)", "RULER AUCC/Eff.Ctx/Knee", "Think-Tok/Task", "Duration", "RecordId"],
             rows);
     }
 
@@ -932,7 +1315,7 @@ internal static class Program
     private static void PrintHelp(string? subcommand)
     {
         Console.WriteLine($"PandaBench CLI v{BenchmarkDefaults.ToolVersion} (MIT)");
-        Console.WriteLine("Scientific multi-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-512k, BFCL Tools, One-Shot Repo).");
+        Console.WriteLine("Scientific multi-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-512k, BFCL Tools, One-Shot Repo, Bidi & Perturbation).");
         Console.WriteLine();
 
         if (!string.IsNullOrWhiteSpace(subcommand))
@@ -946,7 +1329,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench models [--server <url>] [--api-key <key>]");
                     return;
                 case "run":
-                    Console.WriteLine("Usage: pandabench run --server <url> --model <id> [--profile full|quick|code|ruler|bfcl|oneshot]");
+                    Console.WriteLine("Usage: pandabench run --server <url> --model <id> [--profile full|quick|code|ruler|bfcl|oneshot|bidi]");
                     Console.WriteLine("         [--reasoning-effort default|off|minimal|low|medium|high|xhigh] [--reasoning-sweep off,low,medium,high,xhigh]");
                     Console.WriteLine("         [--reasoning-budget <int>] [--ruler-tiers 32k,64k,128k,256k,420k,512k] [--repeats <n>]");
                     Console.WriteLine("         [--seed <n>] [--max-tokens <n>] [--timeout <sec>] [--api-key <key>] [--quant <str>] [--data-root <dir>]");
@@ -957,7 +1340,7 @@ internal static class Program
                 case "campaign":
                     Console.WriteLine("Usage: pandabench campaign [--autotuner-url <url>] [--token <tok>] [--models <id1,id2|all>] [--runtimes <rt1,rt2>]");
                     Console.WriteLine("         [--kv-sweep default,f16,q8_0,q4_0] [--reasoning-sweep off,low,medium,high,xhigh] [--reasoning-budget <int>]");
-                    Console.WriteLine("         [--max-ctx-cap <tokens>] [--profile full|quick] [--repeats <n>] [--force-restart] [--no-reset] [--stop-when-done] [--data-root <dir>]");
+                    Console.WriteLine("         [--max-ctx-cap <tokens>] [--profile full|quick] [--repeats <n>] [--force-restart] [--no-reset] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "archive-list":
                     Console.WriteLine("Usage: pandabench archive-list [--group-by auto|model|reasoning|kv|backend|full] [--scope official|complete|all]");
@@ -968,6 +1351,9 @@ internal static class Program
                     return;
                 case "compare":
                     Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--data-root <dir>]");
+                    return;
+                case "augment-pillar":
+                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar bidi_perturb] (--record <id> | --all-missing) [--server <url> | --autotuner-url <url>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "export-verification-suite":
                     Console.WriteLine("Usage: pandabench export-verification-suite --out <dir>");
@@ -982,11 +1368,12 @@ internal static class Program
         Console.WriteLine("  validate [--self-test-tasks]              Validate suite SHA-256 manifest, toolchains, and reference tasks");
         Console.WriteLine("  models [--server <url>] [--api-key <k>]   Probe llama-server models, contexts, KV cache, and reasoning");
         Console.WriteLine("  run --server <url> --model <id> [opts]    Execute benchmark run or reasoning-level sweep");
-        Console.WriteLine("  autotuner [--url <url>] [--token <t>]     Discover AutoTuner v5.7.x status, VRAM, models, and runtimes");
+        Console.WriteLine("  autotuner [--url <url>] [--token <t>]     Discover AutoTuner v5.8.0 status, VRAM, models, and runtimes");
         Console.WriteLine("  campaign [opts]                           Orchestrate AutoTuner matrix sweep (Models x Runtimes x KV x Reasoning)");
         Console.WriteLine("  archive-list [opts]                       Display leaderboard from archived runs");
         Console.WriteLine("  stats-compare --a <id> --b <id> [opts]    Lean-4 paired statistical comparison between two runs");
         Console.WriteLine("  compare [opts]                            Generate offline self-contained comparison.html and comparison.csv");
+        Console.WriteLine("  augment-pillar [opts]                     Backfill missing bidi_perturb pillar onto archived runs");
         Console.WriteLine("  export-verification-suite --out <dir>     Export Lean 4 differential verification vectors");
         Console.WriteLine("  seed-demo-archive --data-root <dir>       Seed isolated deterministic demo archive for UI/report inspection");
         Console.WriteLine();

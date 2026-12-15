@@ -82,10 +82,12 @@ public static class VerificationSuiteExporter
         cases.Add(BuildHolm("ties_unsorted_clamping", [12_000, 100, 100, 50, -25]));
         cases.Add(BuildHolm("stepdown_saturation", [100, 200, 300, 9000]));
 
-        // 7. composite (4 cases)
+        // 7. composite (6 cases, incl. 4-pillar & 5-pillar profiles)
         cases.Add(BuildComposite("empty", []));
         cases.Add(BuildComposite("achilles_heel_zero_pillar", [10000, 10000, 10000, 0]));
+        cases.Add(BuildComposite("achilles_heel_zero_pillar_5", [10000, 10000, 10000, 10000, 0]));
         cases.Add(BuildComposite("skewed_4_pillars", [9500, 9200, 9000, 1000]));
+        cases.Add(BuildComposite("balanced_5_pillars", [8800, 9100, 8450, 7900, 8250]));
         cases.Add(BuildComposite("clamped_equal_and_boundary", [12_000, -100, 8000, 8001]));
 
         // 8. ruler_ctx (5 cases)
@@ -175,6 +177,61 @@ public static class VerificationSuiteExporter
         cases.Add(new VerificationCaseEnvelope
         {
             CaseKind = "pillar_scores",
+            CaseId = "bidi_perturb_empty_and_zero_fwd",
+            PillarScores = new VerificationPillarScoresCase
+            {
+                BidiPerturb = BuildBidiPerturbSection([])
+            }
+        });
+        cases.Add(new VerificationCaseEnvelope
+        {
+            CaseKind = "pillar_scores",
+            CaseId = "bidi_perturb_canonical_gate_zero",
+            PillarScores = new VerificationPillarScoresCase
+            {
+                BidiPerturb = BuildBidiPerturbSection([
+                    ("T1", false, true, true, true),
+                    ("T2", false, false, true, false),
+                    ("T3", false, true, false, true),
+                    ("T4", false, false, false, false)
+                ])
+            }
+        });
+        cases.Add(new VerificationCaseEnvelope
+        {
+            CaseKind = "pillar_scores",
+            CaseId = "bidi_perturb_mixed_tiers_and_flips",
+            PillarScores = new VerificationPillarScoresCase
+            {
+                BidiPerturb = BuildBidiPerturbSection([
+                    ("T1", true, true, true, true),
+                    ("T1", true, false, true, true),
+                    ("T2", true, true, false, true),
+                    ("T2", true, true, true, false),
+                    ("T3", false, true, true, true),
+                    ("T3", true, false, false, true),
+                    ("T4", true, true, true, true),
+                    ("T4", true, true, false, false)
+                ])
+            }
+        });
+        cases.Add(new VerificationCaseEnvelope
+        {
+            CaseKind = "pillar_scores",
+            CaseId = "bidi_perturb_all_pass",
+            PillarScores = new VerificationPillarScoresCase
+            {
+                BidiPerturb = BuildBidiPerturbSection([
+                    ("T1", true, true, true, true),
+                    ("T2", true, true, true, true),
+                    ("T3", true, true, true, true),
+                    ("T4", true, true, true, true)
+                ])
+            }
+        });
+        cases.Add(new VerificationCaseEnvelope
+        {
+            CaseKind = "pillar_scores",
             CaseId = "combined_all_pillars",
             PillarScores = new VerificationPillarScoresCase
             {
@@ -191,6 +248,12 @@ public static class VerificationSuiteExporter
                     (true, false, 9200),
                     (true, true, 6000),
                     (false, false, 7000)
+                ]),
+                BidiPerturb = BuildBidiPerturbSection([
+                    ("T1", true, true, true, true),
+                    ("T2", true, false, true, true),
+                    ("T3", true, true, false, false),
+                    ("T4", false, true, true, true)
                 ]),
                 PipelineIsolation = BuildPipelineSection([
                     new SuiteRecord(false, true, "live-model-a", 8100),
@@ -461,6 +524,53 @@ public static class VerificationSuiteExporter
             }).ToList()
         };
     }
+
+    private static VerificationBidiPerturbSection BuildBidiPerturbSection(
+        IReadOnlyList<(string Tier, bool FwdPass, bool InvPass, bool CfPass, bool IsoPass)> quartets)
+    {
+        var dtoItems = new List<VerificationBidiPerturbItem>(quartets.Count);
+        var outcomes = new List<QuartetOutcome>(quartets.Count);
+
+        foreach (var q in quartets)
+        {
+            var tierNum = ParseTierNumber(q.Tier);
+            var itemBps = ScoringKernel.ScoreQuartetItem(q.FwdPass, q.InvPass, q.CfPass, q.IsoPass);
+            dtoItems.Add(new VerificationBidiPerturbItem
+            {
+                Tier = q.Tier,
+                FwdPass = q.FwdPass,
+                InvPass = q.InvPass,
+                CfPass = q.CfPass,
+                IsoPass = q.IsoPass,
+                ExpectedItemBps = itemBps
+            });
+            outcomes.Add(new QuartetOutcome(tierNum, q.FwdPass, q.InvPass, q.CfPass, q.IsoPass));
+        }
+
+        return new VerificationBidiPerturbSection
+        {
+            Quartets = dtoItems,
+            ExpectedPillarBps = ScoringKernel.ScoreQuartetPillar(outcomes),
+            ExpectedCanonicalForwardBps = ScoringKernel.CanonicalForwardBps(outcomes),
+            ExpectedRawInverseBps = ScoringKernel.RawInverseBps(outcomes),
+            ExpectedGroundedBidirectionalBps = ScoringKernel.GroundedBidirectionalBps(outcomes),
+            ExpectedCondBidirectionalBps = ScoringKernel.CondBidirectionalBps(outcomes),
+            ExpectedGroundedFlipSensitivityBps = ScoringKernel.GroundedFlipSensitivityBps(outcomes),
+            ExpectedCondFlipSensitivityBps = ScoringKernel.CondFlipSensitivityBps(outcomes),
+            ExpectedGroundedInvarianceBps = ScoringKernel.GroundedInvarianceBps(outcomes),
+            ExpectedCondInvarianceBps = ScoringKernel.CondInvarianceBps(outcomes),
+            ExpectedCondFalseFlipRateBps = ScoringKernel.CondFalseFlipRateBps(outcomes)
+        };
+    }
+
+    private static int ParseTierNumber(string? tier) => (tier ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "T1" or "1" => 1,
+        "T2" or "2" => 2,
+        "T3" or "3" => 3,
+        "T4" or "4" => 4,
+        _ => 1
+    };
 
     private static VerificationPipelineIsolationSection BuildPipelineSection(IReadOnlyList<SuiteRecord> records)
     {

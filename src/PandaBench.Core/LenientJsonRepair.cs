@@ -61,13 +61,16 @@ public static partial class LenientJsonRepair
         ("<thinking", "</thinking>", true),
         ("<think", "</think>", true),
         ("<thought", "</thought>", true),
-        ("<|thought|>", "<|/thought|>", false)
+        ("<|thought|>", "<|/thought|>", false),
+        ("<|channel>thought", "<channel|>", false),
+        ("[THINK]", "[/THINK]", false)
     ];
 
     /// <summary>
     /// Separates inline reasoning tags (<c>&lt;think&gt;</c>, <c>&lt;thinking&gt;</c>,
-    /// <c>&lt;thought&gt;</c>, <c>&lt;|thought|&gt;</c>, unclosed blocks, stray closing prefixes,
-    /// and OpenAI Harmony <c>&lt;|channel|&gt;analysis</c> spans) from the final assistant answer.
+    /// <c>&lt;thought&gt;</c>, <c>&lt;|thought|&gt;</c>, Gemma-4 <c>&lt;|channel&gt;thought</c>,
+    /// Ministral <c>[THINK]</c>, unclosed blocks, stray closing prefixes, and OpenAI Harmony
+    /// <c>&lt;|channel|&gt;analysis</c> spans) from the final assistant answer.
     /// </summary>
     public static (string OutputContent, string InlineReasoning) ExtractInlineThinkBlocks(string? assistantContent)
     {

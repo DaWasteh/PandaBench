@@ -1,6 +1,6 @@
 # PandaBench — Wissenschaftliche Methodik & Formale Spezifikation (`pandabench-v1`)
 
-> **Version:** `0.1.0` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`70` Full Tasks / `29` Quick Tasks)
+> **Version:** `0.1.0` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `37` Quick Tasks)
 
 Dieses Dokument beschreibt die mathematische Bewertung, die Kontext-Schutzmechanismen, die Reasoning-Pareto-Analytik, die statistische Signifikanzprüfung sowie die formale Lean-4-Verifikation von **PandaBench**.
 
@@ -23,7 +23,7 @@ Dadurch stimmen C#-Auswertung (`BigInteger` / `Int128`) und die formalisierte Le
 
 ## 2. Composite-Metriken: Harmonisches vs. Arithmetisches Mittel
 
-Die Suite `pandabench-v1` gewichtet die vier Säulen **`code_hybrid`**, **`ruler_ctx`**, **`bfcl_tools`** und **`oneshot_repo`** exakt **1 : 1 : 1 : 1** (je `0.25`).
+Die Suite `pandabench-v1` gewichtet die fünf Säulen **`code_hybrid`**, **`ruler_ctx`**, **`bfcl_tools`**, **`oneshot_repo`** und **`bidi_perturb`** exakt **1 : 1 : 1 : 1 : 1** (je `0.20`).
 
 ### Harmonischer Composite Index (`HarmonicCompositeBps`)
 Für $K$ geklammerte Säulenwerte $p_1, \dots, p_K \in [0, 10000]$ gilt:
@@ -40,7 +40,7 @@ $$\text{ArithmeticCompositeBps} = \text{RoundDivToEven}\!\left(\sum_{i=1}^K p_i,
 
 ---
 
-## 3. Die 4 Säulen im Detail
+## 3. Die 5 Säulen im Detail
 
 ### 3.1 `code_hybrid` (`16` Full / `6` Quick)
 Prüft echte Kompilier-, Ausführungs- und Patch-Fähigkeit über **Python**, **JavaScript (Node)**, **C# (.NET 10)**, **Rust (`rustc`)** und **MSVC C++20 (`cl`)**.
@@ -108,6 +108,19 @@ Bewertet komplexe Einzel-Generierungen (`OS-01`..`OS-06`) durch automatisierte E
   - Kompilierungs-/Grundstruktur-Fehler $\implies$ **`0` bps**.
   - Verstoß gegen negative Vorgaben (z. B. >2 Timer in `OS-02` statt Physik-Loop, Buzzwords in `OS-03`, verbotene C++-Header in `OS-05`) deckelt auf maximal **`2500` bps**.
 
+### 3.5 `bidi_perturb` — Bidirectional Question-Flipping & Counterfactual Perturbation (`16` Full / `8` Quick)
+Prüft über **16 deterministische Reasoning-Quartets** (`64` Prompts Full / `32` Quick über `EXEC-TRACE`, `SAT-CSP`, `SCM-DIAG`, `ALGO-INV` × `T1..T4` in gemischten, isolierten Einzelturn-Chats), ob ein Modell kohärent schließt statt Vorwärts-Heuristiken auswendig zu lernen:
+- **`Q_fwd`** (*Forward Deduction*): reguläre Vorwärtsableitung $Q_{\text{fwd}} \mapsto y$.
+- **`Q_inv`** (*Question-Flipping / Abduction*): eindeutige Rückwärtsabduktion $Q_{\text{inv}}(y) \mapsto x$.
+- **`Q_cf`** (*Load-Bearing Counterfactual*): Intervention am Mechanismus mit garantiert anderem Ergebnis $y' \neq y$.
+- **`Q_iso`** (*Meaning-Preserving Invariance*): Umbenennung + De-Morgan/Reordering + balancierte irrelevante Decoys mit identischem Zielwert $y$.
+
+**Kanonisches Vorwärts-Gate (`ScoreQuartetItem`)**:
+
+$$\text{ScoreQuartetItem}(f, v, c, s) = \begin{cases} 0 & \text{falls } \neg f \\ 2000 + 3000\,\mathbb{I}[v] + 3000\,\mathbb{I}[c] + 2000\,\mathbb{I}[s] & \text{sonst} \end{cases}$$
+
+Dadurch erhalten reine Rate-Flips oder zufällige Rückwärts-Treffer bei gescheiterter Vorwärts-Aufgabe strikt `0` bps. Zusätzlich werden bedingte Diagnoseraten (`CanonicalForwardBps`, `CondBidirectionalBps`, *Cond. True Flip-Rate* `CondFlipSensitivityBps`, `CondInvarianceBps`, *Cond. False-Flip Rate* `CondFalseFlipRateBps`) sowie deren unkonditionale Grounded-Gegenstücke separat ausgewiesen.
+
 ---
 
 ## 4. Reasoning-Level Sweeps & Pareto-Effizienz
@@ -122,11 +135,11 @@ Bewertet komplexe Einzel-Generierungen (`OS-01`..`OS-06`) durch automatisierte E
 
 ---
 
-## 5. AutoTuner v5.7.x Kampagnen & Abwärts-Kontext-Cap
+## 5. AutoTuner v5.8.0 Kampagnen & Abwärts-Kontext-Cap
 
 Für matrixbasierte Vergleiche (`Models × Runtimes × KV-Cache × Reasoning-Levels`) steuert `CampaignRunner`:
-1. Optionales Abwärts-Clamping über `--max-ctx-cap` (`ComputeDownwardOnlyContextPatch`): Ein größerer Kontext (z. B. `524288`) wird auf das VRAM-Limit (z. B. `430080` / `420k`) begrenzt, während kleinere Kontexte (z. B. `262144`) **niemals nach oben** überschrieben werden.
-2. Automatische Rücksetzung geänderter Modell-Einstellungen am Sweep-Ende (`ResetModelSettingsAfterSweep`), sofern `--no-reset` nicht aktiv ist.
+1. Optionales Abwärts-Clamping über `--max-ctx-cap` (`ComputeDownwardOnlyContextPatch`): Ein größerer Kontext (z. B. `524288`) wird auf das VRAM-Limit (z. B. `430080` / `420k`) begrenzt, während kleinere Kontexte (z. B. `262144`) **niemals nach oben** überschrieben werden. Bei Parallel-KV-Konfigurationen (`kv_unified`) wird `effective_ctx_per_slot` aus `status.launch` berücksichtigt.
+2. Manueller Server-Schutz (`managed_by = "manual"` / `409 manual_server_protected`) mit explizitem `--force-stop`, `runtime_id`-Matching (`ResolveRuntimeIdForModel`) vor Generic-Backend-Fallbacks, und automatischer Rücksetzung geänderter Modell-Einstellungen nach `--stop-when-done` im 30s-Cleanup-Fenster (`ResetModelSettingsAfterSweep`), sofern `--no-reset` nicht aktiv ist.
 
 ---
 
@@ -149,7 +162,7 @@ Alle Vergleichsberichte (`ComparisonReport.ComputePairedComparison`, CLI `stats-
    $$p = \min\!\left(10000,\; \text{RoundDivToEven}\!\left(10000 \cdot 2 \sum_{i=0}^{k} \binom{n}{i},\; 2^n\right)\right)$$
 
 6. **Holm-Bonferroni-Korrektur (`HolmBonferroniBps`)**:
-   Schrittweise Step-down-Adjustierung der 4 Pillar-$p$-Werte zur Kontrolle der Family-Wise Error Rate.
+   Schrittweise Step-down-Adjustierung der 5 Pillar-$p$-Werte zur Kontrolle der Family-Wise Error Rate.
 7. **Deterministisches Gepaartes Bootstrap-95%-CI (`PairedBootstrapMeanDiff95Bps`)**:
    `2000` Resamples mit deterministischem `SplitMix64` (`seed = 20261213`), geordnete Quantilindizes via `RoundDivToEven(25 * (iterations - 1), 1000)`.
 
@@ -157,10 +170,10 @@ Alle Vergleichsberichte (`ComparisonReport.ComputePairedComparison`, CLI `stats-
 
 ## 7. Formale Verifikation in Lean 4
 
-Unter `verification/` (`leanprover/lean4:v4.36.0`) existiert eine vollständige formale Referenzspezifikation mit **92 bewiesenen Theoremen und Lemmata**:
-- `FixedPoint.lean` (41 Sätze/Lemmata)
-- `PillarScoring.lean` (25 Sätze/Lemmata)
-- `Statistics.lean` (21 Sätze/Lemmata)
-- `CompositeIndex.lean` (5 Sätze/Lemmata)
+Unter `verification/` (`leanprover/lean4:v4.36.0`) existiert eine vollständige formale Referenzspezifikation mit **157 bewiesenen Theoremen und Lemmata**:
+- `FixedPoint.lean` (46 Sätze/Lemmata)
+- `PillarScoring.lean` (47 Sätze/Lemmata)
+- `Statistics.lean` (48 Sätze/Lemmata)
+- `CompositeIndex.lean` (16 Sätze/Lemmata)
 
-Das Audit-Modul `Tests/AxiomAudit.lean` verifiziert **`54`** exportierte Sätze ohne `sorryAx` (ausschließlich Standard-Lean-Axiome). Über `pandabench export-verification-suite --out <dir>` und `verification\.lake\build\bin\pandabench-verify.exe --dir <dir>` lässt sich die bit-genaue Parität zwischen C#-Laufzeit und Lean-4-Referenz jederzeit belegen.
+Das Audit-Modul `Tests/AxiomAudit.lean` verifiziert **`70`** exportierte Sätze ohne `sorryAx` (ausschließlich Standard-Lean-Axiome). Über `pandabench export-verification-suite --out <dir>` und `verification\.lake\build\bin\pandabench-verify.exe --dir <dir>` lässt sich die bit-genaue Parität zwischen C#-Laufzeit und Lean-4-Referenz jederzeit belegen.

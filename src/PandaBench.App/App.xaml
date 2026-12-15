@@ -35,6 +35,9 @@
             <SolidColorBrush x:Key="AccentDangerHoverBrush" Color="#F87171" />
             <SolidColorBrush x:Key="AccentDangerSoftBrush" Color="#38181F" />
             <SolidColorBrush x:Key="AccentDangerTextBrush" Color="#FCA5A5" />
+            <SolidColorBrush x:Key="AccentRoseBrush" Color="#F43F5E" />
+            <SolidColorBrush x:Key="AccentRoseSoftBrush" Color="#3B1525" />
+            <SolidColorBrush x:Key="AccentRoseTextBrush" Color="#FDA4AF" />
 
             <!-- Typography Helpers -->
             <Style x:Key="FieldLabelStyle" TargetType="TextBlock">

@@ -221,6 +221,8 @@ public sealed class AutoTunerModel
     [JsonPropertyName("expert_used_count_overridable")] public bool ExpertUsedCountOverridable { get; init; }
     [JsonPropertyName("indexer_top_k_default")] public int? IndexerTopKDefault { get; init; }
     [JsonPropertyName("indexer_kpool")] public int? IndexerKpool { get; init; }
+    [JsonPropertyName("available_loras")] public List<AutoTunerLoraAdapter>? AvailableLoras { get; init; }
+    [JsonPropertyName("lora_count")] public int? LoraCount { get; init; }
 
     [JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name;
@@ -373,6 +375,8 @@ public sealed class AutoTunerLaunch
     [JsonPropertyName("indexer_top_k")] public int? IndexerTopK { get; init; }
     [JsonPropertyName("indexer_top_k_default")] public int? IndexerTopKDefault { get; init; }
     [JsonPropertyName("indexer_kpool")] public int? IndexerKpool { get; init; }
+    [JsonPropertyName("available_loras")] public List<AutoTunerLoraAdapter>? AvailableLoras { get; init; }
+    [JsonPropertyName("lora_count")] public int? LoraCount { get; init; }
     [JsonPropertyName("yarn_attn_factor")] public double? YarnAttnFactor { get; init; }
     [JsonPropertyName("moe_cache_mib")] public int? MoeCacheMib { get; init; }
     [JsonPropertyName("moe_cache_host_mib")] public int? MoeCacheHostMib { get; init; }
@@ -380,6 +384,9 @@ public sealed class AutoTunerLaunch
     [JsonPropertyName("swa_full")] public bool? SwaFull { get; init; }
     [JsonPropertyName("backend_sampling")] public bool? BackendSampling { get; init; }
     [JsonPropertyName("kv_unified")] public string? KvUnified { get; init; }
+    [JsonPropertyName("kv_unified_effective")] public bool? KvUnifiedEffective { get; init; }
+    [JsonPropertyName("effective_ctx_per_slot")] public int? EffectiveCtxPerSlot { get; init; }
+    [JsonPropertyName("parallel_clamped")] public bool? ParallelClamped { get; init; }
     [JsonPropertyName("chat_agent")] public string? ChatAgent { get; init; }
     [JsonPropertyName("no_warmup")] public bool? NoWarmup { get; init; }
     [JsonPropertyName("sleep_idle_seconds")] public int? SleepIdleSeconds { get; init; }
@@ -409,6 +416,7 @@ public sealed class AutoTunerSettingsSnapshot
     [JsonPropertyName("performance_target")] public string? PerformanceTarget { get; init; }
     [JsonPropertyName("profile_slot")] public string? ProfileSlot { get; init; }
     [JsonPropertyName("mode")] public string? Mode { get; init; }
+    [JsonPropertyName("pins")] public Dictionary<string, JsonElement>? Pins { get; init; }
     [JsonPropertyName("values")] public Dictionary<string, JsonElement>? Values { get; init; }
     [JsonPropertyName("launch_options")] public Dictionary<string, JsonElement>? LaunchOptions { get; init; }
     [JsonPropertyName("memory")] public AutoTunerMemoryBreakdown? Memory { get; init; }
@@ -427,6 +435,8 @@ public sealed class AutoTunerStatus
     [JsonPropertyName("inflight_requests")] public int InflightRequests { get; init; }
     [JsonPropertyName("endpoint")] public string? Endpoint { get; init; }
     [JsonPropertyName("ready")] public bool? Ready { get; init; }
+    [JsonPropertyName("managed_by")] public string? ManagedBy { get; init; }
+    [JsonPropertyName("restart_skipped_reason")] public string? RestartSkippedReason { get; init; }
     [JsonPropertyName("backend_url")] public string? BackendUrl { get; init; }
     [JsonPropertyName("alias")] public string? Alias { get; init; }
     [JsonPropertyName("backend_api_key")] public string? BackendApiKey { get; init; }
@@ -444,6 +454,9 @@ public sealed class AutoTunerStatus
 
     [JsonIgnore]
     public bool IsReady => Ready ?? string.Equals(Status, "ready", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool IsManualServer => string.Equals(ManagedBy, "manual", StringComparison.OrdinalIgnoreCase);
 
     public ServerRuntimeInfo ToRuntimeInfo(string? autoTunerVersion, AutoTunerModel? catalogModel = null)
     {
@@ -525,6 +538,7 @@ public sealed class AutoTunerStatus
             ModelAlias = Alias,
             ModelFtype = !string.IsNullOrWhiteSpace(Model?.Ftype) ? Model.Ftype : Model?.Quant,
             ContextSize = Launch?.CtxSize is > 0 ? Launch.CtxSize : null,
+            EffectiveContextPerSlot = Launch?.EffectiveCtxPerSlot is > 0 ? Launch.EffectiveCtxPerSlot : null,
             ModelTrainContextSize = resolvedModelTrainCtx,
             RopeScaling = Launch?.RopeScaling,
             RopeScaleFactor = Launch?.RopeScaleFactor,
@@ -535,8 +549,12 @@ public sealed class AutoTunerStatus
             BatchSize = Launch?.Batch,
             UBatchSize = Launch?.UBatch,
             Parallel = Launch?.Parallel,
+            ParallelClamped = Launch?.ParallelClamped,
             KvTypeK = RuntimeKeys.NormalizeKvType(Launch?.KvTypeK) ?? Launch?.KvTypeK,
             KvTypeV = RuntimeKeys.NormalizeKvType(Launch?.KvTypeV) ?? Launch?.KvTypeV,
+            KvUnified = NormalizeAutoSentinel(Launch?.KvUnified) ?? Launch?.KvUnified,
+            KvUnifiedEffective = Launch?.KvUnifiedEffective,
+            ManagedBy = ManagedBy,
             FlashAttention = RuntimeKeys.NormalizeFlashAttention(Launch?.FlashAttention) ?? Launch?.FlashAttention,
             SpecType = Launch?.SpecType,
             DrafterMode = DrafterClassifier.Classify(Launch?.SpecType, Model?.DraftModelPath),
@@ -620,10 +638,18 @@ public sealed class AutoTunerStatus
     }
 }
 
+public sealed class AutoTunerLoraSnapshot
+{
+    [JsonPropertyName("status")] public string Status { get; init; } = string.Empty;
+    [JsonPropertyName("active_model")] public string? ActiveModel { get; init; }
+    [JsonPropertyName("lora_adapters")] public List<AutoTunerLoraAdapter>? LoraAdapters { get; init; }
+    [JsonPropertyName("available_loras")] public List<AutoTunerLoraAdapter>? AvailableLoras { get; init; }
+}
+
 /// <summary>
-/// Client for the AutoTuner v5.7.x control API (<c>/health</c>, <c>/api/v1/models</c>,
+/// Client for the AutoTuner v5.7.x / v5.8.0 control API (<c>/health</c>, <c>/api/v1/models</c>,
 /// <c>/api/v1/runtimes</c>, <c>/api/v1/status</c>, <c>/api/v1/settings</c>,
-/// <c>/api/v1/switch</c>, <c>/api/v1/stop</c>).
+/// <c>/api/v1/lora-adapters</c>, <c>/api/v1/switch</c>, <c>/api/v1/stop</c>).
 /// </summary>
 public sealed class AutoTunerClient : IDisposable
 {
@@ -753,7 +779,15 @@ public sealed class AutoTunerClient : IDisposable
 
         if (!string.IsNullOrWhiteSpace(flashAttention))
         {
-            patch["flash_attention"] = RuntimeKeys.NormalizeFlashAttention(flashAttention) ?? flashAttention.Trim().ToLowerInvariant();
+            var normalizedFa = RuntimeKeys.NormalizeFlashAttention(flashAttention) ?? flashAttention.Trim().ToLowerInvariant();
+            if (normalizedFa is "on" or "true" or "1")
+            {
+                patch["flash_attention"] = true;
+            }
+            else if (normalizedFa is "off" or "false" or "0")
+            {
+                patch["flash_attention"] = false;
+            }
         }
 
         return patch;
@@ -761,7 +795,10 @@ public sealed class AutoTunerClient : IDisposable
 
     public async Task<AutoTunerHealth> GetHealthAsync(CancellationToken cancellationToken = default)
     {
-        var health = await GetAsync<AutoTunerHealth>("/health", cancellationToken).ConfigureAwait(false);
+        var health = await ExecuteWithRetryAsync(
+            ct => GetAsync<AutoTunerHealth>("/health", ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(health.Version))
         {
             Version = health.Version;
@@ -772,7 +809,10 @@ public sealed class AutoTunerClient : IDisposable
 
     public async Task<IReadOnlyList<AutoTunerModel>> GetModelsAsync(CancellationToken cancellationToken = default)
     {
-        using var document = await GetDocumentAsync("/api/v1/models", cancellationToken).ConfigureAwait(false);
+        using var document = await ExecuteWithRetryAsync(
+            ct => GetDocumentAsync("/api/v1/models", ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken).ConfigureAwait(false);
         var root = document.RootElement;
         var models = new List<AutoTunerModel>();
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("models", out var array) && array.ValueKind == JsonValueKind.Array)
@@ -795,7 +835,10 @@ public sealed class AutoTunerClient : IDisposable
         JsonDocument document;
         try
         {
-            document = await GetDocumentAsync("/api/v1/runtimes", cancellationToken).ConfigureAwait(false);
+            document = await ExecuteWithRetryAsync(
+                ct => GetDocumentAsync("/api/v1/runtimes", ct),
+                TimeSpan.FromSeconds(30),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (AutoTunerApiException ex) when (ex.Status == 404)
         {
@@ -844,7 +887,10 @@ public sealed class AutoTunerClient : IDisposable
             path += "?" + string.Join('&', query);
         }
 
-        return GetAsync<AutoTunerSettingsSnapshot>(path, cancellationToken);
+        return ExecuteWithRetryAsync(
+            ct => GetAsync<AutoTunerSettingsSnapshot>(path, ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken);
     }
 
     public Task<AutoTunerSettingsSnapshot> UpdateSettingsAsync(
@@ -868,7 +914,10 @@ public sealed class AutoTunerClient : IDisposable
             }
         }
 
-        return SendJsonAsync<AutoTunerSettingsSnapshot>(HttpMethod.Patch, path, payload, cancellationToken);
+        return ExecuteWithRetryAsync(
+            ct => SendJsonAsync<AutoTunerSettingsSnapshot>(HttpMethod.Patch, path, payload, ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken);
     }
 
     public Task<AutoTunerSettingsSnapshot> ResetSettingsAsync(
@@ -877,7 +926,8 @@ public sealed class AutoTunerClient : IDisposable
         string? performanceTarget = null,
         string? profileSlot = null,
         TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? runtimeId = null)
     {
         var path = string.IsNullOrWhiteSpace(modelId)
             ? "/api/v1/settings/reset"
@@ -892,9 +942,52 @@ public sealed class AutoTunerClient : IDisposable
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(runtimeId)) payload["runtime_id"] = runtimeId.Trim();
         if (!string.IsNullOrWhiteSpace(performanceTarget)) payload["performance_target"] = performanceTarget.Trim();
         if (!string.IsNullOrWhiteSpace(profileSlot)) payload["profile_slot"] = profileSlot.Trim();
-        return PostAsync<AutoTunerSettingsSnapshot>(path, payload, cancellationToken);
+        return ExecuteWithRetryAsync(
+            ct => PostAsync<AutoTunerSettingsSnapshot>(path, payload, ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken);
+    }
+
+    public Task<AutoTunerLoraSnapshot> GetLoraAdaptersAsync(CancellationToken cancellationToken = default)
+        => ExecuteWithRetryAsync(
+            ct => GetAsync<AutoTunerLoraSnapshot>("/api/v1/lora-adapters", ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken);
+
+    public Task<AutoTunerLoraSnapshot> SetLoraAdaptersAsync(
+        IReadOnlyList<AutoTunerLoraAdapter>? adapters,
+        bool merge = false,
+        bool disableAll = false,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (disableAll)
+        {
+            payload["disable_all"] = true;
+        }
+        else if (adapters is not null)
+        {
+            var items = new List<Dictionary<string, object?>>(adapters.Count);
+            foreach (var a in adapters)
+            {
+                var entry = new Dictionary<string, object?>(StringComparer.Ordinal);
+                if (a.Id is not null) entry["id"] = a.Id.Value;
+                if (!string.IsNullOrWhiteSpace(a.Path)) entry["path"] = a.Path;
+                if (a.Scale is not null) entry["scale"] = a.Scale.Value;
+                items.Add(entry);
+            }
+
+            payload["adapters"] = items;
+            payload["merge"] = merge;
+        }
+
+        return ExecuteWithRetryAsync(
+            ct => PostAsync<AutoTunerLoraSnapshot>("/api/v1/lora-adapters", payload, ct),
+            TimeSpan.FromSeconds(30),
+            cancellationToken);
     }
 
     public async Task<AutoTunerStatus> SwitchAsync(
@@ -941,10 +1034,10 @@ public sealed class AutoTunerClient : IDisposable
             try
             {
                 var status = await PostAsync<AutoTunerStatus>("/api/v1/switch", payload, cancellationToken).ConfigureAwait(false);
-                if (!status.IsReady && string.IsNullOrWhiteSpace(status.BackendUrl))
+                if (!status.IsReady || string.IsNullOrWhiteSpace(status.BackendUrl))
                 {
                     progress?.Invoke($"AutoTuner returned status '{status.Status}' without a ready backend; polling status...");
-                    status = await WaitUntilReadyAsync(stopAt, progress, cancellationToken).ConfigureAwait(false);
+                    status = await WaitUntilReadyAsync(modelId, stopAt, progress, cancellationToken).ConfigureAwait(false);
                 }
 
                 return status;
@@ -958,7 +1051,11 @@ public sealed class AutoTunerClient : IDisposable
         }
     }
 
-    private async Task<AutoTunerStatus> WaitUntilReadyAsync(DateTimeOffset stopAt, Action<string>? progress, CancellationToken cancellationToken)
+    private async Task<AutoTunerStatus> WaitUntilReadyAsync(
+        string expectedModelId,
+        DateTimeOffset stopAt,
+        Action<string>? progress,
+        CancellationToken cancellationToken)
     {
         while (DateTimeOffset.UtcNow < stopAt)
         {
@@ -966,7 +1063,25 @@ public sealed class AutoTunerClient : IDisposable
             var status = await GetStatusAsync(cancellationToken).ConfigureAwait(false);
             if (status.IsReady && !string.IsNullOrWhiteSpace(status.BackendUrl))
             {
-                return status;
+                if (string.IsNullOrWhiteSpace(status.ActiveModel)
+                    || string.Equals(status.ActiveModel, expectedModelId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return status;
+                }
+
+                throw new AutoTunerApiException(
+                    $"AutoTuner activated '{status.ActiveModel}' instead of requested '{expectedModelId}'.",
+                    409,
+                    "switch_mismatch");
+            }
+
+            if (string.Equals(status.Status, "idle", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(status.LoadingModel))
+            {
+                throw new AutoTunerApiException(
+                    "AutoTuner returned to idle while loading the requested model.",
+                    502,
+                    "launch_failed");
             }
 
             progress?.Invoke($"AutoTuner status: {status.Status} (loading {status.LoadingModel ?? "-"})");
@@ -976,15 +1091,46 @@ public sealed class AutoTunerClient : IDisposable
         throw new AutoTunerApiException("AutoTuner did not report the model ready before the deadline.", 504, "switch_timeout");
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken = default)
+    public Task StopAsync(CancellationToken cancellationToken) => StopAsync(force: false, cancellationToken);
+
+    public async Task StopAsync(bool force = false, CancellationToken cancellationToken = default)
     {
         try
         {
-            await PostAsync<JsonElement>("/api/v1/stop", new Dictionary<string, object?>(), cancellationToken).ConfigureAwait(false);
+            var payload = force
+                ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["force"] = true }
+                : new Dictionary<string, object?>(StringComparer.Ordinal);
+            await ExecuteWithRetryAsync(
+                ct => PostAsync<JsonElement>("/api/v1/stop", payload, ct),
+                TimeSpan.FromSeconds(30),
+                cancellationToken).ConfigureAwait(false);
         }
         catch (AutoTunerApiException ex) when (ex.Code is "no_active_model" or "stop_unavailable")
         {
-            // Nothing to stop is not an error.
+            // Nothing active to stop is not an error for a campaign, whereas
+            // `manual_server_protected` (HTTP 409) must surface unless force=true.
+        }
+    }
+
+    private static async Task<T> ExecuteWithRetryAsync<T>(
+        Func<CancellationToken, Task<T>> action,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken)
+    {
+        var deadline = DateTimeOffset.UtcNow + maxWait;
+        var delay = TimeSpan.FromSeconds(2);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await action(cancellationToken).ConfigureAwait(false);
+            }
+            catch (AutoTunerApiException ex) when (ex.IsRetryable && DateTimeOffset.UtcNow + delay < deadline)
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                delay = TimeSpan.FromSeconds(Math.Min(15, delay.TotalSeconds * 1.5));
+            }
         }
     }
 

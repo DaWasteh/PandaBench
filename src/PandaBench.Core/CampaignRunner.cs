@@ -31,6 +31,7 @@ public sealed record CampaignPlan
     public bool ForceRestartOnSwitch { get; init; }
     public bool ResetModelSettingsAfterSweep { get; init; } = true;
     public bool StopServerWhenDone { get; init; }
+    public bool ForceStopManualServer { get; init; }
     public TimeSpan SwitchTimeout { get; init; } = TimeSpan.FromMinutes(15);
 
     [JsonIgnore]
@@ -160,15 +161,16 @@ public static class CampaignRunner
             ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var completedRuns = new List<BenchmarkRunResult>();
-        var patchedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var kvPatchedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var thinkingPatchedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var patchedScopes = new Dictionary<PatchedScopeKey, SavedProfileBaseline>();
+        var kvPatchedScopes = new HashSet<PatchedScopeKey>();
+        var ctxPatchedScopes = new HashSet<PatchedScopeKey>();
+        var thinkingPatchedScopes = new HashSet<PatchedScopeKey>();
         var wasAborted = false;
         var stoppedAfterRun = false;
 
         try
         {
-            string? activeModelForReset = null;
+            PatchedScopeKey? activeScopeForReset = null;
 
             for (var idx = 0; idx < matrixItems.Count; idx++)
             {
@@ -188,17 +190,27 @@ public static class CampaignRunner
                     break;
                 }
 
-                if (activeModelForReset is not null
-                    && !string.Equals(activeModelForReset, item.ModelId, StringComparison.OrdinalIgnoreCase)
+                var runtimeIdParam = string.IsNullOrWhiteSpace(item.RuntimeId) ? null : item.RuntimeId;
+                var currentScope = PatchedScopeKey.Create(item.ModelId, runtimeIdParam);
+
+                if (activeScopeForReset is PatchedScopeKey prevScope
+                    && !prevScope.Equals(currentScope)
                     && plan.ResetModelSettingsAfterSweep
-                    && patchedModels.Remove(activeModelForReset))
+                    && patchedScopes.Remove(prevScope, out var prevBaseline))
                 {
-                    kvPatchedModels.Remove(activeModelForReset);
-                    thinkingPatchedModels.Remove(activeModelForReset);
-                    await TryResetModelSettingsAsync(client, activeModelForReset, progress, cancellationToken).ConfigureAwait(false);
+                    kvPatchedScopes.Remove(prevScope);
+                    ctxPatchedScopes.Remove(prevScope);
+                    thinkingPatchedScopes.Remove(prevScope);
+                    await TryRestoreModelSettingsAsync(
+                        client,
+                        prevBaseline,
+                        progress,
+                        allowStop: true,
+                        forceStopManual: plan.ForceStopManualServer,
+                        cancellationToken).ConfigureAwait(false);
                 }
 
-                activeModelForReset = item.ModelId;
+                activeScopeForReset = currentScope;
                 var itemSw = Stopwatch.StartNew();
 
                 try
@@ -218,20 +230,50 @@ public static class CampaignRunner
                     var isDefaultKv = string.Equals(item.KvMode, "default", StringComparison.OrdinalIgnoreCase);
                     var isDefaultReasoning = string.Equals(ReasoningLevel.Normalize(item.ReasoningLevel), "default", StringComparison.Ordinal);
 
+                    // If we previously patched kv_type_k, ctx_size, or thinking overrides in this (model, runtime) scope and now need defaults, restore cleanly first.
+                    var restoredScopeBeforeItem = false;
+                    if ((isDefaultKv && kvPatchedScopes.Contains(currentScope))
+                        || (isDefaultKv && plan.MaxContextCapTokens is null && ctxPatchedScopes.Contains(currentScope))
+                        || (isDefaultReasoning && thinkingPatchedScopes.Contains(currentScope)))
+                    {
+                        if (patchedScopes.Remove(currentScope, out var existingBaseline))
+                        {
+                            await TryRestoreModelSettingsAsync(
+                                client,
+                                existingBaseline,
+                                progress,
+                                allowStop: true,
+                                forceStopManual: plan.ForceStopManualServer,
+                                cancellationToken).ConfigureAwait(false);
+                        }
+
+                        kvPatchedScopes.Remove(currentScope);
+                        ctxPatchedScopes.Remove(currentScope);
+                        thinkingPatchedScopes.Remove(currentScope);
+                        restoredScopeBeforeItem = true;
+                    }
+
                     // If switching across different models or runtimes, unload first so AutoTuner's
                     // `/settings` VRAM/RAM fit check evaluates against free memory rather than failing 409.
-                    var runtimeIdParam = string.IsNullOrWhiteSpace(item.RuntimeId) ? null : item.RuntimeId;
+                    AutoTunerStatus? preSwitchStatus = null;
                     try
                     {
-                        var liveStatus = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
-                        var hasActiveModel = !string.IsNullOrWhiteSpace(liveStatus.ActiveModel) || liveStatus.IsReady;
-                        var modelDiffers = !string.Equals(liveStatus.ActiveModel, item.ModelId, StringComparison.OrdinalIgnoreCase);
+                        preSwitchStatus = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                        var hasActiveModel = !string.IsNullOrWhiteSpace(preSwitchStatus.ActiveModel) || preSwitchStatus.IsReady;
+                        var modelDiffers = !string.Equals(preSwitchStatus.ActiveModel, item.ModelId, StringComparison.OrdinalIgnoreCase);
                         var runtimeDiffers = runtimeIdParam is not null
-                            && !string.Equals(liveStatus.ActiveRuntime, runtimeIdParam, StringComparison.OrdinalIgnoreCase);
+                            && !string.Equals(preSwitchStatus.ActiveRuntime, runtimeIdParam, StringComparison.OrdinalIgnoreCase);
                         if (hasActiveModel && (modelDiffers || runtimeDiffers))
                         {
-                            progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Stopping active server '{liveStatus.ActiveModel}' ({liveStatus.ActiveRuntime ?? "default"}) before switching...");
-                            await client.StopAsync(cancellationToken).ConfigureAwait(false);
+                            if (preSwitchStatus.IsManualServer && !plan.ForceStopManualServer)
+                            {
+                                throw new InvalidOperationException(
+                                    $"AutoTuner has a manually launched GUI server running ('{preSwitchStatus.ActiveModel ?? "unknown"}' on '{preSwitchStatus.ActiveRuntime ?? "default"}', managed_by=manual). Stop it in AutoTuner or enable --force-stop to switch models.");
+                            }
+
+                            progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Stopping active server '{preSwitchStatus.ActiveModel}' ({preSwitchStatus.ActiveRuntime ?? "default"}) before switching...");
+                            await client.StopAsync(force: plan.ForceStopManualServer, cancellationToken).ConfigureAwait(false);
+                            preSwitchStatus = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
                         }
                     }
                     catch (AutoTunerApiException)
@@ -239,37 +281,40 @@ public static class CampaignRunner
                         // Best-effort pre-stop; GetSettingsAsync / SwitchAsync retry handles conflicts cleanly.
                     }
 
-                    // If we previously patched kv_type_k or thinking overrides on this model and now need "default", reset cleanly.
-                    if (isDefaultKv && (kvPatchedModels.Contains(item.ModelId) || (isDefaultReasoning && thinkingPatchedModels.Contains(item.ModelId))))
-                    {
-                        await TryResetModelSettingsAsync(client, item.ModelId, progress, cancellationToken).ConfigureAwait(false);
-                        kvPatchedModels.Remove(item.ModelId);
-                        thinkingPatchedModels.Remove(item.ModelId);
-                        patchedModels.Remove(item.ModelId);
-                    }
-
-                    var settingsSnapshot = await GetSettingsWithConflictRetryAsync(
+                    var (settingsSnapshot, baselineKnown) = await GetSettingsWithConflictRetryAsync(
                         client,
                         item,
                         runtimeIdParam,
+                        plan.ForceStopManualServer,
                         progress,
                         cancellationToken).ConfigureAwait(false);
+                    var scopeBaseline = CaptureProfileBaseline(item.ModelId, runtimeIdParam, settingsSnapshot, baselineKnown, preSwitchStatus);
 
                     var autoTunerCtx = ExtractAutoTunerContextSize(settingsSnapshot, catalogModel);
                     var modelNativeCtx = ExtractModelNativeContextSize(settingsSnapshot, catalogModel, item.ModelId);
                     var patchCtx = ComputeDownwardOnlyContextPatch(plan.MaxContextCapTokens, autoTunerCtx, modelNativeCtx);
 
                     var resetThinkingToDefault = isDefaultReasoning
-                        && (thinkingPatchedModels.Contains(item.ModelId) || HasNonAutoReasoningInValues(settingsSnapshot));
+                        && (thinkingPatchedScopes.Contains(currentScope) || HasNonAutoReasoningInValues(settingsSnapshot, scopeBaseline));
 
                     var (switchSettings, hasThinkingKeys) = BuildSwitchSettings(
                         item.KvMode,
                         item.ReasoningLevel,
                         plan.ReasoningBudgetTokens,
                         patchCtx,
+                        scopeBaseline,
                         resetThinkingToDefault: resetThinkingToDefault);
                     var appliedThinkingKeys = hasThinkingKeys;
+                    Dictionary<string, object?>? appliedSwitchSettings = switchSettings.Count > 0
+                        ? new Dictionary<string, object?>(switchSettings, StringComparer.Ordinal)
+                        : null;
 
+                    if (switchSettings.Count > 0 && scopeBaseline.BaselineKnown)
+                    {
+                        patchedScopes.TryAdd(currentScope, scopeBaseline);
+                    }
+
+                    var effectiveForceRestart = plan.ForceRestartOnSwitch || restoredScopeBeforeItem;
                     AutoTunerStatus status;
                     try
                     {
@@ -279,8 +324,8 @@ public static class CampaignRunner
                             plan.SwitchTimeout,
                             progress: progress,
                             cancellationToken: cancellationToken,
-                            settings: switchSettings.Count > 0 ? switchSettings : null,
-                            forceRestart: plan.ForceRestartOnSwitch).ConfigureAwait(false);
+                            settings: appliedSwitchSettings,
+                            forceRestart: effectiveForceRestart).ConfigureAwait(false);
                     }
                     catch (AutoTunerApiException ex) when (switchSettings.Count > 0 && ex.Status is 400 or 422)
                     {
@@ -290,14 +335,15 @@ public static class CampaignRunner
                             try
                             {
                                 progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] AutoTuner returned HTTP {ex.Status}; retrying switch using values-schema keys...");
+                                appliedSwitchSettings = new Dictionary<string, object?>(translated, StringComparer.Ordinal);
                                 status = await client.SwitchAsync(
                                     item.ModelId,
                                     runtimeIdParam,
                                     plan.SwitchTimeout,
                                     progress: progress,
                                     cancellationToken: cancellationToken,
-                                    settings: translated,
-                                    forceRestart: plan.ForceRestartOnSwitch).ConfigureAwait(false);
+                                    settings: appliedSwitchSettings,
+                                    forceRestart: effectiveForceRestart).ConfigureAwait(false);
                             }
                             catch (AutoTunerApiException ex2) when (hasThinkingKeys && ex2.Status is 400 or 422)
                             {
@@ -305,14 +351,17 @@ public static class CampaignRunner
                                 StripThinkingKeys(switchSettings);
                                 appliedThinkingKeys = false;
                                 var fallbackTranslated = TranslateToValuesSchema(switchSettings);
+                                appliedSwitchSettings = fallbackTranslated.Count > 0
+                                    ? new Dictionary<string, object?>(fallbackTranslated, StringComparer.Ordinal)
+                                    : null;
                                 status = await client.SwitchAsync(
                                     item.ModelId,
                                     runtimeIdParam,
                                     plan.SwitchTimeout,
                                     progress: progress,
                                     cancellationToken: cancellationToken,
-                                    settings: fallbackTranslated.Count > 0 ? fallbackTranslated : null,
-                                    forceRestart: plan.ForceRestartOnSwitch).ConfigureAwait(false);
+                                    settings: appliedSwitchSettings,
+                                    forceRestart: effectiveForceRestart).ConfigureAwait(false);
                             }
                         }
                         else if (hasThinkingKeys)
@@ -320,14 +369,17 @@ public static class CampaignRunner
                             progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] AutoTuner rejected thinking control keys (HTTP {ex.Status}); retrying switch without thinking keys...");
                             StripThinkingKeys(switchSettings);
                             appliedThinkingKeys = false;
+                            appliedSwitchSettings = switchSettings.Count > 0
+                                ? new Dictionary<string, object?>(switchSettings, StringComparer.Ordinal)
+                                : null;
                             status = await client.SwitchAsync(
                                 item.ModelId,
                                 runtimeIdParam,
                                 plan.SwitchTimeout,
                                 progress: progress,
                                 cancellationToken: cancellationToken,
-                                settings: switchSettings.Count > 0 ? switchSettings : null,
-                                forceRestart: plan.ForceRestartOnSwitch).ConfigureAwait(false);
+                                settings: appliedSwitchSettings,
+                                forceRestart: effectiveForceRestart).ConfigureAwait(false);
                         }
                         else
                         {
@@ -337,20 +389,30 @@ public static class CampaignRunner
 
                     if (switchSettings.Count > 0)
                     {
-                        patchedModels.Add(item.ModelId);
-                        if (switchSettings.ContainsKey("kv_type_k") || switchSettings.ContainsKey("ctx_size"))
+                        if (scopeBaseline.BaselineKnown)
                         {
-                            kvPatchedModels.Add(item.ModelId);
+                            patchedScopes.TryAdd(currentScope, scopeBaseline);
                         }
+
+                        if (switchSettings.ContainsKey("kv_type_k"))
+                        {
+                            kvPatchedScopes.Add(currentScope);
+                        }
+
+                        if (switchSettings.ContainsKey("ctx_size"))
+                        {
+                            ctxPatchedScopes.Add(currentScope);
+                        }
+
                         if (appliedThinkingKeys)
                         {
                             if (isDefaultReasoning)
                             {
-                                thinkingPatchedModels.Remove(item.ModelId);
+                                thinkingPatchedScopes.Remove(currentScope);
                             }
                             else
                             {
-                                thinkingPatchedModels.Add(item.ModelId);
+                                thinkingPatchedScopes.Add(currentScope);
                             }
                         }
                     }
@@ -381,15 +443,20 @@ public static class CampaignRunner
                         client,
                         item.ModelId,
                         runtimeIdParam,
-                        switchSettings.Count > 0 ? switchSettings : null,
+                        appliedSwitchSettings,
                         plan.SwitchTimeout,
-                        health.Version);
+                        health.Version,
+                        catalogModel);
 
                     var itemOutputDir = !string.IsNullOrWhiteSpace(plan.BaseOptions.OutputDirectory)
                         ? Path.Combine(
                             Path.GetFullPath(plan.BaseOptions.OutputDirectory),
                             $"item_{item.Index:D3}_{TextUtil.SafeFileNamePart(item.ModelId)}_{TextUtil.SafeFileNamePart(item.KvMode)}_{TextUtil.SafeFileNamePart(item.ReasoningLevel)}_r{item.RepeatIndex}")
                         : null;
+
+                    var reportedEffectiveCtx = status.Launch?.EffectiveCtxPerSlot is > 0
+                        ? status.Launch.EffectiveCtxPerSlot
+                        : (patchCtx ?? autoTunerCtx);
 
                     var runOptions = plan.BaseOptions with
                     {
@@ -401,7 +468,7 @@ public static class CampaignRunner
                         DisableThinking = string.Equals(item.ReasoningLevel, "off", StringComparison.Ordinal),
                         ReasoningBudgetTokens = plan.ReasoningBudgetTokens,
                         KvSweepOverride = string.Equals(item.KvMode, "default", StringComparison.OrdinalIgnoreCase) ? null : item.KvMode,
-                        RequestedContextSize = patchCtx ?? autoTunerCtx,
+                        RequestedContextSize = reportedEffectiveCtx,
                         PresetRuntime = presetRuntime,
                         ServerCrashRecoveryHandler = crashRecoveryHandler,
                         ToolchainOverride = sharedToolchain,
@@ -478,24 +545,36 @@ public static class CampaignRunner
         }
         finally
         {
-            if (plan.ResetModelSettingsAfterSweep && patchedModels.Count > 0)
-            {
-                foreach (var dirtyModel in patchedModels.ToList())
-                {
-                    await TryResetModelSettingsAsync(client, dirtyModel, progress, CancellationToken.None).ConfigureAwait(false);
-                }
-            }
+            using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
             if (plan.StopServerWhenDone)
             {
                 try
                 {
                     progress?.Invoke("Stopping AutoTuner active server...");
-                    await client.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                    await client.StopAsync(force: plan.ForceStopManualServer, cleanupCts.Token).ConfigureAwait(false);
+                }
+                catch (AutoTunerApiException ex) when (ex.Status == 409)
+                {
+                    progress?.Invoke($"Note: AutoTuner active server is protected ({ex.Message}); left running.");
                 }
                 catch (Exception ex)
                 {
                     progress?.Invoke($"Warning: AutoTuner stop failed: {ex.Message}");
+                }
+            }
+
+            if (plan.ResetModelSettingsAfterSweep && patchedScopes.Count > 0)
+            {
+                foreach (var dirtyBaseline in patchedScopes.Values.ToList())
+                {
+                    await TryRestoreModelSettingsAsync(
+                        client,
+                        dirtyBaseline,
+                        progress,
+                        allowStop: plan.StopServerWhenDone,
+                        forceStopManual: plan.ForceStopManualServer,
+                        cleanupCts.Token).ConfigureAwait(false);
                 }
             }
         }
@@ -543,6 +622,7 @@ public static class CampaignRunner
         string reasoningLevel,
         int? reasoningBudgetTokens,
         int? patchCtx,
+        SavedProfileBaseline baseline,
         bool resetThinkingToDefault = false)
     {
         var settings = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -564,6 +644,7 @@ public static class CampaignRunner
         {
             settings["thinking"] = false;
             settings["reasoning_effort"] = "off";
+            settings["reasoning_budget"] = 0;
             hasThinkingKeys = true;
         }
         else if (normReason is "minimal" or "low" or "medium" or "high" or "xhigh")
@@ -585,7 +666,24 @@ public static class CampaignRunner
             }
             if (resetThinkingToDefault)
             {
-                settings["reasoning_effort"] = "auto";
+                var origEffort = baseline.OriginalValues.TryGetValue("reasoning", out var effObj)
+                    ? effObj?.ToString()
+                    : (baseline.OriginalValues.TryGetValue("reasoning_effort", out var effObj2) ? effObj2?.ToString() : null);
+                var origBudget = baseline.OriginalValues.TryGetValue("think_budget", out var budObj)
+                    ? budObj
+                    : (baseline.OriginalValues.TryGetValue("reasoning_budget", out var budObj2) ? budObj2 : null);
+
+                // Never carry a stale/suppressed "off" setting into a run explicitly requesting "default".
+                var preserveCustomNonOff = IsCustomProfileSlot(baseline.OriginalProfileSlot)
+                    && !string.IsNullOrWhiteSpace(origEffort)
+                    && !string.Equals(ReasoningLevel.Normalize(origEffort), "off", StringComparison.Ordinal);
+
+                settings["thinking"] = preserveCustomNonOff ? (baseline.OriginalLaunchThinking ?? true) : true;
+                settings["reasoning_effort"] = preserveCustomNonOff ? origEffort! : "auto";
+                if (!settings.ContainsKey("reasoning_budget"))
+                {
+                    settings["reasoning_budget"] = (preserveCustomNonOff ? origBudget : null) ?? -1;
+                }
                 hasThinkingKeys = true;
             }
         }
@@ -600,11 +698,21 @@ public static class CampaignRunner
         settings.Remove("reasoning_budget");
     }
 
-    private static bool HasNonAutoReasoningInValues(AutoTunerSettingsSnapshot snapshot)
+    private static bool HasNonAutoReasoningInValues(AutoTunerSettingsSnapshot snapshot, SavedProfileBaseline baseline)
     {
+        if (baseline.OriginalLaunchThinking == false)
+        {
+            return true;
+        }
+
         if (snapshot.Values is null)
         {
             return false;
+        }
+
+        if (snapshot.Values.TryGetValue("thinking", out var thinkEl) && thinkEl.ValueKind == JsonValueKind.False)
+        {
+            return true;
         }
 
         foreach (var key in new[] { "reasoning", "reasoning_effort" })
@@ -624,23 +732,50 @@ public static class CampaignRunner
         return false;
     }
 
-    private static async Task<AutoTunerSettingsSnapshot> GetSettingsWithConflictRetryAsync(
+    private static async Task<(AutoTunerSettingsSnapshot Snapshot, bool BaselineKnown)> GetSettingsWithConflictRetryAsync(
         AutoTunerClient client,
         CampaignMatrixItem item,
         string? runtimeIdParam,
+        bool forceStopManualServer,
         Action<string>? progress,
         CancellationToken cancellationToken)
     {
         try
         {
-            return await client.GetSettingsAsync(item.ModelId, runtimeIdParam, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var snap = await client.GetSettingsAsync(item.ModelId, runtimeIdParam, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return (snap, true);
         }
         catch (AutoTunerApiException ex) when (ex.Status is 409 or 400 or 422)
         {
+            if (ex.Status == 409)
+            {
+                var isManualProtected = string.Equals(ex.Code, "manual_server_protected", StringComparison.OrdinalIgnoreCase)
+                    || ex.Message.Contains("manual_server_protected", StringComparison.OrdinalIgnoreCase);
+                if (!isManualProtected)
+                {
+                    try
+                    {
+                        var st = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                        isManualProtected = st.IsManualServer;
+                    }
+                    catch
+                    {
+                        // Ignore secondary status failure.
+                    }
+                }
+
+                if (isManualProtected && !forceStopManualServer)
+                {
+                    throw new InvalidOperationException(
+                        $"AutoTuner /settings returned HTTP 409 because a manual GUI server is running (managed_by=manual). Stop it in AutoTuner or enable --force-stop.",
+                        ex);
+                }
+            }
+
             progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] AutoTuner /settings returned HTTP {ex.Status}; stopping active server and retrying...");
             try
             {
-                await client.StopAsync(cancellationToken).ConfigureAwait(false);
+                await client.StopAsync(force: forceStopManualServer, cancellationToken).ConfigureAwait(false);
             }
             catch (AutoTunerApiException)
             {
@@ -649,12 +784,13 @@ public static class CampaignRunner
 
             try
             {
-                return await client.GetSettingsAsync(item.ModelId, runtimeIdParam, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var snap = await client.GetSettingsAsync(item.ModelId, runtimeIdParam, cancellationToken: cancellationToken).ConfigureAwait(false);
+                return (snap, true);
             }
             catch (AutoTunerApiException retryEx) when (retryEx.Status is 409 or 400 or 422)
             {
-                progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] AutoTuner /settings still returned HTTP {retryEx.Status}; proceeding directly to switch...");
-                return new AutoTunerSettingsSnapshot { ModelId = item.ModelId, RuntimeId = runtimeIdParam };
+                progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] AutoTuner /settings still returned HTTP {retryEx.Status}; proceeding with BaselineKnown=false...");
+                return (new AutoTunerSettingsSnapshot { ModelId = item.ModelId, RuntimeId = runtimeIdParam }, false);
             }
         }
     }
@@ -897,21 +1033,361 @@ public static class CampaignRunner
         }
     }
 
-    private static async Task TryResetModelSettingsAsync(
+    private readonly record struct PatchedScopeKey(string ModelId, string RuntimeKey)
+    {
+        public static PatchedScopeKey Create(string modelId, string? runtimeId)
+            => new(
+                modelId.Trim().ToLowerInvariant(),
+                string.IsNullOrWhiteSpace(runtimeId) ? string.Empty : runtimeId.Trim().ToLowerInvariant());
+    }
+
+    private sealed record SavedProfileBaseline(
+        string ModelId,
+        string? RuntimeId,
+        string? OriginalMode,
+        string? OriginalProfileSlot,
+        bool? OriginalLaunchThinking,
+        bool BaselineKnown,
+        Dictionary<string, object?> OriginalValues);
+
+    private static bool IsCustomProfileSlot(string? slot)
+        => !string.IsNullOrWhiteSpace(slot) && slot.Trim().StartsWith("custom", StringComparison.OrdinalIgnoreCase);
+
+    private static bool RuntimesMatchRequested(string requestedRuntimeId, string snapshotRuntimeId)
+    {
+        var a = NormalizeRuntimeToken(requestedRuntimeId);
+        var b = NormalizeRuntimeToken(snapshotRuntimeId);
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static SavedProfileBaseline CaptureProfileBaseline(
+        string modelId,
+        string? runtimeId,
+        AutoTunerSettingsSnapshot snapshot,
+        bool baselineKnown,
+        AutoTunerStatus? preSwitchStatus = null)
+    {
+        var effectiveKnown = baselineKnown;
+        if (effectiveKnown
+            && !string.IsNullOrWhiteSpace(runtimeId)
+            && !string.IsNullOrWhiteSpace(snapshot.RuntimeId)
+            && !RuntimesMatchRequested(runtimeId, snapshot.RuntimeId))
+        {
+            effectiveKnown = false;
+        }
+
+        var mode = string.IsNullOrWhiteSpace(snapshot.Mode) ? null : snapshot.Mode.Trim();
+        var slot = string.IsNullOrWhiteSpace(snapshot.ProfileSlot) ? null : snapshot.ProfileSlot.Trim();
+        var originalValues = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (snapshot.Values is not null)
+        {
+            foreach (var key in new[]
+                     {
+                         "ctx", "ctx_size",
+                         "cache_k", "kv_type_k",
+                         "cache_v", "kv_type_v",
+                         "kv_unified",
+                         "parallel_enabled", "parallel_count", "parallel",
+                         "reasoning", "reasoning_effort",
+                         "think_budget", "reasoning_budget",
+                         "reasoning_preserve",
+                         "flash_attn", "flash_attention"
+                     })
+            {
+                if (TryGetDictValueIgnoreCase(snapshot.Values, key, out var el)
+                    && TryConvertJsonElementToClr(el, out var clr))
+                {
+                    originalValues[key] = clr;
+                }
+            }
+        }
+
+        bool? origLaunchThinking = null;
+        if (snapshot.LaunchOptions is not null
+            && TryGetDictValueIgnoreCase(snapshot.LaunchOptions, "thinking", out var launchThinkEl)
+            && launchThinkEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            origLaunchThinking = launchThinkEl.GetBoolean();
+        }
+        else if (preSwitchStatus?.Launch is not null
+                 && string.Equals(preSwitchStatus.ActiveModel, modelId, StringComparison.OrdinalIgnoreCase))
+        {
+            origLaunchThinking = preSwitchStatus.Launch.Thinking;
+        }
+
+        if (IsCustomProfileSlot(slot))
+        {
+            if (!originalValues.ContainsKey("reasoning") && !originalValues.ContainsKey("reasoning_effort"))
+            {
+                originalValues["reasoning"] = "auto";
+            }
+
+            if (!originalValues.ContainsKey("think_budget") && !originalValues.ContainsKey("reasoning_budget"))
+            {
+                originalValues["think_budget"] = -1;
+            }
+        }
+
+        return new SavedProfileBaseline(modelId, runtimeId, mode, slot, origLaunchThinking, effectiveKnown, originalValues);
+    }
+
+    private static bool TryGetDictValueIgnoreCase(Dictionary<string, JsonElement> dict, string key, out JsonElement value)
+    {
+        if (dict.TryGetValue(key, out value))
+        {
+            return true;
+        }
+
+        foreach (var kvp in dict)
+        {
+            if (string.Equals(kvp.Key, key, StringComparison.OrdinalIgnoreCase))
+            {
+                value = kvp.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static bool TryConvertJsonElementToClr(JsonElement el, out object? clr)
+    {
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.String:
+                clr = el.GetString();
+                return true;
+            case JsonValueKind.Number:
+                clr = el.TryGetInt64(out var l) ? l : el.GetDouble();
+                return true;
+            case JsonValueKind.True:
+                clr = true;
+                return true;
+            case JsonValueKind.False:
+                clr = false;
+                return true;
+            default:
+                clr = null;
+                return false;
+        }
+    }
+
+    private static async Task TryRestoreModelSettingsAsync(
+        AutoTunerClient client,
+        SavedProfileBaseline baseline,
+        Action<string>? progress,
+        bool allowStop,
+        bool forceStopManual,
+        CancellationToken cancellationToken)
+    {
+        if (!baseline.BaselineKnown)
+        {
+            progress?.Invoke($"Note: skipping AutoTuner settings restore for '{baseline.ModelId}' ({FormatRuntimeLabel(baseline.RuntimeId)}) because BaselineKnown=false.");
+            return;
+        }
+
+        try
+        {
+            if (!IsCustomProfileSlot(baseline.OriginalProfileSlot))
+            {
+                progress?.Invoke($"Resetting AutoTuner temporary overrides for '{baseline.ModelId}' ({FormatRuntimeLabel(baseline.RuntimeId)})...");
+                await ResetWithRuntimeFallbackAsync(
+                    client,
+                    baseline.ModelId,
+                    baseline.RuntimeId,
+                    profileSlot: null,
+                    allowStop: allowStop,
+                    forceStopManual: forceStopManual,
+                    cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            progress?.Invoke($"Restoring custom AutoTuner profile '{baseline.OriginalProfileSlot}' for '{baseline.ModelId}' ({FormatRuntimeLabel(baseline.RuntimeId)})...");
+
+            var current = await GetSettingsSafeAsync(client, baseline.ModelId, baseline.RuntimeId, allowStop, forceStopManual, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(current?.ProfileSlot)
+                && !string.Equals(current.ProfileSlot.Trim(), baseline.OriginalProfileSlot, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    await ResetWithRuntimeFallbackAsync(
+                        client,
+                        baseline.ModelId,
+                        baseline.RuntimeId,
+                        profileSlot: current.ProfileSlot.Trim(),
+                        allowStop: allowStop,
+                        forceStopManual: forceStopManual,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception resetEx)
+                {
+                    progress?.Invoke($"Note: cleanup reset of forked slot '{current.ProfileSlot}' skipped: {resetEx.Message}");
+                }
+            }
+
+            await PatchCustomProfileWithFallbackAsync(client, baseline, allowStop, forceStopManual, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AutoTunerApiException ex) when (!allowStop && ex.Status == 409)
+        {
+            progress?.Invoke($"Note: skipped settings restore while server remains running (--stop-when-done=false): {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            progress?.Invoke($"Warning: failed to restore AutoTuner settings for '{baseline.ModelId}' ({FormatRuntimeLabel(baseline.RuntimeId)}): {ex.Message}");
+        }
+    }
+
+    private static async Task ResetWithRuntimeFallbackAsync(
         AutoTunerClient client,
         string modelId,
-        Action<string>? progress,
+        string? runtimeId,
+        string? profileSlot,
+        bool allowStop,
+        bool forceStopManual,
         CancellationToken cancellationToken)
     {
         try
         {
-            progress?.Invoke($"Resetting AutoTuner temporary overrides for '{modelId}'...");
-            await client.ResetSettingsAsync(modelId, restart: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await client.ResetSettingsAsync(
+                modelId,
+                restart: false,
+                profileSlot: profileSlot,
+                cancellationToken: cancellationToken,
+                runtimeId: runtimeId).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (AutoTunerApiException ex) when (ex.Status is 400 or 422 && !string.IsNullOrWhiteSpace(runtimeId))
         {
-            progress?.Invoke($"Warning: failed to reset AutoTuner settings for '{modelId}': {ex.Message}");
+            await client.ResetSettingsAsync(
+                modelId,
+                restart: false,
+                profileSlot: profileSlot,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
         }
+        catch (AutoTunerApiException ex) when (ex.Status == 409 && allowStop)
+        {
+            await client.StopAsync(force: forceStopManual, cancellationToken).ConfigureAwait(false);
+            await client.ResetSettingsAsync(
+                modelId,
+                restart: false,
+                profileSlot: profileSlot,
+                cancellationToken: cancellationToken,
+                runtimeId: runtimeId).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<AutoTunerSettingsSnapshot?> GetSettingsSafeAsync(
+        AutoTunerClient client,
+        string modelId,
+        string? runtimeId,
+        bool allowStop,
+        bool forceStopManual,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await client.GetSettingsAsync(modelId, runtimeId, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (AutoTunerApiException ex) when (ex.Status == 409 && allowStop)
+        {
+            try
+            {
+                await client.StopAsync(force: forceStopManual, cancellationToken).ConfigureAwait(false);
+                return await client.GetSettingsAsync(modelId, runtimeId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (AutoTunerApiException)
+            {
+                return null;
+            }
+        }
+        catch (AutoTunerApiException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task PatchCustomProfileWithFallbackAsync(
+        AutoTunerClient client,
+        SavedProfileBaseline baseline,
+        bool allowStop,
+        bool forceStopManual,
+        CancellationToken cancellationToken)
+    {
+        var valuesDict = new Dictionary<string, object?>(baseline.OriginalValues, StringComparer.Ordinal);
+        valuesDict.Remove("thinking");
+
+        var valuesPayload = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["profile_slot"] = baseline.OriginalProfileSlot,
+            ["values"] = valuesDict,
+            ["restart"] = false
+        };
+        if (baseline.OriginalLaunchThinking is bool origThinking)
+        {
+            valuesPayload["thinking"] = origThinking;
+        }
+        if (!string.IsNullOrWhiteSpace(baseline.OriginalMode))
+        {
+            valuesPayload["mode"] = baseline.OriginalMode;
+        }
+        if (!string.IsNullOrWhiteSpace(baseline.RuntimeId))
+        {
+            valuesPayload["runtime_id"] = baseline.RuntimeId;
+        }
+
+        try
+        {
+            await client.UpdateSettingsAsync(baseline.ModelId, valuesPayload, restart: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        catch (AutoTunerApiException ex) when (ex.Status == 409 && allowStop)
+        {
+            await client.StopAsync(force: forceStopManual, cancellationToken).ConfigureAwait(false);
+            await client.UpdateSettingsAsync(baseline.ModelId, valuesPayload, restart: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        catch (AutoTunerApiException ex) when (ex.Status is 400 or 422)
+        {
+            // Fall back to top-level settings schema below.
+        }
+
+        var topLevelPayload = TranslateToTopLevelSettingsSchema(valuesDict);
+        topLevelPayload["profile_slot"] = baseline.OriginalProfileSlot;
+        topLevelPayload["restart"] = false;
+        if (baseline.OriginalLaunchThinking is bool origThinkingFallback)
+        {
+            topLevelPayload["thinking"] = origThinkingFallback;
+        }
+        if (!string.IsNullOrWhiteSpace(baseline.OriginalMode))
+        {
+            topLevelPayload["mode"] = baseline.OriginalMode;
+        }
+        if (!string.IsNullOrWhiteSpace(baseline.RuntimeId))
+        {
+            topLevelPayload["runtime_id"] = baseline.RuntimeId;
+        }
+
+        await client.UpdateSettingsAsync(baseline.ModelId, topLevelPayload, restart: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Dictionary<string, object?> TranslateToTopLevelSettingsSchema(IDictionary<string, object?> src)
+    {
+        var dst = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (key, value) in src)
+        {
+            switch (key)
+            {
+                case "ctx": dst["ctx_size"] = value; break;
+                case "cache_k": dst["kv_type_k"] = value; break;
+                case "cache_v": dst["kv_type_v"] = value; break;
+                case "think_budget": dst["reasoning_budget"] = value; break;
+                case "reasoning": dst["reasoning_effort"] = value; break;
+                case "flash_attn": dst["flash_attention"] = value; break;
+                default: dst[key] = value; break;
+            }
+        }
+
+        return dst;
     }
 
     private static ServerRuntimeInfo WithFallbackBackend(ServerRuntimeInfo runtime, AutoTunerRuntime catalogRuntime)
@@ -943,6 +1419,7 @@ public static class CampaignRunner
             ModelAlias = runtime.ModelAlias,
             ModelFtype = runtime.ModelFtype,
             ContextSize = runtime.ContextSize,
+            EffectiveContextPerSlot = runtime.EffectiveContextPerSlot,
             ModelTrainContextSize = runtime.ModelTrainContextSize,
             RopeScaling = runtime.RopeScaling,
             RopeScaleFactor = runtime.RopeScaleFactor,
@@ -953,8 +1430,12 @@ public static class CampaignRunner
             BatchSize = runtime.BatchSize,
             UBatchSize = runtime.UBatchSize,
             Parallel = runtime.Parallel,
+            ParallelClamped = runtime.ParallelClamped,
             KvTypeK = runtime.KvTypeK,
             KvTypeV = runtime.KvTypeV,
+            KvUnified = runtime.KvUnified,
+            KvUnifiedEffective = runtime.KvUnifiedEffective,
+            ManagedBy = runtime.ManagedBy,
             FlashAttention = runtime.FlashAttention,
             SpecType = runtime.SpecType,
             DrafterMode = runtime.DrafterMode,
@@ -996,6 +1477,9 @@ public static class CampaignRunner
         };
     }
 
+    public static string ResolveCatalogModel(string requested, IReadOnlyList<AutoTunerModel> catalog)
+        => ResolveCatalogModelId(requested, catalog);
+
     private static string ResolveCatalogModelId(string requested, IReadOnlyList<AutoTunerModel> catalog)
     {
         if (string.IsNullOrWhiteSpace(requested) || catalog.Count == 0)
@@ -1016,24 +1500,54 @@ public static class CampaignRunner
             return exactName.Id;
         }
 
-        var normalizedNeedle = trimmed.Replace('_', '-');
-        var byStemPrefix = catalog.FirstOrDefault(m =>
+        static string NormalizeModelToken(string value)
+            => value.Trim().ToLowerInvariant().Replace('_', '-').Replace('.', '-');
+
+        static string ExtractStem(AutoTunerModel m)
         {
             var dashDash = m.Id.LastIndexOf("--", StringComparison.Ordinal);
-            var stem = dashDash > 0 ? m.Id[..dashDash] : m.Id;
-            return string.Equals(stem, trimmed, StringComparison.OrdinalIgnoreCase)
-                   || string.Equals(stem.Replace('_', '-'), normalizedNeedle, StringComparison.OrdinalIgnoreCase);
-        });
-        if (byStemPrefix is not null)
+            return dashDash > 0 ? m.Id[..dashDash] : m.Id;
+        }
+
+        var normalizedNeedle = NormalizeModelToken(trimmed);
+        var byStemExact = catalog.Where(m =>
         {
-            return byStemPrefix.Id;
+            var stem = ExtractStem(m);
+            return string.Equals(stem, trimmed, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(NormalizeModelToken(stem), normalizedNeedle, StringComparison.OrdinalIgnoreCase);
+        }).ToList();
+        if (byStemExact.Count == 1)
+        {
+            return byStemExact[0].Id;
+        }
+
+        var byStemPrefix = catalog.Where(m =>
+        {
+            var normStem = NormalizeModelToken(ExtractStem(m));
+            var normName = NormalizeModelToken(m.Name);
+            return normStem.StartsWith(normalizedNeedle, StringComparison.OrdinalIgnoreCase)
+                   || (!string.IsNullOrWhiteSpace(normName) && normName.StartsWith(normalizedNeedle, StringComparison.OrdinalIgnoreCase));
+        }).ToList();
+        if (byStemPrefix.Count == 1)
+        {
+            return byStemPrefix[0].Id;
         }
 
         var bySubstring = catalog.Where(m =>
                 m.Id.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
-                || m.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+                || m.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || NormalizeModelToken(m.Id).Contains(normalizedNeedle, StringComparison.OrdinalIgnoreCase))
             .ToList();
         return bySubstring.Count == 1 ? bySubstring[0].Id : trimmed;
+    }
+
+    public static string ResolveRuntimeId(
+        string requestedRuntime,
+        AutoTunerModel? model,
+        IReadOnlyList<AutoTunerRuntime> runtimes)
+    {
+        var runtimeMap = runtimes.ToDictionary(r => r.Id, r => r, StringComparer.OrdinalIgnoreCase);
+        return ResolveRuntimeIdForModel(requestedRuntime, model, runtimes, runtimeMap);
     }
 
     private static string ResolveRuntimeIdForModel(
@@ -1057,6 +1571,46 @@ public static class CampaignRunner
         if (byLabel is not null)
         {
             return byLabel.Id;
+        }
+
+        var normalizedNeedle = NormalizeRuntimeToken(trimmed);
+        if (!IsGenericBackendShorthand(trimmed) && !string.IsNullOrWhiteSpace(normalizedNeedle))
+        {
+            var exactNorm = runtimes.FirstOrDefault(r =>
+                string.Equals(NormalizeRuntimeToken(r.Id), normalizedNeedle, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(NormalizeRuntimeToken(r.Label), normalizedNeedle, StringComparison.OrdinalIgnoreCase));
+            if (exactNorm is not null)
+            {
+                return exactNorm.Id;
+            }
+
+            // H1: normalized prefix/substring matching BEFORE generic backend fallback so specific
+            // build tokens (e.g. b13267-hip or k11_b12933_hip) match their intended build or stay unmerged.
+            var prefixOrSubMatches = runtimes
+                .Where(r =>
+                {
+                    var normId = NormalizeRuntimeToken(r.Id);
+                    var normLabel = NormalizeRuntimeToken(r.Label);
+                    return normId.StartsWith(normalizedNeedle, StringComparison.OrdinalIgnoreCase)
+                           || normId.Contains(normalizedNeedle, StringComparison.OrdinalIgnoreCase)
+                           || (!string.IsNullOrWhiteSpace(normLabel)
+                               && (normLabel.StartsWith(normalizedNeedle, StringComparison.OrdinalIgnoreCase)
+                                   || normLabel.Contains(normalizedNeedle, StringComparison.OrdinalIgnoreCase)));
+                })
+                .OrderByDescending(r => r.Available)
+                .ThenByDescending(r => NormalizeRuntimeToken(r.Id).StartsWith(normalizedNeedle, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(r => r.IsDefault)
+                .ThenByDescending(ExtractEffectiveBuildNumber)
+                .ToList();
+            if (prefixOrSubMatches.Count > 0)
+            {
+                return prefixOrSubMatches[0].Id;
+            }
+        }
+
+        if (!IsGenericBackendShorthand(trimmed))
+        {
+            return trimmed;
         }
 
         var backendToken = RuntimeKeys.NormalizeBackend(trimmed);
@@ -1088,8 +1642,69 @@ public static class CampaignRunner
             }
         }
 
+        var catalogDefaultRuntime = runtimes.FirstOrDefault(r => r.Available && r.IsDefault);
+        if (catalogDefaultRuntime is not null)
+        {
+            var defaultPrefix = ExtractRuntimeBuildPrefix(catalogDefaultRuntime.Id);
+            if (!string.IsNullOrWhiteSpace(defaultPrefix))
+            {
+                var pairedDefault = backendMatches.FirstOrDefault(r =>
+                    string.Equals(ExtractRuntimeBuildPrefix(r.Id), defaultPrefix, StringComparison.OrdinalIgnoreCase));
+                if (pairedDefault is not null)
+                {
+                    return pairedDefault.Id;
+                }
+            }
+        }
+
         return backendMatches.FirstOrDefault(r => r.IsDefault)?.Id
-               ?? backendMatches.OrderByDescending(r => r.BuildNumber ?? 0).First().Id;
+               ?? backendMatches.OrderByDescending(ExtractEffectiveBuildNumber).First().Id;
+    }
+
+    private static int ExtractEffectiveBuildNumber(AutoTunerRuntime runtime)
+    {
+        if (runtime.BuildNumber is > 0)
+        {
+            return runtime.BuildNumber.Value;
+        }
+
+        foreach (var src in new[] { runtime.BuildInfo, runtime.Build, runtime.Id })
+        {
+            if (string.IsNullOrWhiteSpace(src)) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(src, @"(?:^|[-_])b(\d{4,6})(?:[-_.]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool IsGenericBackendShorthand(string token) => token.Trim().ToLowerInvariant() switch
+    {
+        "hip" or "rocm" or "vulkan" or "vk" or "cuda" or "sycl" or "metal" or "opencl" or "cpu" => true,
+        _ => false
+    };
+
+    private static string NormalizeRuntimeToken(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var s = value.Trim().ToLowerInvariant().Replace('_', '-');
+        if (s.EndsWith("-llama-cpp", StringComparison.Ordinal))
+        {
+            s = s[..^"-llama-cpp".Length];
+        }
+        else if (s.EndsWith("-llama.cpp", StringComparison.Ordinal))
+        {
+            s = s[..^"-llama.cpp".Length];
+        }
+
+        return s;
     }
 
     private static string? ExtractRuntimeBuildPrefix(string runtimeId)

@@ -173,7 +173,8 @@ internal sealed class ParsedCliArgs
             "ruler" or "ruleronly" or "ruler_ctx" when allowPillarOnly => SuiteProfileKind.RulerOnly,
             "bfcl" or "bfclonly" or "bfcl_tools" when allowPillarOnly => SuiteProfileKind.BfclOnly,
             "oneshot" or "oneshotonly" or "oneshot_repo" when allowPillarOnly => SuiteProfileKind.OneShotOnly,
-            _ => throw new CliUsageException($"Invalid '--profile' value '{raw}'. Expected: {(allowPillarOnly ? "full|quick|code|ruler|bfcl|oneshot" : "full|quick")}.")
+            "bidi" or "bidionly" or "bidi_perturb" or "bidiperturb" or "perturb" when allowPillarOnly => SuiteProfileKind.BidiPerturbOnly,
+            _ => throw new CliUsageException($"Invalid '--profile' value '{raw}'. Expected: {(allowPillarOnly ? "full|quick|code|ruler|bfcl|oneshot|bidi" : "full|quick")}.")
         };
     }
 
@@ -214,10 +215,11 @@ internal static class CliArgsParser
         ["models"] = [],
         ["run"] = [],
         ["autotuner"] = [],
-        ["campaign"] = ["force-restart", "no-reset", "stop-when-done"],
+        ["campaign"] = ["force-restart", "no-reset", "stop-when-done", "force-stop"],
         ["archive-list"] = [],
         ["stats-compare"] = [],
         ["compare"] = [],
+        ["augment-pillar"] = ["all-missing", "stop-when-done", "force-stop"],
         ["export-verification-suite"] = [],
         ["seed-demo-archive"] = []
     };
@@ -238,6 +240,10 @@ internal static class CliArgsParser
         ["archive-list"] = ["group-by", "scope", "aggregate", "reasoning", "data-root"],
         ["stats-compare"] = ["a", "b", "data-root"],
         ["compare"] = ["group-by", "data-root"],
+        ["augment-pillar"] = [
+            "pillar", "record", "server", "api-key", "autotuner-url", "token",
+            "max-tokens", "timeout", "data-root", "asset-root"
+        ],
         ["export-verification-suite"] = ["out"],
         ["seed-demo-archive"] = ["data-root", "asset-root"]
     };

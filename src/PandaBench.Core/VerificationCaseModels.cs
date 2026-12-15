@@ -236,6 +236,10 @@ public sealed class VerificationPillarScoresCase
     [JsonPropertyName("pipelineIsolation")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VerificationPipelineIsolationSection? PipelineIsolation { get; init; }
+
+    [JsonPropertyName("bidiPerturb")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VerificationBidiPerturbSection? BidiPerturb { get; init; }
 }
 
 public sealed class VerificationCodeHybridSection
@@ -380,4 +384,61 @@ public sealed class VerificationSuiteRecordInput
 
     [JsonPropertyName("compositeBps")]
     public long CompositeBps { get; init; }
+}
+
+public sealed class VerificationBidiPerturbSection
+{
+    [JsonPropertyName("quartets")]
+    public List<VerificationBidiPerturbItem> Quartets { get; init; } = [];
+
+    [JsonPropertyName("expectedPillarBps")]
+    public long ExpectedPillarBps { get; init; }
+
+    [JsonPropertyName("expectedCanonicalForwardBps")]
+    public long ExpectedCanonicalForwardBps { get; init; }
+
+    [JsonPropertyName("expectedRawInverseBps")]
+    public long ExpectedRawInverseBps { get; init; }
+
+    [JsonPropertyName("expectedGroundedBidirectionalBps")]
+    public long ExpectedGroundedBidirectionalBps { get; init; }
+
+    [JsonPropertyName("expectedCondBidirectionalBps")]
+    public long ExpectedCondBidirectionalBps { get; init; }
+
+    [JsonPropertyName("expectedGroundedFlipSensitivityBps")]
+    public long ExpectedGroundedFlipSensitivityBps { get; init; }
+
+    [JsonPropertyName("expectedCondFlipSensitivityBps")]
+    public long ExpectedCondFlipSensitivityBps { get; init; }
+
+    [JsonPropertyName("expectedGroundedInvarianceBps")]
+    public long ExpectedGroundedInvarianceBps { get; init; }
+
+    [JsonPropertyName("expectedCondInvarianceBps")]
+    public long ExpectedCondInvarianceBps { get; init; }
+
+    [JsonPropertyName("expectedCondFalseFlipRateBps")]
+    public long ExpectedCondFalseFlipRateBps { get; init; }
+}
+
+public sealed class VerificationBidiPerturbItem
+{
+    [JsonPropertyName("tier")]
+    public string Tier { get; init; } = "T1";
+
+    [JsonPropertyName("fwdPass")]
+    public bool FwdPass { get; init; }
+
+    [JsonPropertyName("invPass")]
+    public bool InvPass { get; init; }
+
+    [JsonPropertyName("cfPass")]
+    public bool CfPass { get; init; }
+
+    [JsonPropertyName("isoPass")]
+    public bool IsoPass { get; init; }
+
+    [JsonPropertyName("expectedItemBps")]
+    public long ExpectedItemBps { get; init; }
 }

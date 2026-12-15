@@ -57,7 +57,7 @@ public static partial class RulerEvaluator
             .ToList();
 
         var modelMax = runtime?.EffectiveModelMaxContextSize is > 0 ? runtime.EffectiveModelMaxContextSize : null;
-        var serverMax = runtime?.ContextSize is > 0 ? runtime.ContextSize : null;
+        var serverMax = runtime?.EffectiveServerContextSize;
         var effectiveMax = runtime?.EffectiveTestableContextSize is > 0 ? runtime.EffectiveTestableContextSize : null;
         var headroom = options.RulerHeadroomTokens > 0 ? options.RulerHeadroomTokens : spec.Tiers.HeadroomTokens;
 
@@ -73,6 +73,7 @@ public static partial class RulerEvaluator
         var endpoint = new EvaluatorEndpointState(options.ServerUrl, options.Model, options.ServerApiKey);
         var reqOptions = options.ToLlamaRequestOptions() with
         {
+            MaxTokens = options.MaxTokens > 0 ? options.MaxTokens : BenchmarkDefaults.DefaultStructuredTaskMaxTokens,
             SkipResponseFormat = options.SkipResponseFormat
         };
 

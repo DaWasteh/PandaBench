@@ -52,6 +52,8 @@ public sealed record GroupedLeaderboardEntry
     public long RulerCtxBps { get; init; }
     public long BfclToolsBps { get; init; }
     public long OneShotRepoBps { get; init; }
+    public long BidiPerturbBps { get; init; }
+    public bool HasBidiPerturb { get; init; }
     public Dictionary<int, long> RulerTiersBps { get; init; } = new();
     public int EffectiveContextK { get; init; }
     public int DegradationKneeK { get; init; }
@@ -138,6 +140,8 @@ public sealed record ReasoningLevelPoint
     public long RulerCtxBps { get; init; }
     public long BfclToolsBps { get; init; }
     public long OneShotRepoBps { get; init; }
+    public long BidiPerturbBps { get; init; }
+    public bool HasBidiPerturb { get; init; }
     public long DeltaVsBaselineHarmonicBps { get; init; }
     public long DeltaVsPreviousHarmonicBps { get; init; }
     public long ExactSignPValueVsBaselineBps { get; init; }
@@ -255,6 +259,8 @@ public static class ComparisonReport
             var rulerBps = AggregatePillarScore(sourceRuns, PillarId.RulerCtx, aggregateMode);
             var bfclBps = AggregatePillarScore(sourceRuns, PillarId.BfclTools, aggregateMode);
             var oneshotBps = AggregatePillarScore(sourceRuns, PillarId.OneShotRepo, aggregateMode);
+            var hasBidi = sourceRuns.Any(HasBidiPerturbPillar);
+            var bidiBps = hasBidi ? AggregatePillarScore(sourceRuns, PillarId.BidiPerturb, aggregateMode) : 0L;
 
             var rulerTiers = new Dictionary<int, long>();
             foreach (var tier in CanonicalRulerTiers)
@@ -322,6 +328,8 @@ public static class ComparisonReport
                 RulerCtxBps = rulerBps,
                 BfclToolsBps = bfclBps,
                 OneShotRepoBps = oneshotBps,
+                BidiPerturbBps = bidiBps,
+                HasBidiPerturb = hasBidi,
                 RulerTiersBps = rulerTiers,
                 EffectiveContextK = effCtxK,
                 DegradationKneeK = kneeK,
@@ -606,6 +614,8 @@ public static class ComparisonReport
                 var rulerBps = AggregatePillarScore(runs, PillarId.RulerCtx, ComparisonAggregateMode.Mean);
                 var bfclBps = AggregatePillarScore(runs, PillarId.BfclTools, ComparisonAggregateMode.Mean);
                 var oneshotBps = AggregatePillarScore(runs, PillarId.OneShotRepo, ComparisonAggregateMode.Mean);
+                var hasBidi = runs.Any(HasBidiPerturbPillar);
+                var bidiBps = hasBidi ? AggregatePillarScore(runs, PillarId.BidiPerturb, ComparisonAggregateMode.Mean) : 0L;
 
                 var meanThinkTok = AggregateLong(runs.Select(r => r.ReasoningAnalytics.MeanThinkingTokensPerItem).ToList(), ComparisonAggregateMode.Mean);
                 var thinkShareBps = AggregateBps(runs.Select(r => r.ReasoningAnalytics.ThinkingTokenShareBps).ToList(), ComparisonAggregateMode.Mean);
@@ -650,6 +660,8 @@ public static class ComparisonReport
                     RulerCtxBps = rulerBps,
                     BfclToolsBps = bfclBps,
                     OneShotRepoBps = oneshotBps,
+                    BidiPerturbBps = bidiBps,
+                    HasBidiPerturb = hasBidi,
                     DeltaVsBaselineHarmonicBps = deltaBase,
                     DeltaVsPreviousHarmonicBps = deltaPrev,
                     ExactSignPValueVsBaselineBps = rawP,
@@ -809,6 +821,9 @@ public static class ComparisonReport
             .ThenByDescending(r => r.CompositeHarmonicBps)
             .First();
     }
+
+    private static bool HasBidiPerturbPillar(ArchivedRunRecord run)
+        => run.PillarScores.ContainsKey(PillarId.BidiPerturb) || run.BidiPerturbDiagnostics is not null;
 
     private static long AggregatePillarScore(
         List<ArchivedRunRecord> runs,

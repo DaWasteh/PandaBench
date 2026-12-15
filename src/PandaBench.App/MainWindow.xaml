@@ -181,6 +181,8 @@
                         <Border x:Name="ToolchainPill"
                                 Style="{StaticResource PillBadgeStyle}"
                                 Margin="0,0,8,0"
+                                ToolTipService.Placement="Bottom"
+                                ToolTipService.HorizontalOffset="-160"
                                 ToolTip="Toolchain-Prüfung läuft...">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse x:Name="ToolchainDot"
@@ -200,7 +202,9 @@
                                 Style="{StaticResource PillBadgeStyle}"
                                 Background="{DynamicResource AccentEmeraldSoftBrush}"
                                 BorderBrush="{DynamicResource AccentEmeraldBrush}"
-                                ToolTip="Dual-Context Anti-OOM Gate: RULER-Stufen oberhalb min(Server n_ctx, Modell n_ctx_train) werden vorab mit 0 HTTP-Aufrufen übersprungen; dynamischer HTTP 400/413 Cutoff schützt vor Überlauf.">
+                                ToolTipService.Placement="Bottom"
+                                ToolTipService.HorizontalOffset="-250"
+                                ToolTip="Dual-Context Anti-OOM Gate:&#x0a;Überspringt RULER oberhalb min(Server, Modell)&#x0a;vorab mit 0 HTTP-Aufrufen; dynamischer 400/413&#x0a;Cutoff schützt vor KV-/VRAM-Überlauf.">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="8"
                                          Height="8"
@@ -358,6 +362,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
                         <Border Grid.Column="0" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
@@ -370,7 +375,7 @@
 
                         <Border Grid.Column="1" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="Code Hybrid (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock Text="Code Hybrid (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiCodeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentSkyTextBrush}" />
                                 <TextBlock x:Name="KpiCodeSub" Text="Pass@1 — / Pass@2 — · Comp —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
@@ -378,7 +383,7 @@
 
                         <Border Grid.Column="2" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="RULER 32k–512k (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock Text="RULER 32k–512k (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiRulerValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentVioletTextBrush}" />
                                 <TextBlock x:Name="KpiRulerSub" Text="100k+ — · Eff. — · Knee —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
@@ -386,7 +391,7 @@
 
                         <Border Grid.Column="3" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="BFCL Tools (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock Text="BFCL Tools (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiBfclValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
                                 <TextBlock x:Name="KpiBfclSub" Text="Nat — / Fallb — · Abst —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
@@ -394,13 +399,21 @@
 
                         <Border Grid.Column="4" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="One-Shot Repo (25%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock Text="One-Shot Repo (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiOneShotValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentAmberTextBrush}" />
                                 <TextBlock x:Name="KpiOneShotSub" Text="Clean — · Neg.-Gates —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="5" Style="{StaticResource KpiCardStyle}">
+                        <Border Grid.Column="5" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="Bidi &amp; Perturb (20%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock x:Name="KpiBidiValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentRoseTextBrush}" />
+                                <TextBlock x:Name="KpiBidiSub" Text="Canon — · TrueFlip — · FFlip —" Style="{StaticResource KpiSubtextStyle}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="6" Style="{StaticResource KpiCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Runtime &amp; Reasoning" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiRuntimeValue" Text="—" Style="{StaticResource KpiValueStyle}" />
@@ -668,6 +681,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
                             <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
@@ -691,10 +705,17 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="3" Style="{StaticResource ElevatedCardStyle}">
+                            <Border Grid.Column="3" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                                 <StackPanel>
                                     <TextBlock Text="One-Shot Repo (OS-01..OS-06)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentAmberTextBrush}" Margin="0,0,0,4" />
                                     <TextBlock x:Name="SubOneShotBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="4" Style="{StaticResource ElevatedCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Bidi &amp; Perturb (BP-01..BP-16)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentRoseTextBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="SubBidiBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -785,9 +806,9 @@
                     <!-- Per-Pillar Paired Table -->
                     <StackPanel Grid.Row="2" Margin="0,0,0,10">
                         <TextBlock Text="Säulenweiser Paarvergleich (Holm-Bonferroni adjustiert)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
-                        <DataGrid x:Name="PairPillarDataGrid" MaxHeight="195">
+                        <DataGrid x:Name="PairPillarDataGrid" MaxHeight="212">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Säule" Binding="{Binding DisplayName}" Width="145" />
+                                <DataGridTextColumn Header="Säule" Binding="{Binding DisplayName}" Width="190" />
                                 <DataGridTextColumn Header="N" Binding="{Binding SharedItems}" Width="54" />
                                 <DataGridTextColumn Header="Skip" Binding="{Binding ExcludedSkippedItems}" Width="54" />
                                 <DataGridTextColumn Header="A %" Binding="{Binding MeanScoreADisplay}" SortMemberPath="MeanScoreABps" Width="76" />
@@ -838,7 +859,7 @@
                         <DataGrid Grid.Row="1" x:Name="PairItemDiffDataGrid">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="125" />
-                                <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="148" />
+                                <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="190" />
                                 <DataGridTextColumn Header="Kategorie/Stufe" Binding="{Binding CategoryTierDisplay}" Width="145" />
                                 <DataGridTextColumn Header="A %" Binding="{Binding ScoreADisplay}" SortMemberPath="ScoreABps" Width="76" />
                                 <DataGridTextColumn Header="B %" Binding="{Binding ScoreBDisplay}" SortMemberPath="ScoreBBps" Width="76" />
@@ -911,6 +932,7 @@
                             <DataGridTextColumn Header="RULER %" Binding="{Binding RulerDisplay}" SortMemberPath="RulerCtxBps" Width="66" />
                             <DataGridTextColumn Header="BFCL %" Binding="{Binding BfclDisplay}" SortMemberPath="BfclToolsBps" Width="64" />
                             <DataGridTextColumn Header="OneShot %" Binding="{Binding OneShotDisplay}" SortMemberPath="OneShotRepoBps" Width="72" />
+                            <DataGridTextColumn Header="BidiFlip %" Binding="{Binding BidiDisplay}" SortMemberPath="BidiPerturbBps" Width="74" />
                             <DataGridTextColumn Header="Eff. Ctx" Binding="{Binding EffectiveContextDisplay}" SortMemberPath="EffectiveContextK" Width="62" />
                             <DataGridTextColumn Header="Think/Task" Binding="{Binding MeanThinkingTokensPerItem}" Width="78" />
                             <DataGridTextColumn Header="tok/s" Binding="{Binding GenTokPerSecDisplay}" SortMemberPath="MeanGenTokPerSecSort" Width="54" />

@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace PandaBench.Core;
 
+public readonly record struct QuartetOutcome(int Tier, bool FwdPass, bool InvPass, bool CfPass, bool IsoPass);
+
 public sealed record CodeAttemptOutcome(bool PassedAttempt1, bool PassedAttempt2)
 {
     public static CodeAttemptOutcome OfAttemptSolved(int attemptSolved) =>
@@ -398,6 +400,104 @@ public static class ScoringKernel
         }
 
         return (long)FixedPointStats.Clamp01Bps(FixedPointStats.RoundDivToEven((BigInteger)count * product, denomSum));
+    }
+
+    /// <summary>Canonical-gated quartet score in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreQuartetItem(bool fwdPass, bool invPass, bool cfPass, bool isoPass)
+    {
+        if (!fwdPass)
+        {
+            return 0L;
+        }
+
+        return 2_000L
+               + (invPass ? 3_000L : 0L)
+               + (cfPass ? 3_000L : 0L)
+               + (isoPass ? 2_000L : 0L);
+    }
+
+    /// <summary>Tier-weighted composite <c>bidi_perturb</c> pillar score in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreQuartetPillar(IReadOnlyList<QuartetOutcome>? outcomes)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var items = new List<(int Tier, long ItemBps)>(outcomes.Count);
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            var o = outcomes[i];
+            items.Add((o.Tier, ScoreQuartetItem(o.FwdPass, o.InvPass, o.CfPass, o.IsoPass)));
+        }
+
+        return ScoreCodePillar(items);
+    }
+
+    /// <summary>Canonical forward accuracy rate (<c>fwdPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long CanonicalForwardBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.FwdPass, conditionalOnForward: false);
+
+    /// <summary>Unconditional inverse accuracy rate (<c>invPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long RawInverseBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.InvPass, conditionalOnForward: false);
+
+    /// <summary>Grounded bidirectional consistency rate (<c>fwdPass &amp;&amp; invPass</c> over N) in <c>[0, 10000]</c> bps.</summary>
+    public static long GroundedBidirectionalBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.FwdPass && o.InvPass, conditionalOnForward: false);
+
+    /// <summary>Conditional bidirectional rate (<c>invPass</c> given <c>fwdPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long CondBidirectionalBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.InvPass, conditionalOnForward: true);
+
+    /// <summary>Grounded counterfactual sensitivity (<c>fwdPass &amp;&amp; cfPass</c> over N) in <c>[0, 10000]</c> bps.</summary>
+    public static long GroundedFlipSensitivityBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.FwdPass && o.CfPass, conditionalOnForward: false);
+
+    /// <summary>Conditional True Flip-Rate (<c>cfPass</c> given <c>fwdPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long CondFlipSensitivityBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.CfPass, conditionalOnForward: true);
+
+    /// <summary>Grounded invariance stability (<c>fwdPass &amp;&amp; isoPass</c> over N) in <c>[0, 10000]</c> bps.</summary>
+    public static long GroundedInvarianceBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.FwdPass && o.IsoPass, conditionalOnForward: false);
+
+    /// <summary>Conditional invariance stability (<c>isoPass</c> given <c>fwdPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long CondInvarianceBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => o.IsoPass, conditionalOnForward: true);
+
+    /// <summary>Conditional False-Flip rate (<c>!isoPass</c> given <c>fwdPass</c>) in <c>[0, 10000]</c> bps.</summary>
+    public static long CondFalseFlipRateBps(IReadOnlyList<QuartetOutcome>? outcomes)
+        => CountQuartetRateBps(outcomes, o => !o.IsoPass, conditionalOnForward: true);
+
+    private static long CountQuartetRateBps(
+        IReadOnlyList<QuartetOutcome>? outcomes,
+        Func<QuartetOutcome, bool> predicate,
+        bool conditionalOnForward)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var denom = 0;
+        var hits = 0;
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            var o = outcomes[i];
+            if (conditionalOnForward && !o.FwdPass)
+            {
+                continue;
+            }
+
+            denom++;
+            if (predicate(o))
+            {
+                hits++;
+            }
+        }
+
+        return denom == 0 ? 0L : FixedPointStats.RoundDivToEven(10_000L * hits, denom);
     }
 
     /// <summary>Official live leaderboard eligibility predicate: only complete non-historical runs qualify.</summary>

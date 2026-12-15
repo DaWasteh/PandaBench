@@ -584,4 +584,52 @@ internal static class TestFixtures
            && prop.TryGetInt32(out var val)
             ? val
             : null;
+
+    public static Func<RecordedChatRequest, JsonElement, MockChatReply> CreateBidiPerturbResponder(
+        BidiPerturbSpec spec,
+        Func<BidiQuartetSpec, string, string, string>? answerOverride = null)
+    {
+        var promptLookup = new Dictionary<string, (BidiQuartetSpec Quartet, string Leg, string Expected)>(StringComparer.Ordinal);
+        foreach (var q in spec.Quartets)
+        {
+            promptLookup[q.FwdPrompt.Trim()] = (q, "FWD", q.ExpectedFwd);
+            promptLookup[q.InvPrompt.Trim()] = (q, "INV", q.ExpectedInv);
+            promptLookup[q.CfPrompt.Trim()] = (q, "CF", q.ExpectedCf);
+            promptLookup[q.IsoPrompt.Trim()] = (q, "ISO", q.ExpectedIso);
+        }
+
+        return (req, _) =>
+        {
+            if (promptLookup.TryGetValue(req.UserPrompt.Trim(), out var match))
+            {
+                var rawExpected = match.Expected;
+                var jsonAnswer = answerOverride?.Invoke(match.Quartet, match.Leg, rawExpected)
+                    ?? FormatCanonicalAnswerJson(match.Quartet.AnswerType, rawExpected);
+                var think = req.ReasoningEffort switch
+                {
+                    "off" => string.Empty,
+                    "minimal" => "Short check.",
+                    "low" => new string('L', 120),
+                    "medium" => new string('M', 320),
+                    "high" => new string('H', 640),
+                    _ => new string('R', 80)
+                };
+
+                return new MockChatReply(
+                    AssistantContent: jsonAnswer,
+                    ReasoningContent: think,
+                    PromptTokens: Math.Max(48, req.UserPrompt.Length / 4),
+                    CompletionTokens: Math.Max(12, (think.Length + jsonAnswer.Length) / 4));
+            }
+
+            return new MockChatReply(AssistantContent: "{\"answer\": 0}");
+        };
+    }
+
+    private static string FormatCanonicalAnswerJson(string answerType, string expected) => (answerType ?? "int").Trim().ToLowerInvariant() switch
+    {
+        "int" => $"{{\"answer\": {expected.Trim()}}}",
+        "string_set" => $"{{\"answer\": {expected.Trim()}}}",
+        _ => $"{{\"answer\": {JsonSerializer.Serialize(expected.Trim())}}}"
+    };
 }

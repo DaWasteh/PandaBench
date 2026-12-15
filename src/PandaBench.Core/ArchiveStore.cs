@@ -83,6 +83,7 @@ public sealed record ArchivedRunRecord
     public CodeHybridDiagnosticsSummary? CodeDiagnostics { get; init; }
     public BfclDiagnosticsSummary? BfclDiagnostics { get; init; }
     public OneShotDiagnosticsSummary? OneShotDiagnostics { get; init; }
+    public BidiPerturbDiagnosticsSummary? BidiPerturbDiagnostics { get; init; }
     public ReasoningAnalyticsSummary ReasoningAnalytics { get; init; } = new();
     public double? MeanPrefillTokPerSec { get; init; }
     public double? MeanGenTokPerSec { get; init; }
@@ -240,6 +241,7 @@ public static class ArchiveStore
             CodeDiagnostics = run.CodeDiagnostics,
             BfclDiagnostics = run.BfclDiagnostics,
             OneShotDiagnostics = run.OneShotDiagnostics,
+            BidiPerturbDiagnostics = run.BidiPerturbDiagnostics,
             ReasoningAnalytics = analytics,
             MeanPrefillTokPerSec = prefillVals.Count > 0 ? Math.Round(prefillVals.Average(), 2) : null,
             MeanGenTokPerSec = genVals.Count > 0 ? Math.Round(genVals.Average(), 2) : null,
@@ -254,6 +256,49 @@ public static class ArchiveStore
     public static string Save(BenchmarkRunResult run, string archiveRoot)
     {
         var record = ToArchivedRecord(run);
+        return SaveRecord(record, archiveRoot);
+    }
+
+    public static string SaveOrReplace(ArchivedRunRecord record, string archiveRoot)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (string.IsNullOrWhiteSpace(archiveRoot))
+        {
+            throw new ArgumentException("Archive root is required.", nameof(archiveRoot));
+        }
+
+        var fullRoot = Path.GetFullPath(archiveRoot);
+        if (Directory.Exists(fullRoot))
+        {
+            var reportsDir = Path.Combine(fullRoot, "_reports") + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            foreach (var file in Directory.EnumerateFiles(fullRoot, "*.json", SearchOption.AllDirectories))
+            {
+                var fullFile = Path.GetFullPath(file);
+                if (fullFile.StartsWith(reportsDir, comparison)
+                    || Path.GetFileName(fullFile).Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var json = File.ReadAllText(fullFile, Encoding.UTF8);
+                    var existing = JsonSerializer.Deserialize<ArchivedRunRecord>(json, JsonOptions);
+                    if (existing is not null
+                        && string.Equals(existing.RecordId, record.RecordId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        WriteAtomicUtf8(fullFile, JsonSerializer.Serialize(record, JsonOptions));
+                        return fullFile;
+                    }
+                }
+                catch
+                {
+                    // Ignore malformed unrelated JSON files when searching for replacement target.
+                }
+            }
+        }
+
         return SaveRecord(record, archiveRoot);
     }
 

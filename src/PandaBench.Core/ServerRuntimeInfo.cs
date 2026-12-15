@@ -248,9 +248,18 @@ public sealed class ServerRuntimeInfo
     [JsonPropertyName("contextSize")]
     public int? ContextSize { get; init; }
 
+    [JsonPropertyName("effectiveContextPerSlot")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EffectiveContextPerSlot { get; init; }
+
     [JsonPropertyName("modelTrainContextSize")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ModelTrainContextSize { get; init; }
+
+    [JsonIgnore]
+    public int? EffectiveServerContextSize => EffectiveContextPerSlot is > 0
+        ? EffectiveContextPerSlot
+        : (ContextSize is > 0 ? ContextSize : null);
 
     [JsonPropertyName("ropeScaling")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -300,7 +309,7 @@ public sealed class ServerRuntimeInfo
     {
         get
         {
-            var server = ContextSize is > 0 ? ContextSize : null;
+            var server = EffectiveServerContextSize;
             var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
             return (server, model) switch
             {
@@ -317,7 +326,7 @@ public sealed class ServerRuntimeInfo
     {
         get
         {
-            var server = ContextSize is > 0 ? ContextSize : null;
+            var server = EffectiveServerContextSize;
             var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
             return (server, model) switch
             {
@@ -348,6 +357,22 @@ public sealed class ServerRuntimeInfo
 
     [JsonPropertyName("parallel")]
     public int? Parallel { get; init; }
+
+    [JsonPropertyName("parallelClamped")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ParallelClamped { get; init; }
+
+    [JsonPropertyName("kvUnified")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? KvUnified { get; init; }
+
+    [JsonPropertyName("kvUnifiedEffective")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? KvUnifiedEffective { get; init; }
+
+    [JsonPropertyName("managedBy")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ManagedBy { get; init; }
 
     [JsonPropertyName("kvTypeK")]
     public string? KvTypeK { get; init; }
@@ -528,12 +553,15 @@ public sealed class ServerRuntimeInfo
 
     public string FormatContextSummary()
     {
-        var server = ContextSize is > 0 ? ContextSize : null;
+        var server = EffectiveServerContextSize;
         var model = EffectiveModelMaxContextSize is > 0 ? EffectiveModelMaxContextSize : null;
+        var slotNote = Parallel is > 1 && EffectiveContextPerSlot is > 0 && ContextSize is > 0 && EffectiveContextPerSlot != ContextSize
+            ? $" [{FormatContextSize(EffectiveContextPerSlot)}/slot × {Parallel}, pool {FormatContextSize(ContextSize)}]"
+            : string.Empty;
         return (server, model) switch
         {
-            (int _, int _) => $"Aktiv {FormatContextSize(server)} / Modell-Max {FormatContextSize(model)} ({ContextLimitReason})",
-            (int _, null) => $"Aktiv {FormatContextSize(server)} / Modell-Max ? (server_only)",
+            (int _, int _) => $"Aktiv {FormatContextSize(server)}{slotNote} / Modell-Max {FormatContextSize(model)} ({ContextLimitReason})",
+            (int _, null) => $"Aktiv {FormatContextSize(server)}{slotNote} / Modell-Max ? (server_only)",
             (null, int _) => $"Aktiv ? / Modell-Max {FormatContextSize(model)} (model_only)",
             _ => "Aktiv ? / Modell-Max ? (unknown)"
         };

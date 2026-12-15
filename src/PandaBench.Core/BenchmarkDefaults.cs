@@ -19,6 +19,7 @@ public static class BenchmarkDefaults
     public const int ModelListTimeoutSeconds = 30;
 
     public const int DefaultMaxTokens = -1;
+    public const int DefaultStructuredTaskMaxTokens = 16_384;
     public const int DefaultSeed = 12345;
     public const string DefaultServerUrl = "http://127.0.0.1:1234";
     public const int DefaultServerCrashRetries = 3;

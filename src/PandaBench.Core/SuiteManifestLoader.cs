@@ -309,6 +309,34 @@ public sealed class OneShotRubricCheck
     [JsonPropertyName("criteria")] public string Criteria { get; init; } = string.Empty;
 }
 
+public sealed class BidiPerturbSpec
+{
+    [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
+    [JsonPropertyName("suite")] public string Suite { get; init; } = string.Empty;
+    [JsonPropertyName("pillar")] public string Pillar { get; init; } = string.Empty;
+    [JsonPropertyName("description")] public string Description { get; init; } = string.Empty;
+    [JsonPropertyName("domains")] public List<string> Domains { get; init; } = [];
+    [JsonPropertyName("quartets")] public List<BidiQuartetSpec> Quartets { get; init; } = [];
+}
+
+public sealed class BidiQuartetSpec
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
+    [JsonPropertyName("title")] public string Title { get; init; } = string.Empty;
+    [JsonPropertyName("domain")] public string Domain { get; init; } = string.Empty;
+    [JsonPropertyName("tier")] public string Tier { get; init; } = "T1";
+    [JsonPropertyName("quickSubset")] public bool QuickSubset { get; init; }
+    [JsonPropertyName("answerType")] public string AnswerType { get; init; } = "int";
+    [JsonPropertyName("fwdPrompt")] public string FwdPrompt { get; init; } = string.Empty;
+    [JsonPropertyName("invPrompt")] public string InvPrompt { get; init; } = string.Empty;
+    [JsonPropertyName("cfPrompt")] public string CfPrompt { get; init; } = string.Empty;
+    [JsonPropertyName("isoPrompt")] public string IsoPrompt { get; init; } = string.Empty;
+    [JsonPropertyName("expectedFwd")] public string ExpectedFwd { get; init; } = string.Empty;
+    [JsonPropertyName("expectedInv")] public string ExpectedInv { get; init; } = string.Empty;
+    [JsonPropertyName("expectedCf")] public string ExpectedCf { get; init; } = string.Empty;
+    [JsonPropertyName("expectedIso")] public string ExpectedIso { get; init; } = string.Empty;
+}
+
 public sealed class LoadedSuite
 {
     public required string AssetRoot { get; init; }
@@ -318,19 +346,22 @@ public sealed class LoadedSuite
     public required RulerSpec RulerCtx { get; init; }
     public required BfclScenariosSpec BfclTools { get; init; }
     public required OneShotManifest OneShotRepo { get; init; }
+    public required BidiPerturbSpec BidiPerturb { get; init; }
     public IReadOnlyDictionary<string, string> OneShotPromptTexts { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public int TotalFullTasks =>
         CodeHybrid.Tasks.Count
         + RulerCtx.TaskMatrix.Count
         + BfclTools.Scenarios.Count
-        + OneShotRepo.Tasks.Count;
+        + OneShotRepo.Tasks.Count
+        + BidiPerturb.Quartets.Count;
 
     public int TotalQuickTasks =>
         CodeHybrid.Tasks.Count(t => t.QuickSubset)
         + RulerCtx.TaskMatrix.Count(t => t.QuickSubset)
         + BfclTools.Scenarios.Count(s => s.QuickSubset)
-        + OneShotRepo.Tasks.Count(t => t.QuickSubset);
+        + OneShotRepo.Tasks.Count(t => t.QuickSubset)
+        + BidiPerturb.Quartets.Count(q => q.QuickSubset);
 }
 
 public sealed class SuiteValidationResult
@@ -416,6 +447,7 @@ public static class SuiteManifestLoader
         RulerSpec? rulerCtx = null;
         BfclScenariosSpec? bfclTools = null;
         OneShotManifest? oneShotRepo = null;
+        BidiPerturbSpec? bidiPerturb = null;
         var promptTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in manifest.Pillars)
@@ -529,6 +561,55 @@ public static class SuiteManifestLoader
                         }
                         break;
 
+                    case PillarId.BidiPerturb:
+                        bidiPerturb = JsonSerializer.Deserialize<BidiPerturbSpec>(specBytes, JsonOptions);
+                        if (bidiPerturb is null)
+                        {
+                            errors.Add($"Deserialized null for '{entry.SpecPath}'.");
+                        }
+                        else
+                        {
+                            VerifyCounts(entry, bidiPerturb.Quartets.Count, bidiPerturb.Quartets.Count(q => q.QuickSubset), errors);
+                            var promptSet = new HashSet<string>(StringComparer.Ordinal);
+                            foreach (var q in bidiPerturb.Quartets)
+                            {
+                                if (string.IsNullOrWhiteSpace(q.Id) || string.IsNullOrWhiteSpace(q.Domain) || string.IsNullOrWhiteSpace(q.Tier))
+                                {
+                                    errors.Add($"BidiPerturb quartet has empty id/domain/tier in '{entry.SpecPath}'.");
+                                    continue;
+                                }
+
+                                if (string.IsNullOrWhiteSpace(q.FwdPrompt)
+                                    || string.IsNullOrWhiteSpace(q.InvPrompt)
+                                    || string.IsNullOrWhiteSpace(q.CfPrompt)
+                                    || string.IsNullOrWhiteSpace(q.IsoPrompt))
+                                {
+                                    errors.Add($"BidiPerturb quartet '{q.Id}' is missing one or more leg prompts.");
+                                }
+
+                                foreach (var p in new[] { q.FwdPrompt, q.InvPrompt, q.CfPrompt, q.IsoPrompt })
+                                {
+                                    if (!string.IsNullOrWhiteSpace(p) && !promptSet.Add(p))
+                                    {
+                                        errors.Add($"BidiPerturb quartet '{q.Id}' contains a duplicate prompt string across legs.");
+                                    }
+                                }
+
+                                if (string.IsNullOrWhiteSpace(q.ExpectedFwd)
+                                    || string.IsNullOrWhiteSpace(q.ExpectedInv)
+                                    || string.IsNullOrWhiteSpace(q.ExpectedCf)
+                                    || string.IsNullOrWhiteSpace(q.ExpectedIso))
+                                {
+                                    errors.Add($"BidiPerturb quartet '{q.Id}' is missing expected answer(s).");
+                                }
+                                else if (string.Equals(q.ExpectedCf.Trim(), q.ExpectedFwd.Trim(), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    errors.Add($"BidiPerturb quartet '{q.Id}' counterfactual expected answer equals canonical expectedFwd ('{q.ExpectedFwd}').");
+                                }
+                            }
+                        }
+                        break;
+
                     default:
                         errors.Add($"Unknown pillar id '{entry.Id}' in suite_manifest.json.");
                         break;
@@ -544,9 +625,10 @@ public static class SuiteManifestLoader
         if (rulerCtx is null) errors.Add("Missing or unloaded 'ruler_ctx' pillar spec.");
         if (bfclTools is null) errors.Add("Missing or unloaded 'bfcl_tools' pillar spec.");
         if (oneShotRepo is null) errors.Add("Missing or unloaded 'oneshot_repo' pillar spec.");
+        if (bidiPerturb is null) errors.Add("Missing or unloaded 'bidi_perturb' pillar spec.");
 
         LoadedSuite? loadedSuite = null;
-        if (codeHybrid is not null && rulerCtx is not null && bfclTools is not null && oneShotRepo is not null)
+        if (codeHybrid is not null && rulerCtx is not null && bfclTools is not null && oneShotRepo is not null && bidiPerturb is not null)
         {
             loadedSuite = new LoadedSuite
             {
@@ -557,6 +639,7 @@ public static class SuiteManifestLoader
                 RulerCtx = rulerCtx,
                 BfclTools = bfclTools,
                 OneShotRepo = oneShotRepo,
+                BidiPerturb = bidiPerturb,
                 OneShotPromptTexts = promptTexts
             };
 

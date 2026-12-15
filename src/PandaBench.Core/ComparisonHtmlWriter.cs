@@ -94,7 +94,7 @@ public static class ComparisonHtmlWriter
             "EffectiveReasoningLevel", "ServerContextSize", "ModelNativeContextSize", "EffectiveMaxContextSize",
             "ContextLimitReason", "RunCount", "CompositeHarmonicBps", "CompositeArithmeticBps",
             "CompositeWilsonLowerBps", "CompositeWilsonUpperBps", "CodeHybridBps", "RulerCtxBps",
-            "BfclToolsBps", "OneShotRepoBps", "Ruler32kBps", "Ruler64kBps", "Ruler128kBps",
+            "BfclToolsBps", "OneShotRepoBps", "BidiPerturbBps", "Ruler32kBps", "Ruler64kBps", "Ruler128kBps",
             "Ruler256kBps", "Ruler420kBps", "Ruler512kBps", "EffectiveContextK", "DegradationKneeK",
             "MeanThinkingTokensPerItem", "ThinkingTokenShareBps", "CompositeBpsPer1kThinkingTokens",
             "MeanGenTokPerSec", "MeanPrefillTokPerSec", "TotalDurationMs"));
@@ -123,6 +123,7 @@ public static class ComparisonHtmlWriter
                 e.RulerCtxBps.ToString(inv),
                 e.BfclToolsBps.ToString(inv),
                 e.OneShotRepoBps.ToString(inv),
+                e.HasBidiPerturb ? e.BidiPerturbBps.ToString(inv) : string.Empty,
                 e.RulerTiersBps.GetValueOrDefault(32_768).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(65_536).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(131_072).ToString(inv),
@@ -548,13 +549,13 @@ public static class ComparisonHtmlWriter
 
     <section class="card">
       <h2>1. Leaderboard</h2>
-      <p class="section-desc">Harmonic &amp; Arithmetic Composite (1:1:1:1), 95% Wilson CI, Dual Context Ceiling (Aktiv / Modell-Max), 4-Pillar Scores, Effektiver Kontext und Thinking-Token-Effizienz.</p>
+      <p class="section-desc">Harmonic &amp; Arithmetic Composite (1:1:1:1:1), 95% Wilson CI, Dual Context Ceiling (Aktiv / Modell-Max), 5-Pillar Scores, Effektiver Kontext und Thinking-Token-Effizienz.</p>
       <div class="table-wrap" id="leaderboard-container"></div>
     </section>
 
     <section class="card">
-      <h2>2. 4-Pillar Comparison Bars</h2>
-      <p class="section-desc">Vergleich über alle vier Säulen: Code Hybrid, RULER 32k–512k, BFCL Tools und One-Shot Repo.</p>
+      <h2>2. 5-Pillar Comparison Bars</h2>
+      <p class="section-desc">Vergleich über alle fünf Säulen: Code Hybrid, RULER 32k–512k, BFCL Tools, One-Shot Repo und Bidirectional &amp; Perturbation.</p>
       <div class="chart-box" id="pillar-bars-container"></div>
     </section>
 
@@ -571,7 +572,13 @@ public static class ComparisonHtmlWriter
     </section>
 
     <section class="card">
-      <h2>5. Lean-4 Paired Statistical Comparison Matrix</h2>
+      <h2>5. Bidirectional &amp; Perturbation Reasoning Breakdown</h2>
+      <p class="section-desc">Question-Flipping (Fwd/Inv), Lasttragende Counterfactual-Perturbation (Cond. True Flip-Rate) und Invarianz-Stabilität (Cond. False-Flip Rate) unter Fwd-Gating.</p>
+      <div class="table-wrap" id="bidi-section-container"></div>
+    </section>
+
+    <section class="card">
+      <h2>6. Lean-4 Paired Statistical Comparison Matrix</h2>
       <p class="section-desc">Paarweiser Vergleich über gemeinsame ausgeführte Items (unter Ausschluss von Context-Limit-Skips) mit Bootstrap 95% CI, Cliff's δ, Exact Paired Sign Test und Holm-Bonferroni p-Werten.</p>
       <div id="paired-section-container"></div>
     </section>
@@ -713,13 +720,32 @@ public static class ComparisonHtmlWriter
         };
 
         const tiers = {};
+        const tierInfo = {};
         for (const t of RULER_TIERS) {
-          const tVals = src.map(r => {
-            const found = (r.rulerDiagnostics && r.rulerDiagnostics.tiers || []).find(x => x.tierTokens === t);
-            if (!found || (found.executedCount === 0 && found.skippedContextLimitCount === 0)) return null;
-            return found.executedCount > 0 ? found.meanScoreBps : 0;
-          }).filter(v => v !== null);
-          tiers[t] = tVals.length ? aggregateVals(tVals, state.aggregate) : 0;
+          const tVals = [];
+          const skipKinds = [];
+          for (const r of src) {
+            const rd = r.rulerDiagnostics;
+            const found = (rd && rd.tiers || []).find(x => x.tierTokens === t);
+            if (!found || (found.executedCount === 0 && found.skippedContextLimitCount === 0)) continue;
+            if (found.executedCount > 0) {
+              tVals.push(found.meanScoreBps);
+            } else {
+              const reason = String(rd.contextCeilingReason || r.contextLimitReason || '').toLowerCase();
+              const isModelLimit = reason.includes('model')
+                || (rd.modelNativeContextSize > 0 && t > rd.modelNativeContextSize && (!rd.serverContextSize || rd.modelNativeContextSize <= rd.serverContextSize));
+              skipKinds.push(isModelLimit ? 'skipped_model' : 'skipped_server');
+            }
+          }
+          const score = tVals.length ? aggregateVals(tVals, state.aggregate) : 0;
+          tiers[t] = score;
+          if (tVals.length > 0) {
+            tierInfo[t] = { kind: 'measured', score };
+          } else if (skipKinds.length > 0) {
+            tierInfo[t] = { kind: skipKinds.includes('skipped_model') ? 'skipped_model' : 'skipped_server', score: 0 };
+          } else {
+            tierInfo[t] = { kind: 'untested', score: 0 };
+          }
         }
 
         let effCtxK = 0;
@@ -769,7 +795,10 @@ public static class ComparisonHtmlWriter
           ruler: pScore('ruler_ctx'),
           bfcl: pScore('bfcl_tools'),
           oneshot: pScore('oneshot_repo'),
+          hasBidi: src.some(r => Boolean((r.pillarScores && r.pillarScores['bidi_perturb']) || r.bidiPerturbDiagnostics)),
+          bidi: pScore('bidi_perturb'),
           tiers,
+          tierInfo,
           effCtxK,
           meanThink,
           shareBps,
@@ -822,6 +851,7 @@ public static class ComparisonHtmlWriter
           <td class="num">${fmtPct(e.ruler)}</td>
           <td class="num">${fmtPct(e.bfcl)}</td>
           <td class="num">${fmtPct(e.oneshot)}</td>
+          <td class="num">${e.hasBidi ? fmtPct(e.bidi) : '—'}</td>
           <td class="num">${e.effCtxK}k</td>
           <td class="num">${e.meanThink}</td>
           <td class="num">${e.meanGen ? e.meanGen.toFixed(1) : '—'}</td>
@@ -845,6 +875,7 @@ public static class ComparisonHtmlWriter
               <th class="num">RULER</th>
               <th class="num">BFCL</th>
               <th class="num">OneShot</th>
+              <th class="num">BidiFlip</th>
               <th class="num">Eff Ctx</th>
               <th class="num">Think</th>
               <th class="num">tok/s</th>
@@ -860,14 +891,15 @@ public static class ComparisonHtmlWriter
       const top = entries.slice(0, 8);
       if (!top.length) { el.innerHTML = '<div class="empty-state">Keine Daten für Säulenvergleich.</div>'; return; }
 
-      const width = 980, rowH = 38, padL = 260, padR = 50, padT = 26, padB = 30;
+      const width = 980, rowH = 44, padL = 325, padR = 45, padT = 26, padB = 30;
       const height = padT + top.length * rowH + padB;
       const plotW = width - padL - padR;
       const pillars = [
         { key: 'code', name: 'Code Hybrid', color: '#38bdf8' },
         { key: 'ruler', name: 'RULER 32k–512k', color: '#a78bfa' },
         { key: 'bfcl', name: 'BFCL Tools', color: '#34d399' },
-        { key: 'oneshot', name: 'One-Shot Repo', color: '#fbbf24' }
+        { key: 'oneshot', name: 'One-Shot Repo', color: '#fbbf24' },
+        { key: 'bidi', name: 'Bidi & Perturb', color: '#f43f5e' }
       ];
 
       let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
@@ -879,13 +911,14 @@ public static class ComparisonHtmlWriter
 
       top.forEach((e, idx) => {
         const y0 = padT + idx * rowH;
-        const label = `${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
-        svg += `<text x="${padL - 8}" y="${y0 + 22}" fill="var(--text)" font-size="11.5" text-anchor="end">${esc(label.length > 36 ? label.slice(0, 35) + '…' : label)}</text>`;
+        const label = `${e.modelFamily} (${e.quant}) · ${e.backend} [${e.reasoning}]`;
+        svg += `<text x="${padL - 8}" y="${y0 + 25}" fill="var(--text)" font-size="11" text-anchor="end">${esc(label.length > 50 ? label.slice(0, 49) + '…' : label)}</text>`;
         pillars.forEach((p, pi) => {
-          const val = e[p.key] || 0;
-          const bw = Math.max(2, (val / 10000) * plotW);
+          const val = p.key === 'bidi' && !e.hasBidi ? 0 : (e[p.key] || 0);
+          const bw = p.key === 'bidi' && !e.hasBidi ? 0 : Math.max(2, (val / 10000) * plotW);
           const by = y0 + 5 + pi * 7;
-          svg += `<rect x="${padL}" y="${by}" width="${bw.toFixed(1)}" height="5.5" rx="2" fill="${p.color}"><title>${esc(label)} · ${p.name}: ${fmtPct(val)}</title></rect>`;
+          const titleVal = p.key === 'bidi' && !e.hasBidi ? 'nicht gemessen' : fmtPct(val);
+          svg += `<rect x="${padL}" y="${by}" width="${bw.toFixed(1)}" height="5.5" rx="2" fill="${p.color}"><title>${esc(label)} · ${p.name}: ${titleVal}</title></rect>`;
         });
       });
       svg += '</svg>';
@@ -925,11 +958,27 @@ public static class ComparisonHtmlWriter
       const legendItems = [];
       withRuler.forEach((e, idx) => {
         const color = PALETTE[idx % PALETTE.length];
-        const pts = RULER_TIERS.map(t => `${xFor(t).toFixed(1)},${yFor(e.tiers[t] || 0).toFixed(1)}`).join(' ');
-        svg += `<polyline fill="none" stroke="${color}" stroke-width="2.4" points="${pts}" />`;
+        const infoFor = t => (e.tierInfo && e.tierInfo[t]) ? e.tierInfo[t] : { kind: 'measured', score: e.tiers[t] || 0 };
+        const measuredTiers = RULER_TIERS.filter(t => infoFor(t).kind === 'measured');
+        if (measuredTiers.length >= 2) {
+          const pts = measuredTiers.map(t => `${xFor(t).toFixed(1)},${yFor(infoFor(t).score).toFixed(1)}`).join(' ');
+          svg += `<polyline fill="none" stroke="${color}" stroke-width="2.4" points="${pts}" />`;
+        }
         RULER_TIERS.forEach(t => {
-          const val = e.tiers[t] || 0;
-          svg += `<circle cx="${xFor(t).toFixed(1)}" cy="${yFor(val).toFixed(1)}" r="4.2" fill="${color}"><title>${esc(e.displayName)} [${esc(e.kvCacheKey)} / ${esc(e.reasoning)}] @ ${RULER_LABELS[t]}: ${fmtPct(val)}</title></circle>`;
+          const info = infoFor(t);
+          const cx = xFor(t);
+          if (info.kind === 'measured') {
+            const cy = yFor(info.score);
+            svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="${color}"><title>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.kvCacheKey)} / ${esc(e.reasoning)}] @ ${RULER_LABELS[t]}: ${fmtPct(info.score)}</title></circle>`;
+          } else if (info.kind === 'skipped_model') {
+            const cy = yFor(450);
+            const pts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${cy.toFixed(1)}`;
+            svg += `<polygon points="${pts}" fill="none" stroke="${color}" stroke-width="2"><title>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}: Übersprungen (Modell-Limit n_ctx_train)</title></polygon>`;
+          } else if (info.kind === 'skipped_server') {
+            const cy = yFor(450);
+            const pts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)}`;
+            svg += `<polygon points="${pts}" fill="none" stroke="${color}" stroke-width="2"><title>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}: Übersprungen (Server/VRAM-Deckel)</title></polygon>`;
+          }
         });
 
         const ceiling = e.rep.rulerDiagnostics.effectiveMaxContextSize;
@@ -937,11 +986,12 @@ public static class ComparisonHtmlWriter
           const cx = xFor(ceiling);
           svg += `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${height - padB}" stroke="${color}" stroke-dasharray="3,3" opacity="0.7" />`;
         }
-        legendItems.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${esc(e.displayName)} (${esc(e.kvCacheKey)} · ${esc(e.reasoning)} · Eff ${e.effCtxK}k)</span>`);
+        legendItems.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${esc(e.displayName)} · ${esc(e.backend)} (${esc(e.kvCacheKey)} · ${esc(e.reasoning)} · Eff ${e.effCtxK}k)</span>`);
       });
 
       svg += '</svg>';
-      el.innerHTML = svg + `<div class="legend">${legendItems.join('')}</div>`;
+      const shapeKey = '<span class="legend-item" style="margin-left:8px;opacity:0.85">● Gemessen &nbsp; ◇ Modell-Limit &nbsp; △ Server/VRAM-Cap</span>';
+      el.innerHTML = svg + `<div class="legend">${legendItems.join('')}${shapeKey}</div>`;
     }
 
     function renderReasoningSection() {
@@ -1051,6 +1101,47 @@ public static class ComparisonHtmlWriter
       }).join('');
     }
 
+    function renderBidiSection(entries) {
+      const el = document.getElementById('bidi-section-container');
+      const withBidi = entries.filter(e => e.rep && e.rep.bidiPerturbDiagnostics);
+      if (!withBidi.length) {
+        el.innerHTML = '<div class="empty-state">Noch keine Bidirectional &amp; Perturbation Diagnosen vorhanden.</div>';
+        return;
+      }
+      const rows = withBidi.map(e => {
+        const b = e.rep.bidiPerturbDiagnostics;
+        return `
+          <tr>
+            <td><strong>${esc(e.displayName)}</strong> · ${esc(e.backend)} <span class="badge">${esc(e.reasoning)}</span></td>
+            <td class="num"><strong>${fmtPct(b.pillarScoreBps)}</strong></td>
+            <td class="num">${b.fullPassCount}/${b.totalQuartets}</td>
+            <td class="num">${fmtPct(b.canonicalForwardBps)}</td>
+            <td class="num">${fmtPct(b.condBidirectionalBps)}</td>
+            <td class="num">${fmtPct(b.condFlipSensitivityBps)}</td>
+            <td class="num">${fmtPct(b.condInvarianceBps)}</td>
+            <td class="num">${fmtPct(b.condFalseFlipRateBps)}</td>
+            <td class="num">${fmtPct(b.groundedBidirectionalBps)}</td>
+          </tr>`;
+      }).join('');
+      el.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Konfiguration</th>
+              <th class="num">BidiFlip</th>
+              <th class="num">Full Pass</th>
+              <th class="num">Canon. Fwd</th>
+              <th class="num">Cond. Bidi</th>
+              <th class="num">Cond. True Flip</th>
+              <th class="num">Cond. Invariance</th>
+              <th class="num">Cond. False-Flip</th>
+              <th class="num">Grounded Bidi</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
     function renderPairedSection() {
       const el = document.getElementById('paired-section-container');
       const pairs = DATA.pairedComparisons || [];
@@ -1121,6 +1212,7 @@ public static class ComparisonHtmlWriter
       renderPillarBars(entries);
       renderRulerChart(entries);
       renderReasoningSection();
+      renderBidiSection(entries);
       renderPairedSection();
     }
 
@@ -1192,6 +1284,7 @@ public static class ComparisonHtmlWriter
                 CodeDiagnostics = r.CodeDiagnostics,
                 BfclDiagnostics = r.BfclDiagnostics,
                 OneShotDiagnostics = r.OneShotDiagnostics,
+                BidiPerturbDiagnostics = r.BidiPerturbDiagnostics,
                 ReasoningAnalytics = r.ReasoningAnalytics,
                 MeanPrefillTokPerSec = r.MeanPrefillTokPerSec,
                 MeanGenTokPerSec = r.MeanGenTokPerSec,

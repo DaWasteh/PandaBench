@@ -39,6 +39,9 @@ public sealed class ThemePalette
     public required Color AccentDangerHover { get; init; }
     public required Color AccentDangerSoft { get; init; }
     public required Color AccentDangerText { get; init; }
+    public required Color AccentRose { get; init; }
+    public required Color AccentRoseSoft { get; init; }
+    public required Color AccentRoseText { get; init; }
     public required Color ChartGrid { get; init; }
     public required Color ChartThinkBar { get; init; }
 }
@@ -86,6 +89,9 @@ public static class ThemeManager
         AccentDangerHover = ColorFromHex("#F87171"),
         AccentDangerSoft = ColorFromHex("#38181F"),
         AccentDangerText = ColorFromHex("#FCA5A5"),
+        AccentRose = ColorFromHex("#F43F5E"),
+        AccentRoseSoft = ColorFromHex("#3B1525"),
+        AccentRoseText = ColorFromHex("#FDA4AF"),
         ChartGrid = Color.FromArgb(44, 148, 163, 184),
         ChartThinkBar = Color.FromArgb(52, 129, 140, 248)
     };
@@ -124,6 +130,9 @@ public static class ThemeManager
         AccentDangerHover = ColorFromHex("#B91C1C"),
         AccentDangerSoft = ColorFromHex("#FEE2E2"),
         AccentDangerText = ColorFromHex("#991B1B"),
+        AccentRose = ColorFromHex("#E11D48"),
+        AccentRoseSoft = ColorFromHex("#FFE4E6"),
+        AccentRoseText = ColorFromHex("#9F1239"),
         ChartGrid = Color.FromArgb(46, 71, 85, 105),
         ChartThinkBar = Color.FromArgb(48, 79, 70, 229)
     };
@@ -178,6 +187,9 @@ public static class ThemeManager
             SetBrush(resources, "AccentDangerHoverBrush", palette.AccentDangerHover);
             SetBrush(resources, "AccentDangerSoftBrush", palette.AccentDangerSoft);
             SetBrush(resources, "AccentDangerTextBrush", palette.AccentDangerText);
+            SetBrush(resources, "AccentRoseBrush", palette.AccentRose);
+            SetBrush(resources, "AccentRoseSoftBrush", palette.AccentRoseSoft);
+            SetBrush(resources, "AccentRoseTextBrush", palette.AccentRoseText);
         }
 
         ThemeChanged?.Invoke(null, EventArgs.Empty);
