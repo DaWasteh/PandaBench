@@ -60,7 +60,7 @@ internal static class Program
                 "campaign" => await RunCampaignAsync(parsed, cts.Token).ConfigureAwait(false),
                 "archive-list" => RunArchiveList(parsed),
                 "stats-compare" => RunStatsCompare(parsed),
-                "compare" => RunCompare(parsed),
+                "compare" => await RunCompareAsync(parsed, cts.Token).ConfigureAwait(false),
                 "augment-pillar" => await RunAugmentPillarAsync(parsed, cts.Token).ConfigureAwait(false),
                 "export-verification-suite" => RunExportVerificationSuite(parsed),
                 "seed-demo-archive" => RunSeedDemoArchive(parsed),
@@ -742,7 +742,7 @@ internal static class Program
         return 0;
     }
 
-    private static int RunCompare(ParsedCliArgs args)
+    private static async Task<int> RunCompareAsync(ParsedCliArgs args, CancellationToken ct)
     {
         var groupBy = args.HasOption("group-by")
             ? ParsedCliArgs.ParseGroupBy(args.RequireString("group-by"))
@@ -754,6 +754,25 @@ internal static class Program
         foreach (var w in warnings)
         {
             Console.Error.WriteLine($"Warning: {w}");
+        }
+
+        if (!args.HasOption("no-materialize") && records.Count > 0)
+        {
+            var validation = SuiteManifestLoader.LoadAndValidate(paths.AssetRoot);
+            if (validation.IsValid && validation.LoadedSuite is { } suite)
+            {
+                var (updated, anyChanged) = await OneShotArtifactStore.MaterializeMissingArtifactsForArchiveAsync(
+                    records,
+                    suite,
+                    paths,
+                    progress: msg => Console.WriteLine($"  [oneshot] {msg}"),
+                    ct: ct).ConfigureAwait(false);
+                records = updated.ToList();
+                if (anyChanged)
+                {
+                    Console.WriteLine("One-Shot artifacts & screenshots synchronized.");
+                }
+            }
         }
 
         var (htmlPath, csvPath) = ComparisonHtmlWriter.WriteReports(records, paths.ArchiveRoot, groupBy);
@@ -1354,7 +1373,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench stats-compare --a <recordIdOrPrefix> --b <recordIdOrPrefix> [--data-root <dir>]");
                     return;
                 case "compare":
-                    Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
                     Console.WriteLine("Usage: pandabench augment-pillar [--pillar bidi_perturb|oneshot_repo] (--record <id> | --all-missing) [--server <url> | --autotuner-url <url>] [--stop-when-done] [--force-stop] [--data-root <dir>]");

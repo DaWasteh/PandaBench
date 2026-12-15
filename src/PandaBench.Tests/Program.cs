@@ -21,6 +21,7 @@ internal static class Program
             ("Ruler_32k_To_512k_Generation_And_Dual_Context_Ceiling_AntiOom", TestRulerAndDualCeilingAsync),
             ("Bfcl_AllSixCategories_Hungarian_Abstention_Sandbox", TestBfclAllCategoriesAsync),
             ("OneShot_Gates_Msvc_And_HeadlessCdp", TestOneShotGatesAndLiveVerifiersAsync),
+            ("OneShot_PlayablePersistence_RetroMaterialize_ManualReview_And_Backfill", TestOneShotPersistenceMaterializeManualReviewAndBackfillAsync),
             ("ReasoningLevels_WireProtocol_Sweep_AutoTunerCampaign_Pareto_And_Html", TestReasoningSweepCampaignParetoHtmlAsync),
             ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
             ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync)
@@ -92,12 +93,13 @@ internal static class Program
 
         var suite = validation.LoadedSuite!;
         TestAssert.Equal(86, suite.TotalFullTasks, "TotalFullTasks");
-        TestAssert.Equal(37, suite.TotalQuickTasks, "TotalQuickTasks");
+        TestAssert.Equal(40, suite.TotalQuickTasks, "TotalQuickTasks");
         TestAssert.Equal(5, suite.Manifest.Pillars.Count, "Manifest pillars count");
         TestAssert.Equal(16, suite.CodeHybrid.Tasks.Count, "CodeHybrid task count");
         TestAssert.Equal(24, suite.RulerCtx.TaskMatrix.Count, "RulerCtx task count");
         TestAssert.Equal(24, suite.BfclTools.Scenarios.Count, "BfclTools scenario count");
         TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count, "OneShotRepo task count");
+        TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count(t => t.QuickSubset), "OneShotRepo quick task count");
         TestAssert.Equal(16, suite.BidiPerturb.Quartets.Count, "BidiPerturb quartet count");
         TestAssert.Equal(8, suite.BidiPerturb.Quartets.Count(q => q.QuickSubset), "BidiPerturb quick quartet count");
 
@@ -476,6 +478,264 @@ internal static class Program
         var eval05Forbidden = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, "#include <raylib.h>\nint main(){return 0;}", toolchain).ConfigureAwait(false);
         TestAssert.True(eval05Forbidden.NegativeConstraintViolated && !eval05Forbidden.Compiled, "OS-05 forbidden header must block compile & violate constraint");
         TestAssert.Equal(0L, eval05Forbidden.ScoreBps, "OS-05 forbidden header score");
+    }
+
+    private static async Task TestOneShotPersistenceMaterializeManualReviewAndBackfillAsync(string tempDir)
+    {
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true).ConfigureAwait(false);
+
+        const string validOs06Bundle = """
+            === FILE: README.md ===
+            # PandaLight RPG Test Bundle
+            Offline modular Canvas RPG over static HTTP server.
+
+            === FILE: styles.css ===
+            body { margin: 0; background: #0f172a; color: #f8fafc; font-family: sans-serif; display: grid; place-items: center; min-height: 100vh; }
+            canvas { width: 960px; height: 540px; border: 2px solid #38bdf8; display: block; }
+
+            === FILE: index.html ===
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="utf-8" /><title>PandaLight</title><link rel="stylesheet" href="styles.css" /></head>
+            <body>
+              <button id="start-btn" type="button">New Game</button>
+              <canvas id="game" width="960" height="540"></canvas>
+              <script type="module" src="src/main.js"></script>
+            </body>
+            </html>
+
+            === FILE: src/world.js ===
+            export function generateFloor(seed, floor) {
+              const minimap = [seed, floor, 'boss', 'chest', 'merchant', 'quest', 'portal'];
+              return { seed, floor, minimap, reachable: true };
+            }
+
+            === FILE: src/state.js ===
+            export function createEquipState() {
+              return { weapon: 'Bamboo Staff', armor: 'Jade Vest', accessory: 'Lantern Charm' };
+            }
+            export function saveState(state) {
+              if (typeof localStorage !== 'undefined') localStorage.setItem('pandalight_save', JSON.stringify(state));
+            }
+
+            === FILE: src/main.js ===
+            import { generateFloor } from './world.js';
+            import { createEquipState, saveState } from './state.js';
+            const canvas = document.getElementById('game');
+            const ctx = canvas.getContext('2d');
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+            function render() {
+              const g = ctx.createRadialGradient(480, 270, 12, 480, 270, 260);
+              g.addColorStop(0, '#38bdf8');
+              g.addColorStop(1, '#0f172a');
+              ctx.fillStyle = g;
+              ctx.fillRect(0, 0, 960, 540);
+              ctx.fillStyle = '#fbbf24';
+              ctx.fillRect(420, 220, 120, 100);
+            }
+            document.getElementById('start-btn').addEventListener('click', () => {
+              const world = generateFloor(42, 1);
+              const eq = createEquipState();
+              saveState({ world, eq });
+              render();
+            });
+            render();
+
+            === FILE: src/world.test.js ===
+            import assert from 'node:assert/strict';
+            import { generateFloor } from './world.js';
+            const f = generateFloor(123, 5);
+            assert.equal(f.reachable, true);
+            """;
+
+        // 1. Direct playable artifact persistence for OS-01 (HTML), OS-05 (C++20 EXE), and OS-06 (multi-file bundle).
+        var persistRunDir = Path.Combine(tempDir, "persist_run");
+        var os01 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-01");
+        var os05 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-05");
+        var os06 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-06");
+
+        var os01Dir = OneShotArtifactStore.GetTaskFolderPath(persistRunDir, os01.Id, os01.Slug);
+        var eval01 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os01, TestFixtures.BuildValidOs01Html(), toolchain, os01Dir).ConfigureAwait(false);
+        TestAssert.True(eval01.Passed, $"Persisted OS-01 failed: {eval01.VerificationLog}");
+        TestAssert.True(File.Exists(Path.Combine(os01Dir, "index.html")), "Persisted OS-01 index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(os01Dir, "preview.png")), "Persisted OS-01 preview.png must exist");
+        TestAssert.True(File.Exists(Path.Combine(os01Dir, "rubric_breakdown.json")), "Persisted OS-01 rubric_breakdown.json must exist");
+        TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os01, persistRunDir, os01Dir, eval01.CheckBreakdown).IsPlayable, "OS-01 artifact must be playable");
+
+        var os05Dir = OneShotArtifactStore.GetTaskFolderPath(persistRunDir, os05.Id, os05.Slug);
+        var eval05 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, TestFixtures.BuildValidOs05Cpp20Source(), toolchain, os05Dir).ConfigureAwait(false);
+        TestAssert.True(eval05.Passed, $"Persisted OS-05 failed: {eval05.VerificationLog}");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "skategame.cpp")), "Persisted OS-05 skategame.cpp must exist");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "skategame.exe")), "Persisted OS-05 skategame.exe must exist");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "compile_and_run.bat")), "Persisted OS-05 compile_and_run.bat must exist");
+        TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os05, persistRunDir, os05Dir, eval05.CheckBreakdown).IsPlayable, "OS-05 artifact must be playable");
+
+        var os06Dir = OneShotArtifactStore.GetTaskFolderPath(persistRunDir, os06.Id, os06.Slug);
+        Directory.CreateDirectory(os06Dir);
+        var extracted06Count = OneShotEvaluator.ExtractMultiFileBundle(validOs06Bundle, os06Dir);
+        TestAssert.True(extracted06Count >= 6, $"Expected >= 6 extracted OS-06 files, got {extracted06Count}");
+        var eval06 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os06, os06Dir, toolchain, os06Dir).ConfigureAwait(false);
+        TestAssert.True(eval06.Passed, $"Persisted OS-06 failed: {eval06.VerificationLog}");
+        TestAssert.True(File.Exists(Path.Combine(os06Dir, "index.html")), "Persisted OS-06 index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(os06Dir, "src", "main.js")), "Persisted OS-06 src/main.js must exist");
+        TestAssert.True(File.Exists(Path.Combine(os06Dir, "preview.png")), "Persisted OS-06 preview.png must exist");
+        TestAssert.True(File.Exists(Path.Combine(os06Dir, "start_pandalight_server.bat")), "Persisted OS-06 start_pandalight_server.bat must exist");
+        TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os06, persistRunDir, os06Dir, eval06.CheckBreakdown).IsPlayable, "OS-06 artifact must be playable");
+
+        // 2. Retroactive materialization from run_result.json lacking oneshot/ directory.
+        var retroDataRoot = Path.Combine(tempDir, "retro_root");
+        var retroPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = retroDataRoot
+        });
+
+        var os02 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-02");
+        var os04 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-04");
+        var retroRunDir = Path.Combine(retroPaths.RunsRoot, "retro_3task_run");
+        Directory.CreateDirectory(retroRunDir);
+
+        var os01Html = TestFixtures.BuildValidOs01Html();
+        var os02Html = TestFixtures.BuildOs02TimerFakeHtml();
+        var retroItems = new List<PillarItemResult>
+        {
+            new()
+            {
+                ItemId = "OS-01", PillarId = PillarId.OneShotRepo, Category = os01.ArtifactType, SubCategory = os01.Slug, Tier = "OS-01",
+                ScoreBps = 10_000L, Passed = true, Status = "Passed", Compiled = true, RawPrompt = os01.PromptText, RawAssistantOutput = os01Html
+            },
+            new()
+            {
+                ItemId = "OS-02", PillarId = PillarId.OneShotRepo, Category = os02.ArtifactType, SubCategory = os02.Slug, Tier = "OS-02",
+                ScoreBps = 2_500L, Passed = false, Status = "Partial", Compiled = true, NegativeConstraintViolated = true, RawPrompt = os02.PromptText, RawAssistantOutput = os02Html
+            },
+            new()
+            {
+                ItemId = "OS-04", PillarId = PillarId.OneShotRepo, Category = os04.ArtifactType, SubCategory = os04.Slug, Tier = "OS-04",
+                ScoreBps = 0L, Passed = false, Status = "Failed", Compiled = false, RawPrompt = os04.PromptText, RawAssistantOutput = "<html><body><canvas></canvas></body></html>"
+            }
+        };
+
+        var retroSummary = new PillarSummaryResult
+        {
+            PillarId = PillarId.OneShotRepo,
+            DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+            ScoreBps = FixedPointStats.RoundDivToEven(12_500L, 3L),
+            WilsonLowerBps = 0L,
+            WilsonUpperBps = 8_000L,
+            ExecutedItems = 3,
+            PassedItems = 1,
+            SkippedItems = 0,
+            TotalItems = 3,
+            DurationMs = 1_500L,
+            Items = retroItems
+        };
+
+        var retroRun = new BenchmarkRunResult
+        {
+            RecordId = "retro0123456789abcdef0123456789abcd",
+            RunId = "retro_3task_run",
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = BenchmarkDefaults.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = SuiteProfileKind.QuickScreening,
+            IsComplete = true,
+            IsOfficialComparable = false,
+            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
+            CompletedAt = DateTimeOffset.UtcNow.AddMinutes(-4),
+            ModelId = "Test-Retro-Q8_0",
+            ModelIdentity = ModelIdentity.Parse("Test-Retro-Q8_0", "Q8_0"),
+            ServerMetadata = new ServerRuntimeInfo { Engine = "llama.cpp", Backend = "vulkan", KvTypeK = "q8_0", KvTypeV = "q8_0", ContextSize = 131_072, ModelTrainContextSize = 131_072 },
+            Seed = 12345,
+            OptionsSnapshot = new BenchmarkOptions { SuiteProfile = SuiteProfileKind.QuickScreening, Model = "Test-Retro-Q8_0" },
+            Pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase) { [PillarId.OneShotRepo] = retroSummary },
+            CompositeArithmeticBps = retroSummary.ScoreBps,
+            CompositeHarmonicBps = retroSummary.ScoreBps,
+            CompositeWilsonLowerBps = 0L,
+            CompositeWilsonUpperBps = 8_000L,
+            OneShotDiagnostics = new OneShotDiagnosticsSummary
+            {
+                PillarScoreBps = retroSummary.ScoreBps,
+                CompiledCount = 2,
+                NegativeConstraintViolationCount = 1,
+                CleanPassCount = 1,
+                TotalItems = 3,
+                TaskScoresBps = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["OS-01"] = 10_000L, ["OS-02"] = 2_500L, ["OS-04"] = 0L }
+            }.WithRecalculatedScores(),
+            AllItemsSorted = retroItems,
+            RunDirectory = retroRunDir,
+            EffectiveReasoningLevel = "default"
+        };
+
+        ReportWriter.WriteRunArtifacts(retroRun, retroRunDir);
+        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(retroRun), retroPaths.ArchiveRoot);
+
+        var loadedPreMat = ArchiveStore.LoadAll(retroPaths);
+        var (materializedRecs, matChanged) = await OneShotArtifactStore.MaterializeMissingArtifactsForArchiveAsync(loadedPreMat, suite, retroPaths, toolchain).ConfigureAwait(false);
+        TestAssert.True(matChanged, "Retroactive materialization must report AnyChanged == true");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os01.Id, os01.Slug), "index.html")), "Materialized OS-01 index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os01.Id, os01.Slug), "preview.png")), "Materialized OS-01 preview.png must exist");
+        TestAssert.True(materializedRecs[0].OneShotDiagnostics!.Artifacts["OS-01"].IsPlayable, "Materialized OS-01 artifact record must be playable");
+
+        // 3. Manual review save/remove + score recalculation + offline comparison.html sync.
+        var review = new OneShotManualReview
+        {
+            TaskId = "OS-01",
+            VisualDesignScore10 = 9,
+            FunctionalityScore10 = 8,
+            CreativityScore10 = 10,
+            PromptFidelityScore10 = 9,
+            OverallScoreBps = OneShotManualReview.ComputeOverallBps(9, 8, 10, 9),
+            Notes = "Starkes Katzen-Portal Design!"
+        };
+        TestAssert.Equal(9_000L, review.OverallScoreBps, "Manual review ComputeOverallBps (9+8+10+9)/4 * 1000");
+
+        var afterReview = await OneShotArtifactStore.SaveManualReviewAsync(materializedRecs[0], review, retroPaths, regenerateHtml: true).ConfigureAwait(false);
+        TestAssert.True(File.Exists(OneShotArtifactStore.GetManualReviewsPath(retroRunDir)), "manual_reviews.json must be written to disk");
+        TestAssert.Equal(1, afterReview.OneShotDiagnostics!.ManualReviewedCount, "ManualReviewedCount == 1");
+        TestAssert.Equal(9_000L, afterReview.OneShotDiagnostics.ManualMeanScoreBps, "ManualMeanScoreBps == 9000");
+        TestAssert.Equal(afterReview.OneShotDiagnostics.WithRecalculatedScores().HumanPreferredPillarScoreBps, afterReview.OneShotDiagnostics.HumanPreferredPillarScoreBps, "HumanPreferred score consistency");
+        TestAssert.Equal(afterReview.OneShotDiagnostics.WithRecalculatedScores().HybridPillarScoreBps, afterReview.OneShotDiagnostics.HybridPillarScoreBps, "Hybrid score consistency");
+
+        var htmlAfterReview = await File.ReadAllTextAsync(Path.Combine(retroPaths.ArchiveRoot, "_reports", "comparison.html")).ConfigureAwait(false);
+        TestAssert.Contains(htmlAfterReview, "oneshot-mode", "comparison.html must contain One-Shot scoring mode selector");
+        TestAssert.Contains(htmlAfterReview, "Manuell bevorzugt", "comparison.html must include human-preferred mode");
+        TestAssert.True(!Regex.IsMatch(htmlAfterReview, @"https?://", RegexOptions.IgnoreCase), "comparison.html with One-Shot showcase must have zero HTTP links");
+
+        var afterRemove = await OneShotArtifactStore.RemoveManualReviewAsync(afterReview, "OS-01", retroPaths, regenerateHtml: true).ConfigureAwait(false);
+        TestAssert.Equal(0, afterRemove.OneShotDiagnostics!.ManualReviewedCount, "RemoveManualReviewAsync must reset count to 0");
+
+        // 4. Backfill missing One-Shot tasks (OS-03, OS-05, OS-06) onto existing 3-task archived run -> all 6 tasks playable.
+        var os03 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-03");
+        await using var mockLlama = new MockLlamaServer { ModelId = "Test-Retro-Q8_0" };
+        mockLlama.ChatResponder = (req, _) =>
+        {
+            var p = req.UserPrompt.Trim();
+            if (p == os03.PromptText.Trim()) return new MockChatReply(AssistantContent: TestFixtures.BuildOs03KeynoteHtml());
+            if (p == os05.PromptText.Trim()) return new MockChatReply(AssistantContent: $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```");
+            if (p == os06.PromptText.Trim()) return new MockChatReply(AssistantContent: validOs06Bundle);
+            return new MockChatReply(AssistantContent: TestFixtures.BuildValidOs01Html());
+        };
+
+        var backfilled = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+            afterRemove,
+            specificTaskIds: null,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                AssetDirectory = retroPaths.AssetRoot,
+                ArchiveDirectory = retroPaths.ArchiveRoot,
+                ToolchainOverride = toolchain
+            },
+            retroPaths).ConfigureAwait(false);
+
+        TestAssert.Equal(6, backfilled.Items.Count(i => i.PillarId == PillarId.OneShotRepo), "Backfilled run must now contain all 6 One-Shot tasks");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os03.Id, os03.Slug), "index.html")), "Backfilled OS-03 index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os05.Id, os05.Slug), "skategame.exe")), "Backfilled OS-05 skategame.exe must exist");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os06.Id, os06.Slug), "index.html")), "Backfilled OS-06 index.html must exist");
     }
 
     private static async Task TestReasoningSweepCampaignParetoHtmlAsync(string tempDir)

@@ -1,6 +1,6 @@
 # PandaBench — Wissenschaftliche Methodik & Formale Spezifikation (`pandabench-v1`)
 
-> **Version:** `0.1.0` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `37` Quick Tasks)
+> **Version:** `0.1.1` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `40` Quick Tasks)
 
 Dieses Dokument beschreibt die mathematische Bewertung, die Kontext-Schutzmechanismen, die Reasoning-Pareto-Analytik, die statistische Signifikanzprüfung sowie die formale Lean-4-Verifikation von **PandaBench**.
 
@@ -100,13 +100,16 @@ $$\text{ScoreBfclParallelItem} = \text{Clamp01Bps}\!\left(\text{RoundDivToEven}\
 - **`CAT-4` (Abstention Hard Gate)**: Wenn ein Tool gar nicht oder nur unvollständig ausführbar ist, erzwingt `ScoreBfclAbstention` ein striktes Null-Call-Gate — jeder fälschlich abgesetzte Tool-Call erzwingt **`0` bps**; saubere Ablehnung ohne Tool-Call erzwingt **`10000` bps**.
 - **`CAT-5` / `CAT-6` (Stateful Chaining & Transient Error Recovery)**: Kombination aus Sandbox-Endzustand und AST-Validität; kritische Invarianten-Verletzung deckelt die Punktzahl hart auf **`3500` bps** (`ScoreBfclStatefulItem`).
 
-### 3.4 `oneshot_repo` (`6` Full / `3` Quick)
-Bewertet komplexe Einzel-Generierungen (`OS-01`..`OS-06`) durch automatisierte End-to-End-Ausführung:
-- **Live-Headless-Browser via Chrome/Edge CDP (`HeadlessBrowserVerifier`)**: Prüft DOM, Layout-Overflow, `prefers-reduced-motion`, interaktive Klick-/Tastaturzustände, `0` unerwartete externe Netzwerkanfragen und Laufzeitfehlerfreiheit (z. B. `OS-01`, `OS-02`, `OS-03`).
-- **Native Compiler-Prüfung**: z. B. `OS-05` unter **MSVC `cl /std:c++20`**.
+### 3.4 `oneshot_repo` (`6` Full / `6` Quick)
+Bewertet alle 6 Original-Generierungen (`OS-01`..`OS-06`) durch automatisierte End-to-End-Ausführung **plus** persistente spielbare Artefakte & manuelle visuelle Qualitätsbewertung (`OneShotArtifactStore`):
+- **Live-Headless-Browser via Chrome/Edge CDP (`HeadlessBrowserVerifier`)**: Prüft DOM, Layout-Overflow, `prefers-reduced-motion`, interaktive Klick-/Tastaturzustände, `0` unerwartete externe Netzwerkanfragen, Laufzeitfehlerfreiheit und erfasst ein `1280×720` **`preview.png`** Vorschaubild.
+- **Native Compiler-Prüfung & Startskripte**: z. B. `OS-05` unter **MSVC `cl /std:c++20`** inkl. persistentem `skategame.cpp`, `skategame.exe` & `compile_and_run.bat`; Multi-File ES-Module (`OS-06`) mit `start_pandalight_server.bat` / integriertem `LocalStaticHttpServer`.
 - **Hartes Gate & Negative Constraints (`ScoreOneShotItem`)**:
   - Kompilierungs-/Grundstruktur-Fehler $\implies$ **`0` bps**.
   - Verstoß gegen negative Vorgaben (z. B. >2 Timer in `OS-02` statt Physik-Loop, Buzzwords in `OS-03`, verbotene C++-Header in `OS-05`) deckelt auf maximal **`2500` bps**.
+- **Manuelle 4-Achsen-Bewertung ★ (`manual_reviews.json`)**:
+  - Nach realem Testen (Browser / EXE) bewertet der Nutzer `Optik`, `Funktionalität`, `Kreativität` und `Prompt-Treue` (`0..10`, $\text{OverallScoreBps} = \text{RoundDivToEven}((\sum x_i) \cdot 1000, 4)$).
+  - Neben rein automatischen Scores (`Auto`) werden **`HumanPreferredPillarScoreBps`** (manuelle Note wo vorhanden, sonst Auto) sowie **`HybridPillarScoreBps`** (`50:50`-Mischung) umschaltbar ausgewiesen.
 
 ### 3.5 `bidi_perturb` — Bidirectional Question-Flipping & Counterfactual Perturbation (`16` Full / `8` Quick)
 Prüft über **16 deterministische Reasoning-Quartets** (`64` Prompts Full / `32` Quick über `EXEC-TRACE`, `SAT-CSP`, `SCM-DIAG`, `ALGO-INV` × `T1..T4` in gemischten, isolierten Einzelturn-Chats), ob ein Modell kohärent schließt statt Vorwärts-Heuristiken auswendig zu lernen:

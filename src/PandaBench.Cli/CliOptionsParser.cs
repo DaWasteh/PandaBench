@@ -218,7 +218,7 @@ internal static class CliArgsParser
         ["campaign"] = ["force-restart", "no-reset", "stop-when-done", "force-stop"],
         ["archive-list"] = [],
         ["stats-compare"] = [],
-        ["compare"] = [],
+        ["compare"] = ["no-materialize"],
         ["augment-pillar"] = ["all-missing", "stop-when-done", "force-stop"],
         ["export-verification-suite"] = [],
         ["seed-demo-archive"] = []

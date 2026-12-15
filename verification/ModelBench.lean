@@ -7,6 +7,6 @@ import ModelBench.Cli
 namespace ModelBench
 
 /-- Verification library version. -/
-def verificationVersion : String := "0.1.0"
+def verificationVersion : String := "0.1.1"
 
 end ModelBench

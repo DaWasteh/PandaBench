@@ -19,7 +19,7 @@
 
 ## Überblick
 
-**PandaBench v0.1.0** misst die reale Engineering-, Langkontext-, Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **Reasoning-Level-Sweeps & Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
+**PandaBench v0.1.1** misst die reale Engineering-, Langkontext-, Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
 
 ### Orthogonalität zum `SuperCalc Sicherheitsbenchmark`
 
@@ -40,12 +40,12 @@ Beide Suites ergänzen sich direkt: Während *SuperCalc* tiefgehende C++20-Stati
 
 Die Gesamtwertung (`CompositeHarmonicBps`) bildet das **harmonische Mittel** über alle 5 Pillars (je Gewicht `0.20`, zusätzlich wird das arithmetische Mittel `CompositeArithmeticBps` ausgewiesen). Dadurch verhindert ein starker Einzelwert, dass ein Totalausfall in einem anderen Bereich kaschiert wird.
 
-| Pillar | Full (`86`) | Quick (`37`) | Inhalt & Verifikation |
+| Pillar | Full (`86`) | Quick (`40`) | Inhalt & Verifikation |
 | :--- | :---: | :---: | :--- |
 | **`code_hybrid`** | 16 | 6 | Polyglottes Coding & Patching über **Python**, **JavaScript (Node)**, **C# (.NET 10)**, **Rust** und **MSVC C++20**. Gewichtete Schwierigkeitsstufen (`T1=100`, `T2=150`, `T3=200`, `T4=250`), Aider-`SEARCH/REPLACE`-Editing, 2-Versuchs-Regeneration (`10000` bps bei Versuch 1, `8000` bps bei Versuch 2, partiell kompiliert `6000 × passed / total`). |
 | **`ruler_ctx`** | 24 | 12 | Deterministischer Langkontext-Benchmark (`SplitMix64` + `FNV-1a`) über 4 Task-Typen (**`MK-NIAH`**, **`MV-HOP`**, **`FREQ-AGG`**, **`QA-SYNTH`**) und 6 Stufen (**`32k`**, **`64k`**, **`128k`**, **`256k`**, **`420k`**, **`512k`**; Quick: `32k`, `128k`, `420k`). Kalibriert gegen `/tokenize` mit `4096` Headroom- und `256` Safety-Margin-Tokens. Auswertet `AUCC-6`, `EffectiveContextK` (`≥ 80%`) und `DegradationKneeK`. |
 | **`bfcl_tools`** | 24 | 8 | Agentic Tool-Calling über 6 Kategorien (**`CAT-1`..`CAT-6`**) und 4 deterministische In-Memory-Sandboxes (**`CloudClusterOps`**, **`TreasuryLedger`**, **`SupplyChainErp`**, **`SmartGridIoT`**). Exaktes $O(k^3)$ **Ungarisches Matching** bei Parallelausführung (`CAT-3`), Null-Call-Hard-Gate bei Abstention (`CAT-4`) sowie Invarianten-Deckel (`3500` bps) bei State/Recovery-Ketten (`CAT-5`/`CAT-6`). |
-| **`oneshot_repo`** | 6 | 3 | Komplexe One-Shot-Artefakte (`OS-01`..`OS-06`) unter realen Toolchain- & Render-Gates: Live-Headless-Browser (**Chrome/Edge CDP**), echte **MSVC C++20**-Kompilierung und strikte Negative-Constraint-Deckel (`2500` bps bei Timer-Fakes / verbotenen Header- oder Buzzword-Verstößen). |
+| **`oneshot_repo`** | 6 | 6 | Alle 6 komplexen Original-One-Shot-Artefakte (`OS-01`..`OS-06`: Web-App, Rube-Goldberg, 12-Slide-Keynote, Asteroids, C++20 3D Skate, PandaLight RPG) laufen in Full **und** Quick. Dauerhafte Speicherung spielbarer Dateien + `preview.png` unter `Runs/<id>/oneshot/`, One-Shot Studio & **manuelle 4-Achsen-Bewertung ★** (`HumanPreferred` / `Hybrid` / `Auto`), plus Headless Chrome/Edge CDP & MSVC C++20 Gates (`2500` bps Cap bei Negative-Constraint-Verstößen). |
 | **`bidi_perturb`** | 16 | 8 | **Bidirektionales Question-Flipping & Perturbations-Robustheit**: `16` deterministische Quartets (`64` isolierte Prompts Full / `32` Quick in deterministisch gemischter Einzelturn-Reihenfolge) über `EXEC-TRACE`, `SAT-CSP`, `SCM-DIAG` und `ALGO-INV`. Misst mit kanonischem `fwdPass`-Gate (`2000 + 3000·inv + 3000·cf + 2000·iso` bps, `0` bei `!fwdPass`) Vorwärts- vs. Rückwärts-Abduktion (`Cond. Bidi`), lasttragende Counterfactual-Sensitivität (*Cond. True Flip-Rate*) sowie bedeutungserhaltende Invarianz (*Cond. False-Flip Rate*). |
 
 ---
@@ -136,7 +136,7 @@ dotnet run --project src\PandaBench.Tests -c Release
 
 ---
 
-## CLI-Referenz (`PandaBench CLI v0.1.0`)
+## CLI-Referenz (`PandaBench CLI v0.1.1`)
 
 Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Argument-/Verwendungsfehler.
 
@@ -147,10 +147,10 @@ Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Ar
 | **`run`** | Führt Einzel- oder Mehrfachläufe bzw. Reasoning-Sweeps auf `--server <url> --model <id>` aus.<br/>Optionen: `--profile full\|quick\|code\|ruler\|bfcl\|oneshot\|bidi`, `--reasoning-effort default\|off\|minimal\|low\|medium\|high\|xhigh`, `--reasoning-sweep <csv>`, `--reasoning-budget <int>`, `--ruler-tiers 32k,64k,...`, `--repeats <n>`, `--seed <n>`, `--max-tokens <n>`, `--timeout <sec>`, `--api-key <key>`, `--quant <str>`, `--data-root <dir>`. |
 | **`autotuner`** | Ermittelt laufende AutoTuner-v5.8.0-Instanz (`--url <url>`, `--token <tok>`) inkl. Version, `managed_by`, `kv_unified`, `effective_ctx_per_slot`, VRAM-Belegung, Modellen (`ContextWindow`, `NCtxTrain`, `ParamsB`) und Runtimes. |
 | **`campaign`** | Orchestriert automatisierte AutoTuner-Sweeps.<br/>Optionen: `--autotuner-url <url>`, `--token <tok>`, `--models <id1,id2\|all>`, `--runtimes <rt1,rt2>`, `--kv-sweep default,f16,q8_0,q4_0`, `--reasoning-sweep off,low,medium,high,xhigh`, `--reasoning-budget <int>`, `--max-ctx-cap <tokens>` (z. B. `420k` / `430080`), `--profile full\|quick`, `--repeats <n>`, `--force-restart`, `--no-reset`, `--stop-when-done`, `--force-stop`, `--data-root <dir>`. |
-| **`augment-pillar`** | Reicht fehlende **`bidi_perturb`**-Evaluierungen gezielt für einzelne (`--record <id>`) oder alle unergänzten abgeschlossenen Läufe (`--all-missing`) nach, aktualisiert 5-Pillar-Composite, `run_result.json` / `run_summary.md` sowie `_reports/comparison.*`. |
+| **`augment-pillar`** | Reicht fehlende **`bidi_perturb`**- oder **`oneshot_repo`**-Evaluierungen gezielt für einzelne (`--record <id>`) oder alle unergänzten abgeschlossenen Läufe (`--all-missing`) nach, aktualisiert 5-Pillar-Composite, `run_result.json` / `run_summary.md` sowie `_reports/comparison.*`. |
 | **`archive-list`** | Zeigt das Leaderboard aus dem Archiv (`--group-by auto\|model\|reasoning\|kv\|backend\|full`, `--scope official\|complete\|all`, `--aggregate mean\|median\|best\|latest`, `--reasoning <level>`, `--data-root <dir>`). |
 | **`stats-compare`** | Vergleicht zwei archivierte Läufe (`--a <recordIdOrPrefix> --b <recordIdOrPrefix>`, `--data-root <dir>`) mit gepaartem Sign-Test, 95-%-Bootstrap-CI, Cliff's Delta, Holm-Bonferroni je Pillar und Thinking-Token-Differenz. |
-| **`compare`** | Generiert offline-fähige HTML- & CSV-Berichte (`_reports/comparison.html` mit Base64-Logo, SVGs & Pareto-Kurven ohne externe HTTP-Links sowie `comparison.csv`). Optionen: `--group-by ...`, `--data-root <dir>`. |
+| **`compare`** | Materialisiert fehlende spielbare One-Shot-Artefakte & Vorschau-Screenshots (sofern nicht `--no-materialize`) und generiert das interaktive offline-fähige HTML-Dashboard (`_reports/comparison.html` mit Hover-Glossar, 5-Säulen-Radar, glatten RULER-/Pareto-Kurven, Butterfly-Delta, One-Shot Showcase mit Live-Iframe-Vorschau & CSV-Export). Optionen: `--group-by ...`, `--no-materialize`, `--data-root <dir>`. |
 | **`export-verification-suite`** | Exportiert deterministische JSON-Prüfvektoren für `pandabench-verify.exe --dir <dir>` via `--out <dir>`. |
 | **`seed-demo-archive`** | Erstellt ein isoliertes Demo-Archiv (inkl. `Runs/`-Artefakten) für UI- und Report-Inspektion unter `--data-root <dir>` *(Sicherheits-Guard: verweigert das Repository-Verzeichnis)*. |
 

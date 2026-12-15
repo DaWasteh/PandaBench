@@ -571,11 +571,6 @@ public static class OneShotArtifactStore
 
     public static string? ResolveRunDirectory(ArchivedRunRecord record, BenchmarkPathSet paths)
     {
-        if (!string.IsNullOrWhiteSpace(record.RunDirectory) && Directory.Exists(record.RunDirectory))
-        {
-            return Path.GetFullPath(record.RunDirectory);
-        }
-
         if (!string.IsNullOrWhiteSpace(record.RunId))
         {
             var candidate = Path.Combine(paths.RunsRoot, record.RunId);
@@ -583,6 +578,11 @@ public static class OneShotArtifactStore
             {
                 return Path.GetFullPath(candidate);
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.RunDirectory) && Directory.Exists(record.RunDirectory))
+        {
+            return Path.GetFullPath(record.RunDirectory);
         }
 
         return null;

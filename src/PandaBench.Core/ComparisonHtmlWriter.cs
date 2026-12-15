@@ -2298,9 +2298,10 @@ public static partial class ComparisonHtmlWriter
 
       // Diverging Butterfly SVG Chart
       const pcs = p.pillarComparisons || [];
-      const bw = 640, padL = 135, padR = 64, padT = 22, padB = 26, rowH = 38;
+      const bw = 660, padL = 140, padR = 64, labelGap = 58, padT = 22, padB = 26, rowH = 38;
       const bh = padT + Math.max(1, pcs.length) * rowH + padB;
-      const midX = padL + (bw - padL - padR) / 2, halfW = (bw - padL - padR) / 2;
+      const halfW = (bw - padL - padR - labelGap * 2) / 2;
+      const midX = padL + labelGap + halfW;
       const maxAbs = Math.max(1500, ...pcs.map(x => Math.abs(x.meanDiffBps)));
       let bSvg = `<svg viewBox="0 0 ${bw} ${bh}" width="100%" style="max-width:${bw}px;height:auto;">`;
       bSvg += `<line x1="${midX}" y1="${padT - 6}" x2="${midX}" y2="${bh - padB}" stroke="var(--border-strong)" stroke-width="1.5" />`;
@@ -2507,13 +2508,29 @@ public static partial class ComparisonHtmlWriter
     {
         var runRelPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var fullReportsDir = Path.GetFullPath(reportsDir);
+        var inferredDataRoot = Path.GetDirectoryName(Path.GetDirectoryName(fullReportsDir));
 
         var compactRecords = records
             .Select(r =>
             {
-                if (!string.IsNullOrWhiteSpace(r.RunDirectory) && Directory.Exists(r.RunDirectory))
+                string? resolvedRunDir = null;
+                if (!string.IsNullOrWhiteSpace(inferredDataRoot) && !string.IsNullOrWhiteSpace(r.RunId))
                 {
-                    var fullRunDir = Path.GetFullPath(r.RunDirectory);
+                    var siblingRunDir = Path.Combine(inferredDataRoot, "Runs", r.RunId);
+                    if (Directory.Exists(siblingRunDir))
+                    {
+                        resolvedRunDir = siblingRunDir;
+                    }
+                }
+
+                if (resolvedRunDir is null && !string.IsNullOrWhiteSpace(r.RunDirectory) && Directory.Exists(r.RunDirectory))
+                {
+                    resolvedRunDir = r.RunDirectory;
+                }
+
+                if (!string.IsNullOrWhiteSpace(resolvedRunDir))
+                {
+                    var fullRunDir = Path.GetFullPath(resolvedRunDir);
                     var rel = Path.GetRelativePath(fullReportsDir, fullRunDir);
                     if (!Path.IsPathRooted(rel))
                     {

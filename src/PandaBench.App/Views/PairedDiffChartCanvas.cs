@@ -86,7 +86,7 @@ public sealed class PairedDiffChartCanvas : Canvas
         var inv = CultureInfo.InvariantCulture;
         var rows = _comparison.PillarComparisons;
 
-        const double padL = 148;
+        const double padL = 172;
         const double padT = 26;
         const double padB = 10;
         const double gapBetweenPanels = 28;

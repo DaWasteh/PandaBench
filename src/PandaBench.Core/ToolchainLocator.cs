@@ -78,14 +78,15 @@ public static partial class ToolchainLocator
     {
         var searchDirs = overrides?.SearchPathDirectories ?? GetPathDirectories();
 
+        var leanWorkDir = ResolveLeanVerificationDirectory();
         var pythonTask = Task.Run(() => ProbePython(searchDirs, validateVersions, overrides?.PythonPath));
         var nodeTask = Task.Run(() => ProbeStandardCliTool("node", ["node.exe", "node"], GetExtraNodePaths(), "--version", searchDirs, validateVersions, overrides?.NodePath));
         var dotnetTask = Task.Run(() => ProbeStandardCliTool("dotnet", ["dotnet.exe", "dotnet"], GetExtraDotNetPaths(), "--version", searchDirs, validateVersions, overrides?.DotNetPath));
         var rustcTask = Task.Run(() => ProbeStandardCliTool("rustc", ["rustc.exe", "rustc"], GetExtraRustcPaths(), "--version", searchDirs, validateVersions, overrides?.RustcPath));
         var msvcTask = Task.Run(() => ProbeMsvc(searchDirs, validateVersions, overrides?.MsvcVcvarsPath, overrides?.ClExePath, overrides?.VsWherePath));
         var browserTask = Task.Run(() => ProbeBrowser(searchDirs, validateVersions, overrides?.EdgeOrChromePath));
-        var lakeTask = Task.Run(() => ProbeStandardCliTool("lake", ["lake.exe", "lake"], GetExtraElanPaths("lake"), "--version", searchDirs, validateVersions, overrides?.LakePath));
-        var leanTask = Task.Run(() => ProbeStandardCliTool("lean", ["lean.exe", "lean"], GetExtraElanPaths("lean"), "--version", searchDirs, validateVersions, overrides?.LeanPath));
+        var lakeTask = Task.Run(() => ProbeStandardCliTool("lake", ["lake.exe", "lake"], GetExtraElanPaths("lake"), "--version", searchDirs, validateVersions, overrides?.LakePath, leanWorkDir));
+        var leanTask = Task.Run(() => ProbeStandardCliTool("lean", ["lean.exe", "lean"], GetExtraElanPaths("lean"), "--version", searchDirs, validateVersions, overrides?.LeanPath, leanWorkDir));
 
         Task.WaitAll(pythonTask, nodeTask, dotnetTask, rustcTask, msvcTask, browserTask, lakeTask, leanTask);
 
@@ -197,7 +198,8 @@ public static partial class ToolchainLocator
         string versionArgs,
         IReadOnlyList<string> searchDirs,
         bool validateVersions,
-        string? explicitPath)
+        string? explicitPath,
+        string? workingDirectory = null)
     {
         var candidates = CollectCandidates(explicitPath, searchDirs, executableNames, extraPaths, skipWindowsAppsStubs: true);
         if (candidates.Count == 0)
@@ -213,7 +215,7 @@ public static partial class ToolchainLocator
                 return new ToolProbeResult(name, ToolStatus.Available, candidate, null, $"Found '{candidate}'.");
             }
 
-            var (ok, output, exitCode) = RunVersionCommand(candidate, versionArgs);
+            var (ok, output, exitCode) = RunVersionCommand(candidate, versionArgs, workingDirectory);
             if (ok && !string.IsNullOrWhiteSpace(output))
             {
                 var version = ExtractFirstLine(output);
@@ -660,7 +662,44 @@ public static partial class ToolchainLocator
         }
     }
 
-    private static (bool Success, string Output, int ExitCode) RunVersionCommand(string executablePath, string arguments)
+    private static string? ResolveLeanVerificationDirectory()
+    {
+        var candidates = new List<string?>
+        {
+            Path.Combine(Directory.GetCurrentDirectory(), "verification"),
+            Path.Combine(AppContext.BaseDirectory, "verification")
+        };
+
+        try
+        {
+            var resolved = BenchmarkPathResolver.Resolve();
+            if (!string.IsNullOrWhiteSpace(resolved.AssetRoot))
+            {
+                candidates.Add(Path.Combine(resolved.AssetRoot, "verification"));
+            }
+        }
+        catch
+        {
+            // Best-effort asset root lookup only.
+        }
+
+        foreach (var dir in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(dir)
+                && Directory.Exists(dir)
+                && File.Exists(Path.Combine(dir, "lean-toolchain")))
+            {
+                return Path.GetFullPath(dir);
+            }
+        }
+
+        return null;
+    }
+
+    private static (bool Success, string Output, int ExitCode) RunVersionCommand(
+        string executablePath,
+        string arguments,
+        string? workingDirectory = null)
     {
         try
         {
@@ -675,6 +714,10 @@ public static partial class ToolchainLocator
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
+            if (!string.IsNullOrWhiteSpace(workingDirectory) && Directory.Exists(workingDirectory))
+            {
+                startInfo.WorkingDirectory = workingDirectory;
+            }
 
             using var process = Process.Start(startInfo);
             if (process is null)
