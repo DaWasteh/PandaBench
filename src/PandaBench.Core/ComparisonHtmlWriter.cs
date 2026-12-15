@@ -942,15 +942,48 @@ public static partial class ComparisonHtmlWriter
       const auto = (r.pillarScores && r.pillarScores.oneshot_repo) ? r.pillarScores.oneshot_repo.scoreBps : (r.oneShotDiagnostics ? r.oneShotDiagnostics.pillarScoreBps : 0);
       const od = r.oneShotDiagnostics;
       if (!od) return { score: auto, mode: 'auto', reviewed: 0, total: 0 };
-      const reviewed = od.manualReviewedCount || Object.keys(od.manualReviews || {}).length || 0;
-      const total = od.totalItems || Object.keys(od.taskScoresBps || {}).length || 0;
-      if (reviewed === 0 || state.oneShotMode === 'auto') return { score: auto, mode: 'auto', reviewed, total };
-      if (state.oneShotMode === 'hybrid') {
-        const hyb = od.hybridPillarScoreBps || auto;
-        return { score: hyb, mode: 'hybrid', reviewed, total };
+      const diskReviews = od.manualReviews || {};
+      const draftReviews = loadDrafts()[r.recordId] || {};
+      const mergedReviews = { ...diskReviews, ...draftReviews };
+      const hasDrafts = Object.keys(draftReviews).length > 0;
+      const taskScores = od.taskScoresBps || {};
+      const taskKeys = [...new Set([...Object.keys(taskScores), ...Object.keys(mergedReviews)])];
+      const total = od.totalItems || Object.keys(taskScores).length || 0;
+
+      if (!hasDrafts) {
+        const reviewed = od.manualReviewedCount || Object.keys(diskReviews).length || 0;
+        if (reviewed === 0 || state.oneShotMode === 'auto') return { score: auto, mode: 'auto', reviewed, total };
+        if (state.oneShotMode === 'hybrid') {
+          const hyb = od.hybridPillarScoreBps || auto;
+          return { score: hyb, mode: 'hybrid', reviewed, total };
+        }
+        const hum = od.humanPreferredPillarScoreBps || auto;
+        return { score: hum, mode: 'human_preferred', reviewed, total };
       }
-      const hum = od.humanPreferredPillarScoreBps || auto;
-      return { score: hum, mode: 'human_preferred', reviewed, total };
+
+      const reviewed = taskKeys.filter(id => Boolean(mergedReviews[id])).length;
+      if (reviewed === 0 || state.oneShotMode === 'auto') return { score: auto, mode: 'auto', reviewed, total };
+      if (!taskKeys.length) return { score: auto, mode: state.oneShotMode, reviewed, total };
+
+      let sumHum = 0, sumHyb = 0;
+      for (const id of taskKeys) {
+        const hasAuto = taskScores[id] !== undefined;
+        const aBps = Math.max(0, Math.min(10000, Math.round(hasAuto ? taskScores[id] : 0)));
+        const rev = mergedReviews[id];
+        if (rev) {
+          const mBps = Math.max(0, Math.min(10000, Math.round(rev.overallScoreBps || 0)));
+          sumHum += mBps;
+          sumHyb += hasAuto ? roundEven(aBps + mBps, 2) : mBps;
+        } else {
+          sumHum += aBps;
+          sumHyb += aBps;
+        }
+      }
+      const hum = roundEven(sumHum, taskKeys.length);
+      const hyb = roundEven(sumHyb, taskKeys.length);
+      return state.oneShotMode === 'hybrid'
+        ? { score: hyb, mode: 'hybrid', reviewed, total }
+        : { score: hum, mode: 'human_preferred', reviewed, total };
     }
 
     function effectiveCompositesForRun(r) {
@@ -1212,7 +1245,7 @@ public static partial class ComparisonHtmlWriter
       const top = entries[0];
       const bestRuler = [...entries].filter(e => e.rep && e.rep.rulerDiagnostics).sort((a, b) => (b.rep.rulerDiagnostics.fullAucc6Bps || 0) - (a.rep.rulerDiagnostics.fullAucc6Bps || 0))[0];
       const bestSpeed = [...entries].filter(e => e.meanGen > 0).sort((a, b) => b.meanGen - a.meanGen)[0];
-      const totalReviewed = (DATA.records || []).reduce((s, r) => s + ((r.oneShotDiagnostics && (r.oneShotDiagnostics.manualReviewedCount || Object.keys(r.oneShotDiagnostics.manualReviews || {}).length)) || 0), 0);
+      const totalReviewed = (DATA.records || []).reduce((s, r) => s + effectiveOneShotForRun(r).reviewed, 0);
       const totalOsTasks = (DATA.records || []).reduce((s, r) => s + ((r.oneShotDiagnostics && r.oneShotDiagnostics.totalItems) || 0), 0);
 
       el.innerHTML = `
@@ -2039,9 +2072,13 @@ public static partial class ComparisonHtmlWriter
           : `<div class="os-manual-box" style="opacity:0.85"><strong>☆ Noch nicht manuell bewertet</strong> — testen Sie das Ergebnis und vergeben Sie unten oder in der App eine Note.</div>`;
 
         const actionBtns = [];
+        const isFileMultiFile = cat.artifactType === 'multifile_html' && window.location.protocol === 'file:';
         if (isHtml && entryUrlA) {
           actionBtns.push(`<button type="button" class="btn btn-sm btn-primary os-play-btn" data-task="${esc(cat.id)}" data-title="${esc(cat.title)}" data-url-a="${esc(entryUrlA)}" data-url-b="${esc(entryUrlB)}">▶ Live testen ${entryUrlB ? '(A vs B)' : '(Modal)'}</button>`);
           actionBtns.push(`<a class="btn btn-sm" href="${esc(entryUrlA)}" target="_blank" rel="noopener">↗ Neuer Tab</a>`);
+          if (isFileMultiFile) {
+            actionBtns.push(`<span class="badge badge-warn" data-tip-custom="<strong>ES-Module CORS-Hinweis (file:)</strong><br/>Dieses Projekt nutzt ES6-Module. Beim direkten Öffnen über <code>file:</code> blockieren Browser Modul-Imports per CORS.<br/>Bitte über <strong>One-Shot Studio ★</strong> in der PandaBench-App (lokaler HTTP-Server) oder über <code>start_pandalight_server.bat</code> im Run-Ordner starten.">⚠ HTTP/Server-Start nötig</span>`);
+          }
         } else if (!isHtml && art && art.relativeEntryPath && relRootA) {
           actionBtns.push(`<span class="pill-badge mono" style="font-size:0.71rem" data-tip-custom="${esc(`<strong>Natives C++20 Executable</strong><br/>In der Desktop-App unter „One-Shot Studio &amp; Bewertung“ direkt per 1-Klick starten.<br/>Relativer Pfad: ${relRootA}/${art.relativeEntryPath}`)}">🎮 skategame.exe bereit (Start in App)</span>`);
         } else if (!isHtml && art && art.relativeSourcePath && relRootA) {
@@ -2109,7 +2146,7 @@ public static partial class ComparisonHtmlWriter
             notes,
             reviewedAt: new Date().toISOString()
           });
-          renderOneShotShowcase(scopedRuns);
+          render();
         });
       });
     }

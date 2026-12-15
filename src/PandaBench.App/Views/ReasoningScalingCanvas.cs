@@ -219,27 +219,39 @@ public sealed class ReasoningScalingCanvas : Canvas
             Children.Add(xLbl);
         }
 
-        // Optional subtle pillar polylines.
+        // Optional subtle pillar splines (all 5 pillars).
         if (_showPillarLines && points.Count >= 2)
         {
-            DrawSubtlePillarLine(points, p => p.CodeHybridBps, XForIndex, YForBps, CreateFrozenBrush(Color.FromArgb(140, palette.AccentSky.R, palette.AccentSky.G, palette.AccentSky.B)));
-            DrawSubtlePillarLine(points, p => p.RulerCtxBps, XForIndex, YForBps, CreateFrozenBrush(Color.FromArgb(140, palette.AccentViolet.R, palette.AccentViolet.G, palette.AccentViolet.B)));
-            DrawSubtlePillarLine(points, p => p.BfclToolsBps, XForIndex, YForBps, CreateFrozenBrush(Color.FromArgb(140, palette.AccentEmerald.R, palette.AccentEmerald.G, palette.AccentEmerald.B)));
-            DrawSubtlePillarLine(points, p => p.OneShotRepoBps, XForIndex, YForBps, CreateFrozenBrush(Color.FromArgb(140, palette.AccentAmber.R, palette.AccentAmber.G, palette.AccentAmber.B)));
+            DrawSubtlePillarLine(points, p => p.CodeHybridBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentSky.R, palette.AccentSky.G, palette.AccentSky.B)));
+            DrawSubtlePillarLine(points, p => p.RulerCtxBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentViolet.R, palette.AccentViolet.G, palette.AccentViolet.B)));
+            DrawSubtlePillarLine(points, p => p.BfclToolsBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentEmerald.R, palette.AccentEmerald.G, palette.AccentEmerald.B)));
+            DrawSubtlePillarLine(points, p => p.OneShotRepoBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentAmber.R, palette.AccentAmber.G, palette.AccentAmber.B)));
+            DrawSubtlePillarLine(points, p => p.BidiPerturbBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentRose.R, palette.AccentRose.G, palette.AccentRose.B)));
         }
 
-        // Bold primary CompositeHarmonicBps polyline.
+        // Bold primary CompositeHarmonicBps smooth spline + subtle fill.
         if (points.Count >= 2)
         {
-            var mainLine = new PointCollection();
+            var mainPts = new List<Point>(points.Count);
             for (var i = 0; i < points.Count; i++)
             {
-                mainLine.Add(new Point(XForIndex(i), YForBps(points[i].CompositeHarmonicBps)));
+                mainPts.Add(new Point(XForIndex(i), YForBps(points[i].CompositeHarmonicBps)));
             }
 
-            Children.Add(new Polyline
+            var areaFill = new LinearGradientBrush(
+                Color.FromArgb(44, palette.AccentSky.R, palette.AccentSky.G, palette.AccentSky.B),
+                Color.FromArgb(4, palette.AccentSky.R, palette.AccentSky.G, palette.AccentSky.B),
+                90);
+            areaFill.Freeze();
+            Children.Add(new System.Windows.Shapes.Path
             {
-                Points = mainLine,
+                Data = ChartGeometryHelper.CreateMonotoneAreaGeometry(mainPts, baselineY, padT, baselineY),
+                Fill = areaFill
+            });
+
+            Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = ChartGeometryHelper.CreateMonotoneSplineGeometry(mainPts, padT, baselineY),
                 Stroke = skyBrush,
                 StrokeThickness = 2.8,
                 StrokeLineJoin = PenLineJoin.Round,
@@ -344,20 +356,22 @@ public sealed class ReasoningScalingCanvas : Canvas
         Func<ReasoningLevelPoint, long> selector,
         Func<int, double> xForIndex,
         Func<long, double> yForBps,
+        double yMin,
+        double yMax,
         Brush stroke)
     {
-        var coll = new PointCollection();
+        var pts = new List<Point>(points.Count);
         for (var i = 0; i < points.Count; i++)
         {
-            coll.Add(new Point(xForIndex(i), yForBps(selector(points[i]))));
+            pts.Add(new Point(xForIndex(i), yForBps(selector(points[i]))));
         }
 
-        Children.Add(new Polyline
+        Children.Add(new System.Windows.Shapes.Path
         {
-            Points = coll,
+            Data = ChartGeometryHelper.CreateMonotoneSplineGeometry(pts, yMin, yMax),
             Stroke = stroke,
-            StrokeThickness = 1.2,
-            StrokeDashArray = new DoubleCollection { 3, 3 }
+            StrokeThickness = 1.35,
+            StrokeDashArray = new DoubleCollection { 4, 3 }
         });
     }
 
@@ -421,7 +435,7 @@ public sealed class ReasoningScalingCanvas : Canvas
         {
             AddItem(
                 new TextBlock { Text = "---", Foreground = textSecondaryBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) },
-                "Säulen (Code · RULER · BFCL · OneShot)",
+                "Säulen (Code · RULER · BFCL · OneShot · Bidi)",
                 textSecondaryBrush);
             _ = amberBrush;
             _ = violetBrush;
@@ -471,7 +485,7 @@ public sealed class ReasoningScalingCanvas : Canvas
         return string.Join("\n",
             $"{p.DisplayLabel} [{p.ReasoningLevel}] · {status}",
             $"Harmonic: {(p.CompositeHarmonicBps / 100.0).ToString("0.00", inv)}% (Δ {deltaText}) · Arithm.: {(p.CompositeArithmeticBps / 100.0).ToString("0.00", inv)}%",
-            $"Säulen: Code {(p.CodeHybridBps / 100.0).ToString("0.0", inv)}% · RULER {(p.RulerCtxBps / 100.0).ToString("0.0", inv)}% · BFCL {(p.BfclToolsBps / 100.0).ToString("0.0", inv)}% · OneShot {(p.OneShotRepoBps / 100.0).ToString("0.0", inv)}%",
+            $"Säulen: Code {(p.CodeHybridBps / 100.0).ToString("0.0", inv)}% · RULER {(p.RulerCtxBps / 100.0).ToString("0.0", inv)}% · BFCL {(p.BfclToolsBps / 100.0).ToString("0.0", inv)}% · OneShot {(p.OneShotRepoBps / 100.0).ToString("0.0", inv)}% · Bidi {(p.BidiPerturbBps / 100.0).ToString("0.0", inv)}%",
             $"Think-Tok/Task: {p.MeanThinkingTokensPerItem.ToString("N0", inv)} ({(p.ThinkingTokenShareBps / 100.0).ToString("0.0", inv)}% Share)",
             $"Effizienz: {(p.CompositeHarmonicBpsPer1kThinkingTokens / 100.0).ToString("0.00", inv)} pp / 1k Think-Tok",
             $"Holm p vs Basis: {holmText} · Loops/Trunc: {p.ThinkingLoopCount} / {p.TruncatedInThinkingCount}");

@@ -4,36 +4,36 @@
     <Application.Resources>
         <ResourceDictionary>
             <!-- Theme Brushes (updated dynamically at runtime by ThemeManager) -->
-            <SolidColorBrush x:Key="BgCanvasBrush" Color="#0B101B" />
-            <SolidColorBrush x:Key="BgSurfaceBrush" Color="#131B2B" />
-            <SolidColorBrush x:Key="BgElevatedBrush" Color="#1B253A" />
-            <SolidColorBrush x:Key="BgInputBrush" Color="#101726" />
-            <SolidColorBrush x:Key="BgSubtleBrush" Color="#162033" />
-            <SolidColorBrush x:Key="BgHoverBrush" Color="#24324D" />
-            <SolidColorBrush x:Key="BgSelectedBrush" Color="#294066" />
-            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#24314A" />
-            <SolidColorBrush x:Key="BorderStrongBrush" Color="#3A4D70" />
+            <SolidColorBrush x:Key="BgCanvasBrush" Color="#090D16" />
+            <SolidColorBrush x:Key="BgSurfaceBrush" Color="#111827" />
+            <SolidColorBrush x:Key="BgElevatedBrush" Color="#182235" />
+            <SolidColorBrush x:Key="BgInputBrush" Color="#0D1422" />
+            <SolidColorBrush x:Key="BgSubtleBrush" Color="#141D2E" />
+            <SolidColorBrush x:Key="BgHoverBrush" Color="#22304A" />
+            <SolidColorBrush x:Key="BgSelectedBrush" Color="#263E63" />
+            <SolidColorBrush x:Key="BorderSubtleBrush" Color="#233047" />
+            <SolidColorBrush x:Key="BorderStrongBrush" Color="#384C70" />
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F5F9" />
-            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8" />
-            <SolidColorBrush x:Key="TextMutedBrush" Color="#7B8DA6" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A3B3C9" />
+            <SolidColorBrush x:Key="TextMutedBrush" Color="#7F91AB" />
             <SolidColorBrush x:Key="AccentEmeraldBrush" Color="#10B981" />
             <SolidColorBrush x:Key="AccentEmeraldHoverBrush" Color="#34D399" />
             <SolidColorBrush x:Key="AccentEmeraldPressedBrush" Color="#059669" />
             <SolidColorBrush x:Key="AccentEmeraldForegroundBrush" Color="#031D15" />
-            <SolidColorBrush x:Key="AccentEmeraldSoftBrush" Color="#102E28" />
+            <SolidColorBrush x:Key="AccentEmeraldSoftBrush" Color="#0F2D27" />
             <SolidColorBrush x:Key="AccentEmeraldTextBrush" Color="#34D399" />
             <SolidColorBrush x:Key="AccentVioletBrush" Color="#818CF8" />
-            <SolidColorBrush x:Key="AccentVioletSoftBrush" Color="#1E2244" />
+            <SolidColorBrush x:Key="AccentVioletSoftBrush" Color="#1E2246" />
             <SolidColorBrush x:Key="AccentVioletTextBrush" Color="#A5B4FC" />
             <SolidColorBrush x:Key="AccentSkyBrush" Color="#38BDF8" />
-            <SolidColorBrush x:Key="AccentSkySoftBrush" Color="#11293E" />
+            <SolidColorBrush x:Key="AccentSkySoftBrush" Color="#10283E" />
             <SolidColorBrush x:Key="AccentSkyTextBrush" Color="#38BDF8" />
             <SolidColorBrush x:Key="AccentAmberBrush" Color="#FBBF24" />
-            <SolidColorBrush x:Key="AccentAmberSoftBrush" Color="#332610" />
+            <SolidColorBrush x:Key="AccentAmberSoftBrush" Color="#33250F" />
             <SolidColorBrush x:Key="AccentAmberTextBrush" Color="#FCD34D" />
             <SolidColorBrush x:Key="AccentDangerBrush" Color="#EF4444" />
             <SolidColorBrush x:Key="AccentDangerHoverBrush" Color="#F87171" />
-            <SolidColorBrush x:Key="AccentDangerSoftBrush" Color="#38181F" />
+            <SolidColorBrush x:Key="AccentDangerSoftBrush" Color="#38171E" />
             <SolidColorBrush x:Key="AccentDangerTextBrush" Color="#FCA5A5" />
             <SolidColorBrush x:Key="AccentRoseBrush" Color="#F43F5E" />
             <SolidColorBrush x:Key="AccentRoseSoftBrush" Color="#3B1525" />
@@ -734,10 +734,10 @@
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                 <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
-                <Setter Property="Padding" Value="13,7" />
+                <Setter Property="Padding" Value="13,7,13,6" />
                 <Setter Property="Margin" Value="0,0,6,6" />
                 <Setter Property="FontSize" Value="12.5" />
-                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
                     <Setter.Value>
@@ -747,11 +747,24 @@
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="8"
-                                    Padding="{TemplateBinding Padding}"
                                     SnapsToDevicePixels="True">
-                                <ContentPresenter ContentSource="Header"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center" />
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="2.5" />
+                                    </Grid.RowDefinitions>
+                                    <ContentPresenter Grid.Row="0"
+                                                      Margin="{TemplateBinding Padding}"
+                                                      ContentSource="Header"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center" />
+                                    <Border x:Name="ActiveBar"
+                                            Grid.Row="1"
+                                            Height="2.5"
+                                            Margin="10,0,10,0"
+                                            CornerRadius="1.5"
+                                            Background="Transparent" />
+                                </Grid>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
@@ -761,8 +774,8 @@
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource BgElevatedBrush}" />
                                     <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentSkyBrush}" />
+                                    <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource AccentSkyBrush}" />
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -825,6 +838,81 @@
                                     <Border Background="{TemplateBinding Foreground}"
                                             CornerRadius="4" />
                                 </Decorator>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Sleek Horizontal Slider -->
+            <Style x:Key="SliderThumbStyle" TargetType="Thumb">
+                <Setter Property="OverridesDefaultStyle" Value="True" />
+                <Setter Property="Width" Value="16" />
+                <Setter Property="Height" Value="16" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Thumb">
+                            <Ellipse x:Name="ThumbCircle"
+                                     Fill="{DynamicResource BgSurfaceBrush}"
+                                     Stroke="{DynamicResource AccentSkyBrush}"
+                                     StrokeThickness="2.5" />
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ThumbCircle" Property="Stroke" Value="{DynamicResource AccentEmeraldBrush}" />
+                                    <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource BgElevatedBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsDragging" Value="True">
+                                    <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentSkyBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="Slider">
+                <Setter Property="OverridesDefaultStyle" Value="True" />
+                <Setter Property="SnapsToDevicePixels" Value="True" />
+                <Setter Property="MinHeight" Value="22" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Slider">
+                            <Grid Background="Transparent">
+                                <Border Height="6"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="3"
+                                        Background="{DynamicResource BgSubtleBrush}"
+                                        BorderBrush="{DynamicResource BorderStrongBrush}"
+                                        BorderThickness="1" />
+                                <Track x:Name="PART_Track" VerticalAlignment="Center">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Height="6"
+                                                            CornerRadius="3,0,0,3"
+                                                            Background="{DynamicResource AccentSkyBrush}"
+                                                            VerticalAlignment="Center"
+                                                            Cursor="Hand" />
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb x:Name="Thumb" Style="{StaticResource SliderThumbStyle}" />
+                                    </Track.Thumb>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Height="6" Background="Transparent" VerticalAlignment="Center" Cursor="Hand" />
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.IncreaseRepeatButton>
+                                </Track>
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
@@ -948,6 +1036,74 @@
                 <Setter Property="SelectionUnit" Value="FullRow" />
                 <Setter Property="RowHeaderWidth" Value="0" />
                 <Setter Property="FontSize" Value="12" />
+            </Style>
+
+            <Style x:Key="ThinKpiProgressBarStyle" TargetType="ProgressBar">
+                <Setter Property="Height" Value="5" />
+                <Setter Property="Minimum" Value="0" />
+                <Setter Property="Maximum" Value="100" />
+                <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentSkyBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
+                                <Border x:Name="PART_Track"
+                                        Background="{TemplateBinding Background}"
+                                        CornerRadius="2.5" />
+                                <Decorator x:Name="PART_Indicator" HorizontalAlignment="Left">
+                                    <Border Background="{TemplateBinding Foreground}"
+                                            CornerRadius="2.5" />
+                                </Decorator>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Sleek ListBox & ListBoxItem (prevents Aero default blue highlight) -->
+            <Style TargetType="ListBox">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+            </Style>
+
+            <Style TargetType="ListBoxItem">
+                <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="ItemCardBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="9"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ItemCardBorder" Property="Background" Value="{DynamicResource BgHoverBrush}" />
+                                    <Setter TargetName="ItemCardBorder" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="ItemCardBorder" Property="Background" Value="{DynamicResource BgSelectedBrush}" />
+                                    <Setter TargetName="ItemCardBorder" Property="BorderBrush" Value="{DynamicResource AccentSkyBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- GridSplitter -->

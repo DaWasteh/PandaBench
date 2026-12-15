@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows.Media;
 using PandaBench.Core;
 
 namespace PandaBench.App.Models;
@@ -622,4 +623,52 @@ public sealed record RawItemChoice(
     string EffectiveReasoningLevel)
 {
     public override string ToString() => Label;
+}
+
+public sealed record MetricBarItem(
+    string Label,
+    string ValueText,
+    double Percentage,
+    Brush BarBrush,
+    string TooltipText);
+
+public sealed record OneShotRubricRow(
+    string StatusText,
+    bool Passed,
+    string Name,
+    string WeightDisplay,
+    string ScoreDisplay,
+    string Detail);
+
+public sealed class OneShotStudioTaskItem
+{
+    public required string TaskId { get; init; }
+    public required string Slug { get; init; }
+    public required string Title { get; init; }
+    public required string Summary { get; init; }
+    public required string ControlsHint { get; init; }
+    public required string ArtifactType { get; init; }
+    public required string ArtifactTypeBadge { get; init; }
+    public required bool IsQueried { get; init; }
+    public required bool IsPlayable { get; init; }
+    public required bool IsCpp { get; init; }
+    public required bool HasSource { get; init; }
+    public required long AutoScoreBps { get; init; }
+    public required string AutoScoreDisplay { get; init; }
+    public required bool HasManualReview { get; init; }
+    public required long ManualScoreBps { get; init; }
+    public required string ManualScoreDisplay { get; init; }
+    public required string CombinedBadgeText { get; init; }
+    public required string StatusCategory { get; init; }
+    public required ImageSource? PreviewImage { get; init; }
+    public bool HasPreviewImage => PreviewImage is not null;
+    public required string PlaceholderGlyph { get; init; }
+    public required string PlaceholderText { get; init; }
+    public required string TaskFolderPath { get; init; }
+    public required string EntryFilePath { get; init; }
+    public required string SourceFilePath { get; init; }
+    public required string FileStatsDisplay { get; init; }
+    public required string PlayButtonText { get; init; }
+    public required IReadOnlyList<OneShotRubricRow> RubricRows { get; init; }
+    public OneShotManualReview? ExistingReview { get; init; }
 }

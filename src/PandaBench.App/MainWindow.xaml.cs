@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using PandaBench.App.Interop;
@@ -53,18 +54,25 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<string, BenchmarkRunResult> _inMemoryRunsByRecordId = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, BenchmarkRunResult> _loadedDiskRunsByRecordId = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LocalStaticHttpServer> _oneShotPreviewServers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ObservableCollection<OneShotStudioTaskItem> _oneShotTaskItems = [];
+    private readonly ObservableCollection<OneShotRubricRow> _oneShotRubricRows = [];
 
     private List<ArchivedRunRecord> _archiveRecords = [];
     private List<ServerModelInfo> _loadedServerModels = [];
+    private LoadedSuite? _cachedSuite;
     private ServerRuntimeInfo? _probedRuntime;
     private ToolchainInventory? _toolchain;
     private CancellationTokenSource? _manualAbortCts;
+    private string? _activeOverviewRecordId;
 
     private IntPtr _hIconSmall;
     private IntPtr _hIconBig;
     private bool _isInitializing = true;
     private bool _isRunning;
     private bool _isCampaignRunning;
+    private bool _isUpdatingManualSliders;
+    private bool _backgroundMaterializationStarted;
     private volatile bool _stopAfterCurrentRun;
     private bool _consoleInThinkingBlock;
     private bool _defaultScopeAutoInitialized;
@@ -81,6 +89,8 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         LiveTasksDataGrid.ItemsSource = _liveTaskRows;
+        OneShotTasksListBox.ItemsSource = _oneShotTaskItems;
+        OneShotRubricItemsControl.ItemsSource = _oneShotRubricRows;
         ArchiveLeaderboardDataGrid.ItemsSource = _leaderboardRows;
         ReasoningEfficiencyDataGrid.ItemsSource = _reasoningEffRows;
         PairPillarDataGrid.ItemsSource = _pairPillarRows;
@@ -152,6 +162,18 @@ public partial class MainWindow : Window
         }
 
         _manualAbortCts?.Dispose();
+        foreach (var server in _oneShotPreviewServers.Values)
+        {
+            try
+            {
+                server.Dispose();
+            }
+            catch
+            {
+                // Best-effort cleanup of local preview HTTP servers.
+            }
+        }
+        _oneShotPreviewServers.Clear();
         _shutdownCts.Dispose();
         base.OnClosed(e);
     }
@@ -165,6 +187,8 @@ public partial class MainWindow : Window
             {
                 NativeIconHelper.ApplyImmersiveDarkTitleBar(hwnd, ThemeManager.IsDarkActive);
             }
+
+            RefreshChartsAndCohorts();
         });
     }
 
@@ -181,6 +205,12 @@ public partial class MainWindow : Window
         var toolchainTask = DiscoverToolchainAsync();
         var archiveTask = ReloadArchiveAsync(autoSelectDefaultScope: true, prefillOverviewFromLatest: true);
         await Task.WhenAll(toolchainTask, archiveTask);
+
+        if (!_backgroundMaterializationStarted)
+        {
+            _backgroundMaterializationStarted = true;
+            _ = MaterializeArchiveOneShotsInBackgroundAsync();
+        }
     }
 
     private static BenchmarkPathSet ResolvePathsSafe()
@@ -208,7 +238,7 @@ public partial class MainWindow : Window
         ProfileComboBox.ItemsSource = new List<ComboOption<SuiteProfileKind>>
         {
             new(SuiteProfileKind.OfficialFull, "Official Full (86)"),
-            new(SuiteProfileKind.QuickScreening, "Quick Screening (37)"),
+            new(SuiteProfileKind.QuickScreening, "Quick Screening (40)"),
             new(SuiteProfileKind.CodeOnly, "Code Hybrid (16)"),
             new(SuiteProfileKind.RulerOnly, "RULER 32k–512k (24)"),
             new(SuiteProfileKind.BfclOnly, "BFCL Tools (24)"),
@@ -516,6 +546,7 @@ public partial class MainWindow : Window
             RefreshLeaderboard();
             RefreshChartFocusSelectors();
             RefreshPairSelectors();
+            RefreshOneShotStudioRunSelectors(selectRecordId);
             RefreshRawRunSelector(selectRecordId);
 
             if (prefillOverviewFromLatest && !_isRunning)
@@ -857,7 +888,7 @@ public partial class MainWindow : Window
         return options.SuiteProfile switch
         {
             SuiteProfileKind.OfficialFull => 16 + tierCount * 4 + 24 + 6 + 16,
-            SuiteProfileKind.QuickScreening => 6 + quickTierCount * 4 + 8 + 3 + 8,
+            SuiteProfileKind.QuickScreening => 6 + quickTierCount * 4 + 8 + 6 + 8,
             SuiteProfileKind.CodeOnly => 16,
             SuiteProfileKind.RulerOnly => tierCount * 4,
             SuiteProfileKind.BfclOnly => 24,
@@ -905,6 +936,7 @@ public partial class MainWindow : Window
             var s = PillarAvg(PillarId.CodeHybrid);
             activeScores.Add(s);
             KpiCodeValue.Text = LiveTaskRow.FormatPct(s);
+            KpiCodeProgress.Value = Math.Clamp(s / 100.0, 0.0, 100.0);
             KpiCodeSub.Text = $"{codeItems.Count(i => i.Passed)}/{codeItems.Count} bestanden · Compiled {codeItems.Count(i => i.Compiled)}/{codeItems.Count}";
         }
 
@@ -913,6 +945,7 @@ public partial class MainWindow : Window
             var s = PillarAvg(PillarId.RulerCtx);
             activeScores.Add(s);
             KpiRulerValue.Text = LiveTaskRow.FormatPct(s);
+            KpiRulerProgress.Value = Math.Clamp(s / 100.0, 0.0, 100.0);
             KpiRulerSub.Text = $"{rulerItems.Count(i => !i.SkippedDueToContextLimit)} ausgef. · {rulerItems.Count(i => i.SkippedDueToContextLimit)} Ctx-Skip";
         }
 
@@ -921,6 +954,7 @@ public partial class MainWindow : Window
             var s = PillarAvg(PillarId.BfclTools);
             activeScores.Add(s);
             KpiBfclValue.Text = LiveTaskRow.FormatPct(s);
+            KpiBfclProgress.Value = Math.Clamp(s / 100.0, 0.0, 100.0);
             KpiBfclSub.Text = $"{bfclItems.Count(i => i.Passed)}/{bfclItems.Count} bestanden";
         }
 
@@ -929,6 +963,7 @@ public partial class MainWindow : Window
             var s = PillarAvg(PillarId.OneShotRepo);
             activeScores.Add(s);
             KpiOneShotValue.Text = LiveTaskRow.FormatPct(s);
+            KpiOneShotProgress.Value = Math.Clamp(s / 100.0, 0.0, 100.0);
             KpiOneShotSub.Text = $"{oneshotItems.Count(i => i.Passed)}/{oneshotItems.Count} bestanden · Neg.-Gates {oneshotItems.Count(i => i.NegativeConstraintViolated)}";
         }
 
@@ -943,6 +978,7 @@ public partial class MainWindow : Window
             var s = ScoringKernel.ScoreQuartetPillar(outcomes);
             activeScores.Add(s);
             KpiBidiValue.Text = LiveTaskRow.FormatPct(s);
+            KpiBidiProgress.Value = Math.Clamp(s / 100.0, 0.0, 100.0);
             KpiBidiSub.Text = $"Fwd {(ScoringKernel.CanonicalForwardBps(outcomes) / 100.0).ToString("0.0", inv)}% · TrueFlip {(ScoringKernel.CondFlipSensitivityBps(outcomes) / 100.0).ToString("0.0", inv)}% · FFlip {(ScoringKernel.CondFalseFlipRateBps(outcomes) / 100.0).ToString("0.0", inv)}%";
         }
 
@@ -951,6 +987,7 @@ public partial class MainWindow : Window
             var harm = ScoringKernel.HarmonicCompositeBps(activeScores);
             var arith = ScoringKernel.ArithmeticCompositeBps(activeScores);
             KpiCompositeValue.Text = LiveTaskRow.FormatPct(harm);
+            KpiCompositeProgress.Value = Math.Clamp(harm / 100.0, 0.0, 100.0);
             KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(arith)} · Laufend ({items.Count} Items)";
         }
 
@@ -966,6 +1003,7 @@ public partial class MainWindow : Window
             var genVals = executed.Where(i => i.GenTokPerSec is > 0).Select(i => i.GenTokPerSec!.Value).ToList();
             var genStr = genVals.Count > 0 ? $"{genVals.Average().ToString("0.0", inv)} tok/s" : "—";
             KpiRuntimeValue.Text = reasoningHint;
+            KpiRuntimeShareProgress.Value = Math.Clamp(share / 100.0, 0.0, 100.0);
             KpiRuntimeSub.Text = $"{meanThink.ToString("N0", inv)} Think-Tok/Task · Share {LiveTaskRow.FormatPct(share)} · {genStr}";
         }
     }
@@ -973,32 +1011,42 @@ public partial class MainWindow : Window
     private void ResetKpiCards(string placeholder)
     {
         KpiCompositeValue.Text = placeholder;
+        KpiCompositeProgress.Value = 0;
         KpiCompositeSub.Text = "Arithm. — · Pass 95% CI [—]";
         KpiCodeValue.Text = "—";
+        KpiCodeProgress.Value = 0;
         KpiCodeSub.Text = "Pass@1 — / Pass@2 — · Comp —";
         KpiRulerValue.Text = "—";
+        KpiRulerProgress.Value = 0;
         KpiRulerSub.Text = "100k+ — · Eff. — · Knee —";
         KpiBfclValue.Text = "—";
+        KpiBfclProgress.Value = 0;
         KpiBfclSub.Text = "Nat — / Fallb — · Abst —";
         KpiOneShotValue.Text = "—";
+        KpiOneShotProgress.Value = 0;
         KpiOneShotSub.Text = "Clean — · Neg.-Gates —";
         KpiBidiValue.Text = "—";
+        KpiBidiProgress.Value = 0;
         KpiBidiSub.Text = "Canon — · TrueFlip — · FFlip —";
         KpiRuntimeValue.Text = "—";
+        KpiRuntimeShareProgress.Value = 0;
         KpiRuntimeSub.Text = "Think-Tok — · Share — · KV —";
     }
 
     private void DisplayFullRunInOverview(BenchmarkRunResult run, bool isArchivePreview)
     {
+        _activeOverviewRecordId = run.RecordId;
         var inv = CultureInfo.InvariantCulture;
         var statusTag = isArchivePreview ? "Archiv" : (run.IsOfficialComparable ? "Offiziell" : (run.IsComplete ? "Vollständig" : "Unvollständig"));
 
         KpiCompositeValue.Text = LiveTaskRow.FormatPct(run.CompositeHarmonicBps);
+        KpiCompositeProgress.Value = Math.Clamp(run.CompositeHarmonicBps / 100.0, 0.0, 100.0);
         KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(run.CompositeArithmeticBps)} · Pass 95% CI [{(run.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(run.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
 
         if (run.Pillars.TryGetValue(PillarId.CodeHybrid, out var codeP))
         {
             KpiCodeValue.Text = LiveTaskRow.FormatPct(codeP.ScoreBps);
+            KpiCodeProgress.Value = Math.Clamp(codeP.ScoreBps / 100.0, 0.0, 100.0);
             var cd = run.CodeDiagnostics;
             KpiCodeSub.Text = cd is not null
                 ? $"Pass@1 {(cd.PassAt1Bps / 100.0).ToString("0.0", inv)}% / Pass@2 {(cd.PassAt2Bps / 100.0).ToString("0.0", inv)}% · Compiled {cd.CompiledCount}/{cd.TotalItems}"
@@ -1007,12 +1055,14 @@ public partial class MainWindow : Window
         else
         {
             KpiCodeValue.Text = "—";
+            KpiCodeProgress.Value = 0;
             KpiCodeSub.Text = "Nicht im Profil enthalten";
         }
 
         if (run.Pillars.TryGetValue(PillarId.RulerCtx, out var rulerP))
         {
             KpiRulerValue.Text = LiveTaskRow.FormatPct(rulerP.ScoreBps);
+            KpiRulerProgress.Value = Math.Clamp(rulerP.ScoreBps / 100.0, 0.0, 100.0);
             var rd = run.RulerDiagnostics;
             KpiRulerSub.Text = rd is not null
                 ? $"100k+ {(rd.Working100kPlusBps / 100.0).ToString("0.0", inv)}% · Eff. {rd.EffectiveContextK}k · Knee {(rd.DegradationKneeK > 0 ? $"{rd.DegradationKneeK}k" : "keins")}"
@@ -1021,12 +1071,14 @@ public partial class MainWindow : Window
         else
         {
             KpiRulerValue.Text = "—";
+            KpiRulerProgress.Value = 0;
             KpiRulerSub.Text = "Nicht im Profil enthalten";
         }
 
         if (run.Pillars.TryGetValue(PillarId.BfclTools, out var bfclP))
         {
             KpiBfclValue.Text = LiveTaskRow.FormatPct(bfclP.ScoreBps);
+            KpiBfclProgress.Value = Math.Clamp(bfclP.ScoreBps / 100.0, 0.0, 100.0);
             var bd = run.BfclDiagnostics;
             KpiBfclSub.Text = bd is not null
                 ? $"Nat {bd.NativeToolCallItems} / Fallb {bd.TextFallbackToolCallItems} · Abst {bd.AbstentionPassCount}/{bd.AbstentionTotalCount}"
@@ -1035,26 +1087,39 @@ public partial class MainWindow : Window
         else
         {
             KpiBfclValue.Text = "—";
+            KpiBfclProgress.Value = 0;
             KpiBfclSub.Text = "Nicht im Profil enthalten";
         }
 
         if (run.Pillars.TryGetValue(PillarId.OneShotRepo, out var oneP))
         {
-            KpiOneShotValue.Text = LiveTaskRow.FormatPct(oneP.ScoreBps);
-            var od = run.OneShotDiagnostics;
-            KpiOneShotSub.Text = od is not null
-                ? $"Clean {od.CleanPassCount}/{od.TotalItems} · Neg.-Gates {od.NegativeConstraintViolationCount}"
-                : $"{oneP.PassedItems}/{oneP.ExecutedItems} bestanden";
+            var od = run.OneShotDiagnostics?.WithRecalculatedScores();
+            if (od is not null && od.ManualReviewedCount > 0)
+            {
+                KpiOneShotValue.Text = $"★ {LiveTaskRow.FormatPct(od.HumanPreferredPillarScoreBps)}";
+                KpiOneShotProgress.Value = Math.Clamp(od.HumanPreferredPillarScoreBps / 100.0, 0.0, 100.0);
+                KpiOneShotSub.Text = $"Auto {(od.PillarScoreBps / 100.0).ToString("0.0", inv)}% · Manuell {od.ManualReviewedCount}/{od.TotalItems} ★ · Clean {od.CleanPassCount}/{od.TotalItems}";
+            }
+            else
+            {
+                KpiOneShotValue.Text = LiveTaskRow.FormatPct(oneP.ScoreBps);
+                KpiOneShotProgress.Value = Math.Clamp(oneP.ScoreBps / 100.0, 0.0, 100.0);
+                KpiOneShotSub.Text = od is not null
+                    ? $"Clean {od.CleanPassCount}/{od.TotalItems} · Neg.-Gates {od.NegativeConstraintViolationCount}"
+                    : $"{oneP.PassedItems}/{oneP.ExecutedItems} bestanden";
+            }
         }
         else
         {
             KpiOneShotValue.Text = "—";
+            KpiOneShotProgress.Value = 0;
             KpiOneShotSub.Text = "Nicht im Profil enthalten";
         }
 
         if (run.Pillars.TryGetValue(PillarId.BidiPerturb, out var bidiP))
         {
             KpiBidiValue.Text = LiveTaskRow.FormatPct(bidiP.ScoreBps);
+            KpiBidiProgress.Value = Math.Clamp(bidiP.ScoreBps / 100.0, 0.0, 100.0);
             var bd = run.BidiPerturbDiagnostics;
             KpiBidiSub.Text = bd is not null
                 ? $"Fwd {(bd.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Flip {(bd.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · FFlip {(bd.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%"
@@ -1063,6 +1128,7 @@ public partial class MainWindow : Window
         else
         {
             KpiBidiValue.Text = "—";
+            KpiBidiProgress.Value = 0;
             KpiBidiSub.Text = "Nicht im Profil enthalten";
         }
 
@@ -1070,6 +1136,7 @@ public partial class MainWindow : Window
         var genText = genVals.Count > 0 ? $"{genVals.Average().ToString("0.0", inv)} tok/s" : "— tok/s";
         var ra = run.ReasoningAnalytics;
         KpiRuntimeValue.Text = run.EffectiveReasoningLevel;
+        KpiRuntimeShareProgress.Value = Math.Clamp(ra.ThinkingTokenShareBps / 100.0, 0.0, 100.0);
         KpiRuntimeSub.Text = $"{ra.MeanThinkingTokensPerItem.ToString("N0", inv)} Think-Tok/Task · Share {(ra.ThinkingTokenShareBps / 100.0).ToString("0.0", inv)}% · KV {run.ServerMetadata.KvCacheKey} · {RuntimeKeys.DisplayBackend(run.ServerMetadata.Backend)} · {genText}";
 
         _liveTaskRows.Clear();
@@ -1084,9 +1151,14 @@ public partial class MainWindow : Window
 
     private async Task DisplayArchivedRunInOverviewAsync(ArchivedRunRecord rec)
     {
+        _activeOverviewRecordId = rec.RecordId;
         var fullRun = await ResolveFullRunAsync(rec);
         if (fullRun is not null)
         {
+            if (rec.OneShotDiagnostics is not null)
+            {
+                fullRun.OneShotDiagnostics = rec.OneShotDiagnostics;
+            }
             DisplayFullRunInOverview(fullRun, isArchivePreview: true);
             return;
         }
@@ -1094,11 +1166,13 @@ public partial class MainWindow : Window
         var inv = CultureInfo.InvariantCulture;
         var statusTag = rec.IsOfficialComparable ? "Offiziell (Archiv)" : (rec.IsComplete ? "Vollständig (Archiv)" : "Unvollständig (Archiv)");
         KpiCompositeValue.Text = LiveTaskRow.FormatPct(rec.CompositeHarmonicBps);
+        KpiCompositeProgress.Value = Math.Clamp(rec.CompositeHarmonicBps / 100.0, 0.0, 100.0);
         KpiCompositeSub.Text = $"Arithm. {LiveTaskRow.FormatPct(rec.CompositeArithmeticBps)} · Pass 95% CI [{(rec.CompositeWilsonLowerBps / 100.0).ToString("0.0", inv)}–{(rec.CompositeWilsonUpperBps / 100.0).ToString("0.0", inv)}%] · {statusTag}";
 
         if (rec.PillarScores.TryGetValue(PillarId.CodeHybrid, out var codeP))
         {
             KpiCodeValue.Text = LiveTaskRow.FormatPct(codeP.ScoreBps);
+            KpiCodeProgress.Value = Math.Clamp(codeP.ScoreBps / 100.0, 0.0, 100.0);
             var cd = rec.CodeDiagnostics;
             KpiCodeSub.Text = cd is not null
                 ? $"Pass@1 {(cd.PassAt1Bps / 100.0).ToString("0.0", inv)}% / Pass@2 {(cd.PassAt2Bps / 100.0).ToString("0.0", inv)}% · Compiled {cd.CompiledCount}/{cd.TotalItems}"
@@ -1107,12 +1181,14 @@ public partial class MainWindow : Window
         else
         {
             KpiCodeValue.Text = "—";
+            KpiCodeProgress.Value = 0;
             KpiCodeSub.Text = "Nicht enthalten";
         }
 
         if (rec.PillarScores.TryGetValue(PillarId.RulerCtx, out var rulerP))
         {
             KpiRulerValue.Text = LiveTaskRow.FormatPct(rulerP.ScoreBps);
+            KpiRulerProgress.Value = Math.Clamp(rulerP.ScoreBps / 100.0, 0.0, 100.0);
             var rd = rec.RulerDiagnostics;
             KpiRulerSub.Text = rd is not null
                 ? $"100k+ {(rd.Working100kPlusBps / 100.0).ToString("0.0", inv)}% · Eff. {rd.EffectiveContextK}k · Knee {(rd.DegradationKneeK > 0 ? $"{rd.DegradationKneeK}k" : "keins")}"
@@ -1121,12 +1197,14 @@ public partial class MainWindow : Window
         else
         {
             KpiRulerValue.Text = "—";
+            KpiRulerProgress.Value = 0;
             KpiRulerSub.Text = "Nicht enthalten";
         }
 
         if (rec.PillarScores.TryGetValue(PillarId.BfclTools, out var bfclP))
         {
             KpiBfclValue.Text = LiveTaskRow.FormatPct(bfclP.ScoreBps);
+            KpiBfclProgress.Value = Math.Clamp(bfclP.ScoreBps / 100.0, 0.0, 100.0);
             var bd = rec.BfclDiagnostics;
             KpiBfclSub.Text = bd is not null
                 ? $"Nat {bd.NativeToolCallItems} / Fallb {bd.TextFallbackToolCallItems} · Abst {bd.AbstentionPassCount}/{bd.AbstentionTotalCount}"
@@ -1135,26 +1213,39 @@ public partial class MainWindow : Window
         else
         {
             KpiBfclValue.Text = "—";
+            KpiBfclProgress.Value = 0;
             KpiBfclSub.Text = "Nicht enthalten";
         }
 
         if (rec.PillarScores.TryGetValue(PillarId.OneShotRepo, out var oneP))
         {
-            KpiOneShotValue.Text = LiveTaskRow.FormatPct(oneP.ScoreBps);
-            var od = rec.OneShotDiagnostics;
-            KpiOneShotSub.Text = od is not null
-                ? $"Clean {od.CleanPassCount}/{od.TotalItems} · Neg.-Gates {od.NegativeConstraintViolationCount}"
-                : $"{oneP.PassedItems}/{oneP.ExecutedItems} bestanden";
+            var od = rec.OneShotDiagnostics?.WithRecalculatedScores();
+            if (od is not null && od.ManualReviewedCount > 0)
+            {
+                KpiOneShotValue.Text = $"★ {LiveTaskRow.FormatPct(od.HumanPreferredPillarScoreBps)}";
+                KpiOneShotProgress.Value = Math.Clamp(od.HumanPreferredPillarScoreBps / 100.0, 0.0, 100.0);
+                KpiOneShotSub.Text = $"Auto {(od.PillarScoreBps / 100.0).ToString("0.0", inv)}% · Manuell {od.ManualReviewedCount}/{od.TotalItems} ★ · Clean {od.CleanPassCount}/{od.TotalItems}";
+            }
+            else
+            {
+                KpiOneShotValue.Text = LiveTaskRow.FormatPct(oneP.ScoreBps);
+                KpiOneShotProgress.Value = Math.Clamp(oneP.ScoreBps / 100.0, 0.0, 100.0);
+                KpiOneShotSub.Text = od is not null
+                    ? $"Clean {od.CleanPassCount}/{od.TotalItems} · Neg.-Gates {od.NegativeConstraintViolationCount}"
+                    : $"{oneP.PassedItems}/{oneP.ExecutedItems} bestanden";
+            }
         }
         else
         {
             KpiOneShotValue.Text = "—";
+            KpiOneShotProgress.Value = 0;
             KpiOneShotSub.Text = "Nicht enthalten";
         }
 
         if (rec.PillarScores.TryGetValue(PillarId.BidiPerturb, out var bidiP))
         {
             KpiBidiValue.Text = LiveTaskRow.FormatPct(bidiP.ScoreBps);
+            KpiBidiProgress.Value = Math.Clamp(bidiP.ScoreBps / 100.0, 0.0, 100.0);
             var bd = rec.BidiPerturbDiagnostics;
             KpiBidiSub.Text = bd is not null
                 ? $"Fwd {(bd.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Flip {(bd.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · FFlip {(bd.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%"
@@ -1163,12 +1254,14 @@ public partial class MainWindow : Window
         else
         {
             KpiBidiValue.Text = "—";
+            KpiBidiProgress.Value = 0;
             KpiBidiSub.Text = "Nicht enthalten";
         }
 
         var ra = rec.ReasoningAnalytics;
         var genText = rec.MeanGenTokPerSec is > 0 ? $"{rec.MeanGenTokPerSec.Value.ToString("0.0", inv)} tok/s" : "— tok/s";
         KpiRuntimeValue.Text = rec.EffectiveReasoningLevel;
+        KpiRuntimeShareProgress.Value = Math.Clamp(ra.ThinkingTokenShareBps / 100.0, 0.0, 100.0);
         KpiRuntimeSub.Text = $"{ra.MeanThinkingTokensPerItem.ToString("N0", inv)} Think-Tok/Task · Share {(ra.ThinkingTokenShareBps / 100.0).ToString("0.0", inv)}% · KV {rec.KvCacheKey} · {RuntimeKeys.DisplayBackend(rec.Backend)} · {genText}";
 
         _liveTaskRows.Clear();
@@ -1208,81 +1301,151 @@ public partial class MainWindow : Window
         BidiPerturbDiagnosticsSummary? bidi)
     {
         var inv = CultureInfo.InvariantCulture;
+        var pal = ThemeManager.CurrentPalette;
+        static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+        var skyBrush = Frozen(pal.AccentSky);
+        var violetBrush = Frozen(pal.AccentViolet);
+        var emeraldBrush = Frozen(pal.AccentEmerald);
+        var amberBrush = Frozen(pal.AccentAmber);
+        var roseBrush = Frozen(pal.AccentRose);
+
         SubBreakdownHeaderText.Text = $"Säulen-Detailaufschlüsselung ({title})";
 
         if (code is not null)
         {
-            var langs = code.ByLanguageBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
-            var tiers = code.ByTierBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
-            SubCodeBreakdownText.Text = string.Join("\n",
-                $"Pass@1: {(code.PassAt1Bps / 100.0).ToString("0.0", inv)}% · Pass@2: {(code.PassAt2Bps / 100.0).ToString("0.0", inv)}% · Repariert: {code.SelfRepairedCount}",
-                $"Sprachen: {(langs.Any() ? string.Join(" · ", langs) : "—")}",
-                $"Stufen: {(tiers.Any() ? string.Join(" · ", tiers) : "—")}");
+            SubCodeCaptionText.Text = $"Pass@1 {(code.PassAt1Bps / 100.0).ToString("0.0", inv)}% · Pass@2 {(code.PassAt2Bps / 100.0).ToString("0.0", inv)}% · Repariert: {code.SelfRepairedCount}";
+            var items = new List<MetricBarItem>();
+            foreach (var kv in code.ByLanguageBps.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                items.Add(new MetricBarItem(
+                    kv.Key,
+                    $"{(kv.Value / 100.0).ToString("0.0", inv)}%",
+                    Math.Clamp(kv.Value / 100.0, 0.0, 100.0),
+                    skyBrush,
+                    $"Programmiersprache {kv.Key}: {(kv.Value / 100.0).ToString("0.00", inv)}% gewichteter Score"));
+            }
+            foreach (var kv in code.ByTierBps.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                items.Add(new MetricBarItem(
+                    $"Stufe {kv.Key}",
+                    $"{(kv.Value / 100.0).ToString("0.0", inv)}%",
+                    Math.Clamp(kv.Value / 100.0, 0.0, 100.0),
+                    emeraldBrush,
+                    $"Schwierigkeitsstufe {kv.Key}: {(kv.Value / 100.0).ToString("0.00", inv)}%"));
+            }
+            SubCodeBarsControl.ItemsSource = items;
         }
         else
         {
-            SubCodeBreakdownText.Text = "Keine Code-Hybrid-Diagnose vorhanden.";
+            SubCodeCaptionText.Text = "Keine Code-Hybrid-Diagnose vorhanden.";
+            SubCodeBarsControl.ItemsSource = Array.Empty<MetricBarItem>();
         }
 
         if (ruler is not null)
         {
             var execTiers = ruler.Tiers.Where(t => t.ExecutedCount > 0).ToList();
-            string FamAvg(Func<RulerTierStats, long> sel)
-                => execTiers.Count == 0 ? "—" : $"{(FixedPointStats.RoundDivToEven(execTiers.Sum(sel), execTiers.Count) / 100.0).ToString("0.0", inv)}%";
+            long FamAvgBps(Func<RulerTierStats, long> sel)
+                => execTiers.Count == 0 ? 0L : FixedPointStats.RoundDivToEven(execTiers.Sum(sel), execTiers.Count);
 
             var qStr = ruler.DepthQuartilesBps is { Length: 4 }
                 ? string.Join(" / ", ruler.DepthQuartilesBps.Select(q => $"{(q / 100.0).ToString("0.0", inv)}%"))
                 : "—";
-            SubRulerBreakdownText.Text = string.Join("\n",
-                $"AUCC-6: {(ruler.FullAucc6Bps / 100.0).ToString("0.0", inv)}% · ≤420k: {(ruler.UpTo420kAuccBps / 100.0).ToString("0.0", inv)}% · Within-Ctx: {(ruler.MeasuredWithinCtxAuccBps / 100.0).ToString("0.0", inv)}%",
-                $"MK-NIAH: {FamAvg(t => t.MkNiahBps)} · MV-HOP: {FamAvg(t => t.MvHopBps)} · FREQ: {FamAvg(t => t.FreqAggBps)} · QA: {FamAvg(t => t.QaSynthBps)}",
-                $"MK-Depth Q1–Q4: [{qStr}] · Kalib.: {ruler.TokenCalibrationMode}");
+            SubRulerCaptionText.Text = $"AUCC-6 {(ruler.FullAucc6Bps / 100.0).ToString("0.0", inv)}% · Q1–Q4 [{qStr}] · {ruler.TokenCalibrationMode}";
+
+            var fams = new (string Label, long Bps, string Tip)[]
+            {
+                ("MK-NIAH", FamAvgBps(t => t.MkNiahBps), "Multi-Key Needle-in-a-Haystack über alle getesteten Kontextstufen"),
+                ("MV-HOP", FamAvgBps(t => t.MvHopBps), "Multi-Variable Referential Hopping über lange Kontexte"),
+                ("FREQ-AGG", FamAvgBps(t => t.FreqAggBps), "Häufigkeits-/Aggregations-Zählung über den gesamten Prompt"),
+                ("QA-SYNTH", FamAvgBps(t => t.QaSynthBps), "Verteilte Multi-Fakt-Synthese")
+            };
+            SubRulerBarsControl.ItemsSource = fams.Select(f => new MetricBarItem(
+                f.Label,
+                execTiers.Count > 0 ? $"{(f.Bps / 100.0).ToString("0.0", inv)}%" : "—",
+                execTiers.Count > 0 ? Math.Clamp(f.Bps / 100.0, 0.0, 100.0) : 0.0,
+                violetBrush,
+                f.Tip)).ToList();
         }
         else
         {
-            SubRulerBreakdownText.Text = "Keine RULER-Diagnose vorhanden.";
+            SubRulerCaptionText.Text = "Keine RULER-Diagnose vorhanden.";
+            SubRulerBarsControl.ItemsSource = Array.Empty<MetricBarItem>();
         }
 
         if (bfcl is not null)
         {
-            var cats = bfcl.ByCategoryBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
-            SubBfclBreakdownText.Text = string.Join("\n",
-                $"Native: {bfcl.NativeToolCallItems} · Fallback: {bfcl.TextFallbackToolCallItems} · Abst.: {bfcl.AbstentionPassCount}/{bfcl.AbstentionTotalCount} · Krit. Verstöße: {bfcl.CriticalInvariantViolations}",
-                $"Kategorien: {(cats.Any() ? string.Join(" · ", cats) : "—")}");
+            SubBfclCaptionText.Text = $"Native: {bfcl.NativeToolCallItems} · Fallback: {bfcl.TextFallbackToolCallItems} · Abst.: {bfcl.AbstentionPassCount}/{bfcl.AbstentionTotalCount} · Verst.: {bfcl.CriticalInvariantViolations}";
+            SubBfclBarsControl.ItemsSource = bfcl.ByCategoryBps
+                .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(kv => new MetricBarItem(
+                    kv.Key,
+                    $"{(kv.Value / 100.0).ToString("0.0", inv)}%",
+                    Math.Clamp(kv.Value / 100.0, 0.0, 100.0),
+                    emeraldBrush,
+                    $"BFCL Kategorie {kv.Key}: {(kv.Value / 100.0).ToString("0.00", inv)}%"))
+                .ToList();
         }
         else
         {
-            SubBfclBreakdownText.Text = "Keine BFCL-Diagnose vorhanden.";
+            SubBfclCaptionText.Text = "Keine BFCL-Diagnose vorhanden.";
+            SubBfclBarsControl.ItemsSource = Array.Empty<MetricBarItem>();
         }
 
         if (oneshot is not null)
         {
-            var tasks = oneshot.TaskScoresBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
-            SubOneShotBreakdownText.Text = string.Join("\n",
-                $"Compiled: {oneshot.CompiledCount}/{oneshot.TotalItems} · Clean Pass: {oneshot.CleanPassCount}/{oneshot.TotalItems} · Neg.-Gates: {oneshot.NegativeConstraintViolationCount}",
-                $"Tasks: {(tasks.Any() ? string.Join(" · ", tasks) : "—")}");
+            var od = oneshot.WithRecalculatedScores();
+            SubOneShotCaptionText.Text = od.ManualReviewedCount > 0
+                ? $"★ HumanPref {(od.HumanPreferredPillarScoreBps / 100.0).ToString("0.0", inv)}% · Auto {(od.PillarScoreBps / 100.0).ToString("0.0", inv)}% · Reviews: {od.ManualReviewedCount}/{od.TotalItems}"
+                : $"Compiled: {od.CompiledCount}/{od.TotalItems} · Clean: {od.CleanPassCount}/{od.TotalItems} · Neg.-Gates: {od.NegativeConstraintViolationCount}";
+
+            var items = new List<MetricBarItem>();
+            foreach (var kv in od.TaskScoresBps.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var hasManual = od.ManualReviews.TryGetValue(kv.Key, out var rev);
+                var showBps = hasManual ? rev!.OverallScoreBps : kv.Value;
+                var label = hasManual ? $"{kv.Key} ★" : kv.Key;
+                var tip = hasManual
+                    ? $"{kv.Key}: Manuell ★ {(rev!.OverallScoreBps / 100.0).ToString("0.0", inv)}% vs Auto {(kv.Value / 100.0).ToString("0.0", inv)}%"
+                    : $"{kv.Key}: Auto-Gate {(kv.Value / 100.0).ToString("0.0", inv)}% (noch unbewertet)";
+                items.Add(new MetricBarItem(
+                    label,
+                    $"{(showBps / 100.0).ToString("0.0", inv)}%",
+                    Math.Clamp(showBps / 100.0, 0.0, 100.0),
+                    hasManual ? emeraldBrush : amberBrush,
+                    tip));
+            }
+            SubOneShotBarsControl.ItemsSource = items;
         }
         else
         {
-            SubOneShotBreakdownText.Text = "Keine One-Shot-Diagnose vorhanden.";
+            SubOneShotCaptionText.Text = "Keine One-Shot-Diagnose vorhanden.";
+            SubOneShotBarsControl.ItemsSource = Array.Empty<MetricBarItem>();
         }
 
         if (bidi is not null)
         {
-            var doms = bidi.ByDomainBps.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(kv => $"{kv.Key}: {(kv.Value / 100.0).ToString("0.0", inv)}%");
-            SubBidiBreakdownText.Text = string.Join("\n",
-                $"Canon.Fwd: {(bidi.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Cond.Bidi: {(bidi.CondBidirectionalBps / 100.0).ToString("0.0", inv)}% · Full: {bidi.FullPassCount}/{bidi.TotalQuartets}",
-                $"TrueFlip: {(bidi.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}% · Invar: {(bidi.CondInvarianceBps / 100.0).ToString("0.0", inv)}% · FFlip: {(bidi.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%",
-                $"Domänen: {(doms.Any() ? string.Join(" · ", doms) : "—")}");
+            SubBidiCaptionText.Text = $"Canon.Fwd {(bidi.CanonicalForwardBps / 100.0).ToString("0.0", inv)}% · Full {bidi.FullPassCount}/{bidi.TotalQuartets} · FFlip {(bidi.CondFalseFlipRateBps / 100.0).ToString("0.0", inv)}%";
+            var metrics = new List<MetricBarItem>
+            {
+                new("Cond. True-Flip", $"{(bidi.CondFlipSensitivityBps / 100.0).ToString("0.0", inv)}%", Math.Clamp(bidi.CondFlipSensitivityBps / 100.0, 0.0, 100.0), roseBrush, "P(CF korrekt | FWD korrekt): kausale Sensitivität"),
+                new("Cond. Bidi (INV)", $"{(bidi.CondBidirectionalBps / 100.0).ToString("0.0", inv)}%", Math.Clamp(bidi.CondBidirectionalBps / 100.0, 0.0, 100.0), roseBrush, "P(INV korrekt | FWD korrekt): Rückwärts-Abduktion"),
+                new("Cond. Invariance", $"{(bidi.CondInvarianceBps / 100.0).ToString("0.0", inv)}%", Math.Clamp(bidi.CondInvarianceBps / 100.0, 0.0, 100.0), emeraldBrush, "P(ISO korrekt | FWD korrekt): Stabilität unter Rauschen")
+            };
+            foreach (var kv in bidi.ByDomainBps.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                metrics.Add(new MetricBarItem(
+                    kv.Key,
+                    $"{(kv.Value / 100.0).ToString("0.0", inv)}%",
+                    Math.Clamp(kv.Value / 100.0, 0.0, 100.0),
+                    skyBrush,
+                    $"Domäne {kv.Key}: {(kv.Value / 100.0).ToString("0.00", inv)}%"));
+            }
+            SubBidiBarsControl.ItemsSource = metrics;
         }
         else
         {
-            SubBidiBreakdownText.Text = "Keine Bidirectional/Perturbation-Diagnose vorhanden.";
+            SubBidiCaptionText.Text = "Keine Bidirectional/Perturbation-Diagnose vorhanden.";
+            SubBidiBarsControl.ItemsSource = Array.Empty<MetricBarItem>();
         }
     }
 
@@ -1391,11 +1554,1030 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.Equals(row.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(_activeOverviewRecordId)
+                && OneShotRunComboBox.ItemsSource is List<ArchivedRunChoice> studioRuns)
+            {
+                var rIdx = studioRuns.FindIndex(r => string.Equals(r.RecordId, _activeOverviewRecordId, StringComparison.OrdinalIgnoreCase));
+                if (rIdx >= 0 && OneShotRunComboBox.SelectedIndex != rIdx)
+                {
+                    OneShotRunComboBox.SelectedIndex = rIdx;
+                }
+            }
+
+            if (OneShotTasksListBox.ItemsSource is IEnumerable<OneShotStudioTaskItem> studioItems)
+            {
+                var target = studioItems.FirstOrDefault(x => string.Equals(x.TaskId, row.ItemId, StringComparison.OrdinalIgnoreCase));
+                if (target is not null)
+                {
+                    OneShotTasksListBox.SelectedItem = target;
+                }
+            }
+            MainTabControl.SelectedItem = OneShotStudioTabItem;
+            return;
+        }
+
         SelectRawItemByIds(row.PillarId, row.ItemId);
-        MainTabControl.SelectedIndex = 5;
+        MainTabControl.SelectedItem = RawOutputsTabItem;
     }
 
-    // ==================== TAB 2: CHARTS & REASONING SCALING ====================
+    // ==================== TAB 2: ONE-SHOT STUDIO & MANUELLE BEWERTUNG ====================
+
+    private async Task MaterializeArchiveOneShotsInBackgroundAsync()
+    {
+        try
+        {
+            if (string.Equals(Environment.GetEnvironmentVariable("PANDABENCH_SKIP_AUTO_MATERIALIZE"), "1", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var suite = GetOrLoadSuite();
+            if (suite is null || _archiveRecords.Count == 0)
+            {
+                return;
+            }
+
+            var snapshot = _archiveRecords.ToList();
+            var toolchain = _toolchain
+                ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: _shutdownCts.Token);
+
+            var (_, anyChanged) = await Task.Run(() =>
+                OneShotArtifactStore.MaterializeMissingArtifactsForArchiveAsync(
+                    snapshot,
+                    suite,
+                    _paths,
+                    toolchain,
+                    msg => Dispatcher.BeginInvoke(() => RunStatusTextBlock.Text = msg),
+                    _shutdownCts.Token), _shutdownCts.Token);
+
+            if (anyChanged && !_shutdownCts.IsCancellationRequested)
+            {
+                _loadedDiskRunsByRecordId.Clear();
+                await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: false);
+                RunStatusTextBlock.Text = $"One-Shot Artefakte & Vorschau-Screenshots bereit ({_archiveRecords.Count} Läufe).";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown during background materialization.
+        }
+        catch
+        {
+            // Best effort background materialization only.
+        }
+    }
+
+    private LoadedSuite? GetOrLoadSuite()
+    {
+        if (_cachedSuite is not null)
+        {
+            return _cachedSuite;
+        }
+
+        try
+        {
+            var validation = SuiteManifestLoader.LoadAndValidate(_paths.AssetRoot);
+            _cachedSuite = validation.LoadedSuite;
+            return _cachedSuite;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void RefreshOneShotStudioRunSelectors(string? preferRecordId = null)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var ordered = _archiveRecords
+            .OrderByDescending(r => r.OneShotDiagnostics is not null || r.PillarScores.ContainsKey(PillarId.OneShotRepo))
+            .ThenByDescending(r => r.CompletedAt)
+            .ToList();
+
+        var runChoices = ordered.Select(r =>
+        {
+            var od = r.OneShotDiagnostics?.WithRecalculatedScores();
+            var autoBps = od?.PillarScoreBps ?? (r.PillarScores.TryGetValue(PillarId.OneShotRepo, out var ps) ? ps.ScoreBps : 0L);
+            var revCount = od?.ManualReviewedCount ?? 0;
+            var total = od?.TotalItems ?? 0;
+            var tag = od is null && !r.PillarScores.ContainsKey(PillarId.OneShotRepo)
+                ? "ohne OneShot"
+                : (revCount > 0 ? $"Auto {(autoBps / 100.0).ToString("0.0", inv)}% · ★{revCount}/{total}" : $"Auto {(autoBps / 100.0).ToString("0.0", inv)}%");
+            return new ArchivedRunChoice(
+                r.RecordId,
+                $"{r.ModelFamily} ({r.Quant}) · [{r.EffectiveReasoningLevel}] · {RuntimeKeys.DisplayBackend(r.Backend)} · {tag} · {r.CompletedAt.LocalDateTime:MM-dd HH:mm}",
+                $"{r.ModelFamily} ({r.Quant}) [{r.EffectiveReasoningLevel}]",
+                r,
+                _inMemoryRunsByRecordId.GetValueOrDefault(r.RecordId));
+        }).ToList();
+
+        var compareChoices = new List<ComboOption<string?>>
+        {
+            new(null, "Kein Vergleichslauf")
+        };
+        foreach (var rc in runChoices)
+        {
+            compareChoices.Add(new ComboOption<string?>(rc.RecordId, rc.Label));
+        }
+
+        _isInitializing = true;
+        try
+        {
+            var prevA = preferRecordId ?? (OneShotRunComboBox.SelectedItem as ArchivedRunChoice)?.RecordId;
+            var prevB = GetSelectedComboValue<string?>(OneShotCompareRunComboBox, null);
+
+            OneShotRunComboBox.ItemsSource = runChoices;
+            if (runChoices.Count > 0)
+            {
+                var idxA = !string.IsNullOrWhiteSpace(prevA)
+                    ? runChoices.FindIndex(c => string.Equals(c.RecordId, prevA, StringComparison.OrdinalIgnoreCase))
+                    : -1;
+                OneShotRunComboBox.SelectedIndex = idxA >= 0 ? idxA : 0;
+            }
+            else
+            {
+                OneShotRunComboBox.SelectedIndex = -1;
+            }
+
+            OneShotCompareRunComboBox.ItemsSource = compareChoices;
+            if (!string.IsNullOrWhiteSpace(prevB) && compareChoices.Any(c => string.Equals(c.Value, prevB, StringComparison.OrdinalIgnoreCase)))
+            {
+                SelectComboOption(OneShotCompareRunComboBox, prevB);
+            }
+            else
+            {
+                OneShotCompareRunComboBox.SelectedIndex = 0;
+            }
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
+
+        RefreshOneShotTasksForSelectedRun();
+    }
+
+    private void OneShotRunComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            RefreshOneShotTasksForSelectedRun();
+        }
+    }
+
+    private void OneShotCompareRunComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isInitializing)
+        {
+            DisplaySelectedOneShotTask();
+        }
+    }
+
+    private void RefreshOneShotTasksForSelectedRun(string? preferTaskId = null)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var selectedTaskId = preferTaskId ?? (OneShotTasksListBox.SelectedItem as OneShotStudioTaskItem)?.TaskId;
+        _oneShotTaskItems.Clear();
+
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice)
+        {
+            OneShotSummaryAutoPill.Text = "Auto-Gate Ø: —";
+            OneShotSummaryManualPill.Text = "Manuell ★ Ø: — (0/6)";
+            OneShotSummaryEffectivePill.Text = "Human-Preferred: —";
+            OneShotSummaryPlayablePill.Text = "Spielbar: 0/6";
+            DisplaySelectedOneShotTask();
+            return;
+        }
+
+        var rec = choice.Record;
+        var suite = GetOrLoadSuite();
+        if (suite is null)
+        {
+            DisplaySelectedOneShotTask();
+            return;
+        }
+
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(rec, _paths);
+        var diskReviews = OneShotArtifactStore.LoadManualReviews(runDir);
+        var diag = rec.OneShotDiagnostics;
+        var mergedReviews = new Dictionary<string, OneShotManualReview>(
+            diag?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in diskReviews)
+        {
+            mergedReviews[k] = v;
+        }
+
+        var itemScores = new Dictionary<string, ArchivedItemScore>(StringComparer.OrdinalIgnoreCase);
+        foreach (var it in rec.Items.Where(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)))
+        {
+            itemScores[it.ItemId] = it;
+        }
+
+        var playableCount = 0;
+        foreach (var task in suite.OneShotRepo.Tasks)
+        {
+            var isQueried = itemScores.TryGetValue(task.Id, out var archivedItem)
+                            || (diag?.TaskScoresBps.ContainsKey(task.Id) ?? false);
+            var autoBps = archivedItem?.ScoreBps
+                          ?? (diag is not null && diag.TaskScoresBps.TryGetValue(task.Id, out var ts) ? ts : 0L);
+
+            OneShotArtifactRecord? indexedArt = null;
+            diag?.Artifacts.TryGetValue(task.Id, out indexedArt);
+
+            var taskFolder = !string.IsNullOrWhiteSpace(runDir)
+                ? OneShotArtifactStore.GetTaskFolderPath(runDir, task.Id, task.Slug)
+                : string.Empty;
+            var diskArt = !string.IsNullOrWhiteSpace(runDir) && !string.IsNullOrWhiteSpace(taskFolder) && Directory.Exists(taskFolder)
+                ? OneShotArtifactStore.BuildArtifactRecord(task, runDir, taskFolder, indexedArt?.RubricBreakdown)
+                : indexedArt;
+
+            var isCpp = string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase);
+            var entryPath = diskArt is not null && !string.IsNullOrWhiteSpace(runDir) && !string.IsNullOrWhiteSpace(diskArt.RelativeEntryPath)
+                ? Path.GetFullPath(Path.Combine(runDir, diskArt.RelativeEntryPath.Replace('/', Path.DirectorySeparatorChar)))
+                : string.Empty;
+            var sourcePath = diskArt is not null && !string.IsNullOrWhiteSpace(runDir) && !string.IsNullOrWhiteSpace(diskArt.RelativeSourcePath)
+                ? Path.GetFullPath(Path.Combine(runDir, diskArt.RelativeSourcePath.Replace('/', Path.DirectorySeparatorChar)))
+                : string.Empty;
+            var previewPath = diskArt is not null && !string.IsNullOrWhiteSpace(runDir) && !string.IsNullOrWhiteSpace(diskArt.RelativePreviewImagePath)
+                ? Path.GetFullPath(Path.Combine(runDir, diskArt.RelativePreviewImagePath.Replace('/', Path.DirectorySeparatorChar)))
+                : string.Empty;
+
+            var isPlayable = diskArt?.IsPlayable == true || (!isCpp && !string.IsNullOrWhiteSpace(entryPath) && File.Exists(entryPath));
+            var hasSource = !string.IsNullOrWhiteSpace(sourcePath) && File.Exists(sourcePath);
+            if (isPlayable)
+            {
+                playableCount++;
+            }
+
+            var hasReview = mergedReviews.TryGetValue(task.Id, out var review);
+            var previewImg = LoadBitmapNonLocking(previewPath);
+            var statusCat = !isQueried
+                ? "skipped"
+                : (autoBps >= 8_500 ? "passed" : (autoBps > 0 ? "partial" : "failed"));
+
+            var rubricRows = (diskArt?.RubricBreakdown ?? Array.Empty<OneShotCheckResult>())
+                .Select(chk => new OneShotRubricRow(
+                    chk.Passed ? "PASS" : "FAIL",
+                    chk.Passed,
+                    chk.Name,
+                    $"Gew. {chk.Weight}%",
+                    $"{(chk.ScoreBps / 100.0).ToString("0.0", inv)}%",
+                    chk.Detail))
+                .ToList();
+
+            var summaryText = task.Id.ToUpperInvariant() switch
+            {
+                "OS-01" => "Stylische Web-App (Glassmorphism/CSS-Grid/SVG + interaktives Adoptions-Modal).",
+                "OS-02" => "Echte 7-Stationen-Physiksimulation auf HTML5 Canvas (ohne Timer-Fakes).",
+                "OS-03" => "12-Folien Keynote-Deck mit [R-03], 48.0 Mio km² & SVG-Charts (Arrow/Home/End).",
+                "OS-04" => "Arcade Asteroids Canvas-Shooter mit 4 Waffen, Partikeln & WebAudio-Synth.",
+                "OS-05" => "Single-File C++20 Win32/OpenGL 3D-Skateboarding mit Farbspritzern & Tricks.",
+                "OS-06" => "Multi-File prozedurales Pixel-Art RPG (Canvas + Pixel/Audio/AI ES-Module).",
+                _ => task.Title
+            };
+
+            var controlsHint = task.Id.ToUpperInvariant() switch
+            {
+                "OS-01" => "Browser: Kätzchen holen / Adopt-Buttons testen, Fortschritts-Modal & Layout prüfen.",
+                "OS-02" => "Canvas: Simulation starten (Start/Reset) und prüfen, ob Kollisionen physikalisch ausgelöst werden.",
+                "OS-03" => "Navigation: Pfeiltasten / Leertaste / Home / End oder Klick durch alle 12 Slides.",
+                "OS-04" => "Steuerung: WASD / Pfeile = Flug · Leertaste = Schuss · 1–4 = Waffenwechsel.",
+                "OS-05" => "Desktop-EXE: WASD + Space/Maus = Skate & Tricks · Farbsplatter & FPS prüfen.",
+                "OS-06" => "Lokal-HTTP-Server (1-Klick): WASD / Pfeile = Bewegen · Space / Klick = Angriff · Dialoge/Gegner.",
+                _ => string.Empty
+            };
+
+            var typeBadge = task.ArtifactType.ToLowerInvariant() switch
+            {
+                "cpp20_win32" => "C++20 Win32",
+                "multifile_html" => "HTML Multi-File",
+                _ => "HTML Single-File"
+            };
+
+            var glyph = task.Id.ToUpperInvariant() switch
+            {
+                "OS-01" => "🐱",
+                "OS-02" => "⚙",
+                "OS-03" => "📊",
+                "OS-04" => "🚀",
+                "OS-05" => "🛹",
+                "OS-06" => "🐼",
+                _ => "◈"
+            };
+
+            var placeholder = isCpp
+                ? (hasSource
+                    ? $"Natives C++20 OpenGL/Win32-Projekt ({(isPlayable ? "skategame.exe compiliert" : "Quellcode vorhanden — jetzt kompilieren oder starten")})."
+                    : "C++20 Task in diesem Lauf noch nicht abgefragt.")
+                : (isQueried
+                    ? "Kein Vorschaubild vorhanden — klicken Sie '▶ Live im Browser starten'."
+                    : "Dieser Original-Test wurde in einem älteren 3-Task-Quick-Lauf übersprungen. Mit '⚡ Fehlende One-Shots nachholen' ergänzbar.");
+
+            var combinedText = hasReview
+                ? $"★ Note: {(review!.OverallScoreBps / 100.0).ToString("0.0", inv)}% ({review.VisualDesignScore10}/{review.FunctionalityScore10}/{review.CreativityScore10}/{review.PromptFidelityScore10})"
+                : (isQueried ? "☆ Noch unbewertet" : "⏳ Nicht abgefragt");
+
+            var fileStats = diskArt is not null && diskArt.FileCount > 0
+                ? $"{diskArt.FileCount} Datei(en) · {(diskArt.TotalBytes / 1024.0).ToString("0.0", inv)} KB · {(isPlayable ? "Startbereit" : "Nur Quelltext")}"
+                : (isQueried ? "Artefakt-Ordner noch nicht extrahiert" : "Noch keine Dateien erzeugt");
+
+            _oneShotTaskItems.Add(new OneShotStudioTaskItem
+            {
+                TaskId = task.Id,
+                Slug = task.Slug,
+                Title = task.Title,
+                Summary = summaryText,
+                ControlsHint = controlsHint,
+                ArtifactType = task.ArtifactType,
+                ArtifactTypeBadge = typeBadge,
+                IsQueried = isQueried,
+                IsPlayable = isPlayable || (isCpp && hasSource),
+                IsCpp = isCpp,
+                HasSource = hasSource,
+                AutoScoreBps = autoBps,
+                AutoScoreDisplay = isQueried ? $"Auto {(autoBps / 100.0).ToString("0.0", inv)}%" : "Fehlt",
+                HasManualReview = hasReview,
+                ManualScoreBps = review?.OverallScoreBps ?? 0L,
+                ManualScoreDisplay = hasReview ? $"★ {(review!.OverallScoreBps / 100.0).ToString("0.0", inv)}%" : "Unbewertet",
+                CombinedBadgeText = combinedText,
+                StatusCategory = statusCat,
+                PreviewImage = previewImg,
+                PlaceholderGlyph = glyph,
+                PlaceholderText = placeholder,
+                TaskFolderPath = taskFolder,
+                EntryFilePath = entryPath,
+                SourceFilePath = sourcePath,
+                FileStatsDisplay = fileStats,
+                PlayButtonText = isCpp ? "▶ EXE" : "▶ Browser",
+                RubricRows = rubricRows,
+                ExistingReview = review
+            });
+        }
+
+        var recalculated = (diag ?? new OneShotDiagnosticsSummary
+        {
+            PillarScoreBps = rec.PillarScores.TryGetValue(PillarId.OneShotRepo, out var ps2) ? ps2.ScoreBps : 0L,
+            TotalItems = itemScores.Count,
+            TaskScoresBps = itemScores.ToDictionary(kv => kv.Key, kv => kv.Value.ScoreBps, StringComparer.OrdinalIgnoreCase)
+        }) with
+        {
+            ManualReviews = mergedReviews
+        };
+        recalculated = recalculated.WithRecalculatedScores();
+
+        OneShotSummaryAutoPill.Text = recalculated.TotalItems > 0
+            ? $"Auto-Gate Ø: {LiveTaskRow.FormatPct(recalculated.PillarScoreBps)}"
+            : "Auto-Gate Ø: —";
+        OneShotSummaryManualPill.Text = recalculated.ManualMeanScoreBps is long manMean
+            ? $"Manuell ★ Ø: {LiveTaskRow.FormatPct(manMean)} ({recalculated.ManualReviewedCount}/{recalculated.TotalItems})"
+            : $"Manuell ★ Ø: — (0/{recalculated.TotalItems})";
+        OneShotSummaryEffectivePill.Text = recalculated.TotalItems > 0
+            ? $"Human-Preferred: {LiveTaskRow.FormatPct(recalculated.HumanPreferredPillarScoreBps)}"
+            : "Human-Preferred: —";
+        OneShotSummaryPlayablePill.Text = $"Spielbar: {playableCount}/{suite.OneShotRepo.Tasks.Count}";
+
+        var nextIdx = !string.IsNullOrWhiteSpace(selectedTaskId)
+            ? _oneShotTaskItems.ToList().FindIndex(x => string.Equals(x.TaskId, selectedTaskId, StringComparison.OrdinalIgnoreCase))
+            : -1;
+        OneShotTasksListBox.SelectedIndex = nextIdx >= 0 ? nextIdx : (_oneShotTaskItems.Count > 0 ? 0 : -1);
+        DisplaySelectedOneShotTask();
+    }
+
+    private void OneShotTasksListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        DisplaySelectedOneShotTask();
+    }
+
+    private void DisplaySelectedOneShotTask()
+    {
+        _oneShotRubricRows.Clear();
+
+        if (OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            OneShotDetailTitle.Text = "One-Shot Aufgabe wählen";
+            OneShotDetailSummary.Text = "Wählen Sie links eine der 6 Original-Aufgaben aus, um Screenshot, Quelltext und Live-Test zu öffnen.";
+            OneShotDetailControlsHint.Text = string.Empty;
+            OneShotDetailAutoBadge.Text = "Auto: —";
+            OneShotDetailManualBadge.Text = "★ Manuell: —";
+            OneShotDetailFileStatsText.Text = "Artefakt-Dateien: —";
+            OneShotDetailPreviewImage.Source = null;
+            OneShotDetailPlaceholderText.Text = "Kein Lauf oder Task ausgewählt.";
+            OneShotDetailPlaceholderText.Visibility = Visibility.Visible;
+            PlayOneShotButton.IsEnabled = false;
+            CompareSideBySideOneShotButton.IsEnabled = false;
+            CompileCppOneShotButton.Visibility = Visibility.Collapsed;
+            RerunSingleOneShotButton.IsEnabled = false;
+            RevealOneShotExplorerButton.IsEnabled = false;
+            JumpOneShotRawButton.IsEnabled = false;
+            SaveManualReviewButton.IsEnabled = false;
+            ResetManualReviewButton.IsEnabled = false;
+            OneShotAutoStatusNoteText.Text = string.Empty;
+            return;
+        }
+
+        OneShotDetailTitle.Text = $"{item.TaskId} · {item.Title} ({item.ArtifactTypeBadge})";
+        OneShotDetailSummary.Text = item.Summary;
+        OneShotDetailControlsHint.Text = item.ControlsHint;
+        OneShotDetailAutoBadge.Text = item.AutoScoreDisplay;
+        OneShotDetailManualBadge.Text = item.HasManualReview ? item.ManualScoreDisplay : "☆ Unbewertet";
+        OneShotDetailFileStatsText.Text = item.FileStatsDisplay;
+        OneShotDetailPreviewImage.Source = item.PreviewImage;
+        OneShotDetailPlaceholderText.Text = item.PlaceholderText;
+        OneShotDetailPlaceholderText.Visibility = item.HasPreviewImage ? Visibility.Collapsed : Visibility.Visible;
+
+        PlayOneShotButton.Content = item.IsCpp ? "▶ Natives Skate-Game (EXE) starten" : "▶ Live im Browser testen (Lokal-Server)";
+        PlayOneShotButton.IsEnabled = item.IsPlayable;
+        CompileCppOneShotButton.Visibility = item.IsCpp && item.HasSource ? Visibility.Visible : Visibility.Collapsed;
+        RerunSingleOneShotButton.IsEnabled = !_isRunning;
+        RevealOneShotExplorerButton.IsEnabled = !string.IsNullOrWhiteSpace(item.TaskFolderPath) && Directory.Exists(item.TaskFolderPath);
+        JumpOneShotRawButton.IsEnabled = item.IsQueried;
+
+        var compareId = GetSelectedComboValue<string?>(OneShotCompareRunComboBox, null);
+        var hasCompare = !string.IsNullOrWhiteSpace(compareId)
+                         && !string.Equals(compareId, (OneShotRunComboBox.SelectedItem as ArchivedRunChoice)?.RecordId, StringComparison.OrdinalIgnoreCase);
+        CompareSideBySideOneShotButton.IsEnabled = hasCompare && item.IsPlayable;
+
+        foreach (var row in item.RubricRows)
+        {
+            _oneShotRubricRows.Add(row);
+        }
+        OneShotAutoStatusNoteText.Text = item.RubricRows.Count > 0
+            ? $"{item.RubricRows.Count(r => r.Passed)}/{item.RubricRows.Count} Checks bestanden"
+            : (item.IsQueried ? "Keine Check-Aufschlüsselung gespeichert" : "Noch nicht ausgeführt");
+
+        _isUpdatingManualSliders = true;
+        try
+        {
+            if (item.ExistingReview is { } rev)
+            {
+                ManualVisualSlider.Value = rev.VisualDesignScore10;
+                ManualFuncSlider.Value = rev.FunctionalityScore10;
+                ManualCreativitySlider.Value = rev.CreativityScore10;
+                ManualFidelitySlider.Value = rev.PromptFidelityScore10;
+                ManualNotesTextBox.Text = rev.Notes;
+                ManualSavedStatusText.Text = $"Gespeichert am {rev.ReviewedAt.LocalDateTime:yyyy-MM-dd HH:mm}";
+            }
+            else
+            {
+                ManualVisualSlider.Value = 8;
+                ManualFuncSlider.Value = 8;
+                ManualCreativitySlider.Value = 8;
+                ManualFidelitySlider.Value = 8;
+                ManualNotesTextBox.Text = string.Empty;
+                ManualSavedStatusText.Text = "Noch keine Bewertung gespeichert (Regler = Standardvorschlag 8/10)";
+            }
+        }
+        finally
+        {
+            _isUpdatingManualSliders = false;
+        }
+
+        UpdateManualSliderReadouts();
+        SaveManualReviewButton.IsEnabled = true;
+        ResetManualReviewButton.IsEnabled = item.HasManualReview;
+    }
+
+    private void ManualSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_isUpdatingManualSliders && IsLoaded)
+        {
+            UpdateManualSliderReadouts();
+        }
+    }
+
+    private void ManualPresetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var val))
+        {
+            val = Math.Clamp(val, 0, 10);
+            _isUpdatingManualSliders = true;
+            try
+            {
+                ManualVisualSlider.Value = val;
+                ManualFuncSlider.Value = val;
+                ManualCreativitySlider.Value = val;
+                ManualFidelitySlider.Value = val;
+            }
+            finally
+            {
+                _isUpdatingManualSliders = false;
+            }
+            UpdateManualSliderReadouts();
+        }
+    }
+
+    private void UpdateManualSliderReadouts()
+    {
+        var v = (int)Math.Round(ManualVisualSlider.Value);
+        var f = (int)Math.Round(ManualFuncSlider.Value);
+        var c = (int)Math.Round(ManualCreativitySlider.Value);
+        var p = (int)Math.Round(ManualFidelitySlider.Value);
+        ManualVisualValueText.Text = $"{v} / 10";
+        ManualFuncValueText.Text = $"{f} / 10";
+        ManualCreativityValueText.Text = $"{c} / 10";
+        ManualFidelityValueText.Text = $"{p} / 10";
+
+        var overall = OneShotManualReview.ComputeOverallBps(v, f, c, p);
+        ManualOverallPreviewText.Text = $"★ Gesamt: {LiveTaskRow.FormatPct(overall)}";
+    }
+
+    private async void OneShotQuickPlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string taskId)
+        {
+            var match = _oneShotTaskItems.FirstOrDefault(x => string.Equals(x.TaskId, taskId, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                OneShotTasksListBox.SelectedItem = match;
+                await LaunchOneShotTaskAsync(match, OneShotRunComboBox.SelectedItem as ArchivedRunChoice);
+            }
+        }
+    }
+
+    private async void PlayOneShotButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotTasksListBox.SelectedItem is OneShotStudioTaskItem item)
+        {
+            await LaunchOneShotTaskAsync(item, OneShotRunComboBox.SelectedItem as ArchivedRunChoice);
+        }
+    }
+
+    private async void CompareSideBySideOneShotButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem itemA)
+        {
+            return;
+        }
+
+        var choiceA = OneShotRunComboBox.SelectedItem as ArchivedRunChoice;
+        var compareId = GetSelectedComboValue<string?>(OneShotCompareRunComboBox, null);
+        var recB = !string.IsNullOrWhiteSpace(compareId)
+            ? _archiveRecords.FirstOrDefault(r => string.Equals(r.RecordId, compareId, StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (choiceA is null || recB is null)
+        {
+            return;
+        }
+
+        await LaunchOneShotTaskAsync(itemA, choiceA);
+
+        var runDirB = OneShotArtifactStore.ResolveRunDirectory(recB, _paths);
+        var folderB = !string.IsNullOrWhiteSpace(runDirB)
+            ? OneShotArtifactStore.GetTaskFolderPath(runDirB, itemA.TaskId, itemA.Slug)
+            : string.Empty;
+        if (string.IsNullOrWhiteSpace(folderB) || !Directory.Exists(folderB))
+        {
+            MessageBox.Show(this, $"Lauf B ({recB.ModelFamily}) enthält kein gespeichertes Artefakt für {itemA.TaskId}.", "Kein Artefakt in Lauf B", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (itemA.IsCpp)
+        {
+            var exeB = Path.Combine(folderB, "skategame.exe");
+            if (File.Exists(exeB))
+            {
+                Process.Start(new ProcessStartInfo(exeB) { WorkingDirectory = folderB, UseShellExecute = true });
+            }
+            else
+            {
+                MessageBox.Show(this, $"In Lauf B existiert für {itemA.TaskId} keine kompilierte skategame.exe.", "Keine EXE in Lauf B", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        else
+        {
+            var indexB = Path.Combine(folderB, "index.html");
+            if (File.Exists(indexB))
+            {
+                var urlB = GetOrStartStaticPreviewUrl(folderB, "index.html");
+                Process.Start(new ProcessStartInfo(urlB) { UseShellExecute = true });
+            }
+        }
+    }
+
+    private async Task LaunchOneShotTaskAsync(OneShotStudioTaskItem item, ArchivedRunChoice? choice)
+    {
+        try
+        {
+            if (item.IsCpp)
+            {
+                var exePath = item.EntryFilePath;
+                if ((string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) && item.HasSource && choice is not null)
+                {
+                    var suite = GetOrLoadSuite();
+                    if (suite is not null)
+                    {
+                        var toolchain = _toolchain ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: _shutdownCts.Token);
+                        RunStatusTextBlock.Text = $"Kompiliere {item.TaskId} (C++20 MSVC) vor dem Start...";
+                        var (compiled, log, updated) = await OneShotArtifactStore.TryCompileCppArtifactAsync(
+                            choice.Record,
+                            item.TaskId,
+                            suite,
+                            toolchain,
+                            _paths,
+                            _shutdownCts.Token);
+                        if (compiled)
+                        {
+                            _loadedDiskRunsByRecordId.Remove(updated.RecordId);
+                            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: false, selectRecordId: updated.RecordId);
+                            exePath = Path.Combine(item.TaskFolderPath, "skategame.exe");
+                        }
+                        else
+                        {
+                            MessageBox.Show(this, $"C++20 Kompilierung fehlgeschlagen:\n\n{log}", "Kompilierfehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                {
+                    MessageBox.Show(this, "Keine ausführbare skategame.exe vorhanden.", "Nicht spielbar", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                Process.Start(new ProcessStartInfo(exePath)
+                {
+                    WorkingDirectory = item.TaskFolderPath,
+                    UseShellExecute = true
+                });
+                RunStatusTextBlock.Text = $"Gestartet: {exePath}";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.TaskFolderPath) || !File.Exists(Path.Combine(item.TaskFolderPath, "index.html")))
+            {
+                MessageBox.Show(this, "Keine index.html für diesen Task vorhanden.", "Kein Web-Artefakt", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var previewUrl = GetOrStartStaticPreviewUrl(item.TaskFolderPath, "index.html");
+            Process.Start(new ProcessStartInfo(previewUrl) { UseShellExecute = true });
+            RunStatusTextBlock.Text = $"Im Browser geöffnet: {previewUrl}";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Start fehlgeschlagen:\n\n{ex.Message}", "Startfehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private string GetOrStartStaticPreviewUrl(string folderPath, string entryFile)
+    {
+        var fullDir = Path.GetFullPath(folderPath);
+        if (!_oneShotPreviewServers.TryGetValue(fullDir, out var server))
+        {
+            server = new LocalStaticHttpServer(fullDir);
+            _oneShotPreviewServers[fullDir] = server;
+        }
+        return $"{server.BaseUrl.TrimEnd('/')}/{entryFile.TrimStart('/')}";
+    }
+
+    private async void CompileCppOneShotButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice
+            || OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            return;
+        }
+
+        var suite = GetOrLoadSuite();
+        if (suite is null)
+        {
+            return;
+        }
+
+        CompileCppOneShotButton.IsEnabled = false;
+        try
+        {
+            var toolchain = _toolchain ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: _shutdownCts.Token);
+            RunStatusTextBlock.Text = $"Kompiliere {item.TaskId} (C++20 MSVC)...";
+            var (compiled, log, updated) = await OneShotArtifactStore.TryCompileCppArtifactAsync(
+                choice.Record,
+                item.TaskId,
+                suite,
+                toolchain,
+                _paths,
+                _shutdownCts.Token);
+            _loadedDiskRunsByRecordId.Remove(updated.RecordId);
+            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: false, selectRecordId: updated.RecordId);
+            RefreshOneShotTasksForSelectedRun(item.TaskId);
+            MessageBox.Show(
+                this,
+                compiled ? $"Kompilierung erfolgreich!\n\n{log}" : $"Kompilierung fehlgeschlagen:\n\n{log}",
+                compiled ? "C++20 Build OK" : "C++20 Build fehlgeschlagen",
+                MessageBoxButton.OK,
+                compiled ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Fehler bei C++20 Kompilierung:\n\n{ex.Message}", "Build-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            CompileCppOneShotButton.IsEnabled = true;
+        }
+    }
+
+    private async void SaveManualReviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice
+            || OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            return;
+        }
+
+        var v = (int)Math.Round(ManualVisualSlider.Value);
+        var f = (int)Math.Round(ManualFuncSlider.Value);
+        var c = (int)Math.Round(ManualCreativitySlider.Value);
+        var p = (int)Math.Round(ManualFidelitySlider.Value);
+        var review = new OneShotManualReview
+        {
+            TaskId = item.TaskId,
+            VisualDesignScore10 = v,
+            FunctionalityScore10 = f,
+            CreativityScore10 = c,
+            PromptFidelityScore10 = p,
+            OverallScoreBps = OneShotManualReview.ComputeOverallBps(v, f, c, p),
+            Notes = ManualNotesTextBox.Text.Trim(),
+            ReviewedAt = DateTimeOffset.UtcNow
+        };
+
+        SaveManualReviewButton.IsEnabled = false;
+        try
+        {
+            var updated = await OneShotArtifactStore.SaveManualReviewAsync(choice.Record, review, _paths, regenerateHtml: true);
+            _loadedDiskRunsByRecordId.Remove(updated.RecordId);
+            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: true, selectRecordId: updated.RecordId);
+            RefreshOneShotTasksForSelectedRun(item.TaskId);
+            ManualSavedStatusText.Text = $"Gespeichert ★ {LiveTaskRow.FormatPct(review.OverallScoreBps)} (Archiv & HTML-Report aktualisiert)";
+            RunStatusTextBlock.Text = $"Manuelle Bewertung gespeichert: {item.TaskId} = {LiveTaskRow.FormatPct(review.OverallScoreBps)} ({updated.ModelFamily})";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Speichern fehlgeschlagen:\n\n{ex.Message}", "Speicherfehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            SaveManualReviewButton.IsEnabled = true;
+        }
+    }
+
+    private async void ResetManualReviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice
+            || OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = await OneShotArtifactStore.RemoveManualReviewAsync(choice.Record, item.TaskId, _paths, regenerateHtml: true);
+            _loadedDiskRunsByRecordId.Remove(updated.RecordId);
+            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: true, selectRecordId: updated.RecordId);
+            RefreshOneShotTasksForSelectedRun(item.TaskId);
+            RunStatusTextBlock.Text = $"Manuelle Bewertung für {item.TaskId} entfernt.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Entfernen fehlgeschlagen:\n\n{ex.Message}", "Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void ImportOneShotReviewsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice)
+        {
+            MessageBox.Show(this, "Bitte zuerst einen Lauf auswählen.", "Kein Lauf ausgewählt", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dlg = new OpenFileDialog
+        {
+            Title = "Manuelle One-Shot Bewertungen (JSON) importieren",
+            Filter = "JSON-Dateien (*.json)|*.json|Alle Dateien (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = await File.ReadAllTextAsync(dlg.FileName, Encoding.UTF8);
+            var map = JsonSerializer.Deserialize<Dictionary<string, OneShotManualReview>>(raw, RunResultJsonOptions);
+            if (map is null || map.Count == 0)
+            {
+                MessageBox.Show(this, "Keine gültigen Bewertungen in der JSON-Datei gefunden.", "Leerer Import", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var current = choice.Record;
+            var keys = map.Keys.ToList();
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var k = keys[i];
+                var rev = map[k];
+                var normRev = rev with { TaskId = string.IsNullOrWhiteSpace(rev.TaskId) ? k : rev.TaskId };
+                current = await OneShotArtifactStore.SaveManualReviewAsync(
+                    current,
+                    normRev,
+                    _paths,
+                    regenerateHtml: i == keys.Count - 1);
+            }
+
+            _loadedDiskRunsByRecordId.Remove(current.RecordId);
+            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: true, selectRecordId: current.RecordId);
+            RefreshOneShotTasksForSelectedRun();
+            RunStatusTextBlock.Text = $"{map.Count} manuelle Bewertung(en) importiert & in HTML-Report übernommen.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"JSON-Import fehlgeschlagen:\n\n{ex.Message}", "Import-Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenOneShotFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice)
+        {
+            return;
+        }
+
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(choice.Record, _paths);
+        if (string.IsNullOrWhiteSpace(runDir))
+        {
+            MessageBox.Show(this, "Lauf-Verzeichnis nicht gefunden.", "Nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var root = OneShotArtifactStore.GetOneShotRootPath(runDir);
+        Directory.CreateDirectory(root);
+        Process.Start(new ProcessStartInfo(root) { UseShellExecute = true });
+    }
+
+    private void RevealOneShotExplorerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotTasksListBox.SelectedItem is OneShotStudioTaskItem item
+            && !string.IsNullOrWhiteSpace(item.TaskFolderPath)
+            && Directory.Exists(item.TaskFolderPath))
+        {
+            Process.Start(new ProcessStartInfo(item.TaskFolderPath) { UseShellExecute = true });
+        }
+    }
+
+    private void JumpOneShotRawButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice
+            || OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            return;
+        }
+
+        if (RawRunComboBox.ItemsSource is List<ArchivedRunChoice> rawRuns)
+        {
+            var idx = rawRuns.FindIndex(r => string.Equals(r.RecordId, choice.RecordId, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                RawRunComboBox.SelectedIndex = idx;
+            }
+        }
+
+        SelectRawItemByIds(PillarId.OneShotRepo, item.TaskId);
+        MainTabControl.SelectedItem = RawOutputsTabItem;
+    }
+
+    private async void BackfillOneShotsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRunning || OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice)
+        {
+            return;
+        }
+
+        var missing = _oneShotTaskItems.Where(t => !t.IsQueried).Select(t => t.TaskId).ToList();
+        if (missing.Count == 0)
+        {
+            MessageBox.Show(this, "Alle 6 Original One-Shot-Tests (OS-01..OS-06) wurden in diesem Lauf bereits abgefragt. Einzelne Aufgaben können über '↻ Diesen Test neu abfragen' wiederholt werden.", "Vollständig", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        await RunOneShotAugmentAsync(choice.Record, missing);
+    }
+
+    private async void RerunSingleOneShotButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRunning
+            || OneShotRunComboBox.SelectedItem is not ArchivedRunChoice choice
+            || OneShotTasksListBox.SelectedItem is not OneShotStudioTaskItem item)
+        {
+            return;
+        }
+
+        await RunOneShotAugmentAsync(choice.Record, [item.TaskId]);
+    }
+
+    private async Task RunOneShotAugmentAsync(ArchivedRunRecord rec, IReadOnlyList<string> taskIds)
+    {
+        if (!TryBuildBenchmarkOptions(requireModel: false, out var baseOptions, out var error) || baseOptions is null)
+        {
+            MessageBox.Show(this, error ?? "Ungültige Server-Optionen.", "Server prüfen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var targetModel = !string.IsNullOrWhiteSpace(rec.ModelId)
+            ? rec.ModelId
+            : (ModelComboBox.Text?.Trim() ?? baseOptions.Model);
+        var endpointOptions = baseOptions with { Model = targetModel };
+
+        SetRunningState(isRunning: true, isCampaign: false);
+        _manualAbortCts?.Dispose();
+        _manualAbortCts = new CancellationTokenSource();
+        _streamFlushTimer.Start();
+        RunProgressBar.Value = 10;
+        RunStatusTextBlock.Text = $"Frage One-Shot Tasks [{string.Join(", ", taskIds)}] für {rec.ModelFamily} ab...";
+
+        var streamProgress = new QueuedProgress<ChatStreamDelta>(_streamQueue);
+        try
+        {
+            var updated = await Task.Run(async () =>
+            {
+                void OnProgress(string msg) => Dispatcher.BeginInvoke(() =>
+                {
+                    RunStatusTextBlock.Text = msg;
+                    AppendConsoleLine($"[ONE-SHOT] {msg}");
+                });
+
+                void OnItemCompleted(PillarItemResult item) => Dispatcher.BeginInvoke(() =>
+                {
+                    _activeRunCompletedCount++;
+                    RunProgressBar.Value = Math.Min(95.0, (_activeRunCompletedCount / (double)Math.Max(1, taskIds.Count)) * 95.0);
+                });
+
+                _activeRunCompletedCount = 0;
+                return await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+                    rec,
+                    taskIds,
+                    endpointOptions,
+                    _paths,
+                    OnProgress,
+                    streamProgress,
+                    OnItemCompleted,
+                    _shutdownCts.Token,
+                    _manualAbortCts.Token).ConfigureAwait(false);
+            }, _shutdownCts.Token);
+
+            _loadedDiskRunsByRecordId.Remove(updated.RecordId);
+            _inMemoryRunsByRecordId.Remove(updated.RecordId);
+            await ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: true, selectRecordId: updated.RecordId);
+            RefreshOneShotTasksForSelectedRun(taskIds.FirstOrDefault());
+            RunProgressBar.Value = 100;
+            RunStatusTextBlock.Text = $"One-Shot Ergänzung abgeschlossen: {updated.ModelFamily} ({string.Join(", ", taskIds)}).";
+        }
+        catch (OperationCanceledException)
+        {
+            RunStatusTextBlock.Text = "One-Shot Abfrage abgebrochen.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"One-Shot Abfrage fehlgeschlagen:\n\n{ex.Message}\n\nStellen Sie sicher, dass der LLM-Server unter '{endpointOptions.ServerUrl}' läuft.", "Abfrage-Fehler", MessageBoxButton.OK, MessageBoxImage.Warning);
+            RunStatusTextBlock.Text = $"One-Shot Fehler: {ex.Message}";
+        }
+        finally
+        {
+            _streamFlushTimer.Stop();
+            FlushStreamQueue();
+            SetRunningState(isRunning: false, isCampaign: false);
+        }
+    }
+
+    private static ImageSource? LoadBitmapNonLocking(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = File.ReadAllBytes(filePath);
+            using var ms = new MemoryStream(bytes);
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = ms;
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // ==================== TAB 3: CHARTS & REASONING SCALING ====================
 
     private void RefreshChartFocusSelectors()
     {
@@ -1531,6 +2713,10 @@ public partial class MainWindow : Window
         {
             var rep = candidateRecords.OrderByDescending(r => r.IsComplete).ThenByDescending(r => r.CompletedAt).First();
             UpdateSubBreakdowns(rep);
+        }
+        else
+        {
+            UpdateSubBreakdownsCore("Keine Daten", null, null, null, null, null);
         }
     }
 
@@ -1691,11 +2877,13 @@ public partial class MainWindow : Window
             PairCliffsPill.Text = "Cliff's δ: —";
             PairWinsPill.Text = "A / Tie / B: —";
             PairThinkDeltaPill.Text = "Think-Tok Δ: —";
+            PairedDiffVectorChart.SetComparison(null);
             return;
         }
 
         var result = ComparisonReport.ComputePairedComparison(choiceA.Record, choiceB.Record, choiceA.PairLabel, choiceB.PairLabel);
         var inv = CultureInfo.InvariantCulture;
+        PairedDiffVectorChart.SetComparison(result);
 
         PairVerdictTextBlock.Text = result.StatisticalVerdict;
         PairSharedItemsPill.Text = $"Shared: {result.SharedExecutedItems}";
@@ -1807,7 +2995,16 @@ public partial class MainWindow : Window
             }
         }
 
-        MainTabControl.SelectedIndex = 0;
+        if (OneShotRunComboBox.ItemsSource is List<ArchivedRunChoice> studioChoices)
+        {
+            var idxOs = studioChoices.FindIndex(c => string.Equals(c.RecordId, rec.RecordId, StringComparison.OrdinalIgnoreCase));
+            if (idxOs >= 0)
+            {
+                OneShotRunComboBox.SelectedIndex = idxOs;
+            }
+        }
+
+        MainTabControl.SelectedItem = OverviewTabItem;
         RunStatusTextBlock.Text = $"Archiv-Lauf geladen: {rec.ModelFamily} ({rec.Quant}) [{rec.EffectiveReasoningLevel}]";
     }
 
@@ -2473,6 +3670,8 @@ public partial class MainWindow : Window
         ConnectAutoTunerButton.IsEnabled = !isRunning;
         StopCampaignAfterRunButton.IsEnabled = _isCampaignRunning;
         AbortCampaignButton.IsEnabled = _isCampaignRunning;
+        BackfillOneShotsButton.IsEnabled = !isRunning;
+        RerunSingleOneShotButton.IsEnabled = !isRunning && OneShotTasksListBox.SelectedItem is not null;
     }
 
     private bool TryBuildBenchmarkOptions(bool requireModel, out BenchmarkOptions? options, out string? error)

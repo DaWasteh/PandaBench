@@ -227,7 +227,7 @@ public sealed class RulerChartCanvas : Canvas
                 Children.Add(ceilingLine);
             }
 
-            var polyPoints = new PointCollection();
+            var polyPoints = new List<Point>();
             var executedPoints = new List<(RulerTierStats Tier, Point Pos)>();
 
             foreach (var tierTokens in CanonicalTiers)
@@ -274,11 +274,27 @@ public sealed class RulerChartCanvas : Canvas
 
             if (polyPoints.Count >= 2)
             {
-                Children.Add(new Polyline
+                var splineGeom = ChartGeometryHelper.CreateMonotoneSplineGeometry(polyPoints, padT, padT + plotH);
+                if (sIdx == 0)
                 {
-                    Points = polyPoints,
+                    var areaGeom = ChartGeometryHelper.CreateMonotoneAreaGeometry(polyPoints, padT + plotH, padT, padT + plotH);
+                    var areaFill = new LinearGradientBrush(
+                        Color.FromArgb(46, color.R, color.G, color.B),
+                        Color.FromArgb(4, color.R, color.G, color.B),
+                        90);
+                    areaFill.Freeze();
+                    Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = areaGeom,
+                        Fill = areaFill
+                    });
+                }
+
+                Children.Add(new System.Windows.Shapes.Path
+                {
+                    Data = splineGeom,
                     Stroke = strokeBrush,
-                    StrokeThickness = 2.4,
+                    StrokeThickness = 2.5,
                     StrokeLineJoin = PenLineJoin.Round,
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round

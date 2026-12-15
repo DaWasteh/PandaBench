@@ -343,17 +343,39 @@
             </Grid>
         </Expander>
 
-        <!-- 6 MAIN TABS -->
+        <!-- 7 MAIN TABS -->
         <TabControl Grid.Row="2" x:Name="MainTabControl">
+            <TabControl.Resources>
+                <DataTemplate x:Key="MetricBarTemplate">
+                    <StackPanel Margin="0,0,0,6" ToolTip="{Binding TooltipText}">
+                        <DockPanel Margin="0,0,0,2">
+                            <TextBlock Text="{Binding Label}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ValueText}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Right"
+                                       Margin="8,0,0,0" />
+                        </DockPanel>
+                        <ProgressBar Style="{StaticResource ThinKpiProgressBarStyle}"
+                                     Value="{Binding Percentage, Mode=OneWay}"
+                                     Foreground="{Binding BarBrush}" />
+                    </StackPanel>
+                </DataTemplate>
+            </TabControl.Resources>
+
             <!-- TAB 1: ÜBERSICHT & LIVE-LAUF -->
-            <TabItem Header="Übersicht &amp; Live-Lauf">
+            <TabItem x:Name="OverviewTabItem" Header="Übersicht &amp; Live-Lauf">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- 6 KPI Cards -->
+                    <!-- 7 KPI Cards -->
                     <Grid Grid.Row="0" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -365,58 +387,79 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="0" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Harmonisches Mittel aller 5 gleichgewichteten Säulen (Code, RULER, BFCL, One-Shot, Bidi). Ein Totalausfall (0%) zieht den Gesamt-Score auf 0% — im Gegensatz zum arithmetischen Mittel.">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="Gesamt-Score (Harmonic)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiCompositeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                <ProgressBar x:Name="KpiCompositeProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiCompositeSub" Text="Arithm. — · Pass 95% CI [—]" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="1" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="1" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Säule 1 (20%): Polyglotte Programmier- &amp; Patch-Aufgaben in Python, JS, C#, Rust &amp; C++20 mit geheimen Testsuiten und 2-Versuchs-Regeneration.">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentSkyBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="Code Hybrid (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiCodeValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentSkyTextBrush}" />
+                                <ProgressBar x:Name="KpiCodeProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentSkyBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiCodeSub" Text="Pass@1 — / Pass@2 — · Comp —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="2" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="2" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Säule 2 (20%): Deterministischer Langkontext-Stresstest (32k bis 512k Tokens). Eff. Ctx = höchste Stufe mit ≥80% Qualität; Knee = Stufe mit &gt;10 pp Einbruch ggü. 32k.">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentVioletBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="RULER 32k–512k (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiRulerValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentVioletTextBrush}" />
+                                <ProgressBar x:Name="KpiRulerProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentVioletBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiRulerSub" Text="100k+ — · Eff. — · Knee —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="3" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="3" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Säule 3 (20%): Agentisches Function/Tool-Calling über 6 Kategorien (inkl. Parallelausführung &amp; Abstention-Hard-Gate) gegen echte Sandboxes.">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentEmeraldBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="BFCL Tools (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiBfclValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                <ProgressBar x:Name="KpiBfclProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentEmeraldBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiBfclSub" Text="Nat — / Fallb — · Abst —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="4" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="4" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Säule 4 (20%): Alle 6 komplexen Bau-Tests (OS-01..OS-06: Web, Rube-Goldberg, Keynote, Asteroids, C++20 3D Skate, PandaLight RPG). Sobald manuelle Bewertungen vorliegen, wird ★ Human-Preferred angezeigt.">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentAmberBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="One-Shot Repo (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiOneShotValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentAmberTextBrush}" />
+                                <ProgressBar x:Name="KpiOneShotProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentAmberBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiOneShotSub" Text="Clean — · Neg.-Gates —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="5" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0">
+                        <Border Grid.Column="5" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
+                                ToolTip="Säule 5 (20%): Bidirektionale Konsistenz (FWD → INV), kausale Kontrafaktik (True-Flip ≥90%) &amp; Rausch-Robustheit (False-Flip nahe 0%).">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentRoseBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="Bidi &amp; Perturb (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiBidiValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentRoseTextBrush}" />
+                                <ProgressBar x:Name="KpiBidiProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentRoseBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiBidiSub" Text="Canon — · TrueFlip — · FFlip —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="6" Style="{StaticResource KpiCardStyle}">
+                        <Border Grid.Column="6" Style="{StaticResource KpiCardStyle}"
+                                ToolTip="Effektives Reasoning-Level, Thinking-Token-Anteil an der Gesamtgenerierung, KV-Cache-Modus, Backend &amp; reale Dekodier-Geschwindigkeit (Gen tok/s).">
                             <StackPanel>
+                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentSkyBrush}" Margin="0,0,0,7" />
                                 <TextBlock Text="Runtime &amp; Reasoning" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiRuntimeValue" Text="—" Style="{StaticResource KpiValueStyle}" />
+                                <ProgressBar x:Name="KpiRuntimeShareProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentVioletBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiRuntimeSub" Text="Think-Tok — · Share — · KV —" Style="{StaticResource KpiSubtextStyle}" />
                             </StackPanel>
                         </Border>
@@ -538,8 +581,491 @@
                 </Grid>
             </TabItem>
 
-            <!-- TAB 2: SÄULEN, RULER (32k-512k) & REASONING -->
-            <TabItem Header="Säulen, RULER (32k–512k) &amp; Reasoning">
+            <!-- TAB 2: ONE-SHOT STUDIO & MANUELLE BEWERTUNG -->
+            <TabItem x:Name="OneShotStudioTabItem" Header="One-Shot Studio &amp; Bewertung ★">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Studio Bar -->
+                    <Border Grid.Row="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,0,10" Padding="10,8">
+                        <StackPanel>
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Margin="0,0,12,4">
+                                    <TextBlock Text="Inspizierter Lauf (Run A)" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox x:Name="OneShotRunComboBox"
+                                              Width="345"
+                                              SelectionChanged="OneShotRunComboBox_SelectionChanged" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,4">
+                                    <TextBlock Text="Optional: Side-by-Side Vergleich (Run B)" Style="{StaticResource FieldLabelStyle}" />
+                                    <ComboBox x:Name="OneShotCompareRunComboBox"
+                                              Width="270"
+                                              SelectionChanged="OneShotCompareRunComboBox_SelectionChanged" />
+                                </StackPanel>
+                                <WrapPanel VerticalAlignment="Bottom" Margin="0,0,0,4">
+                                    <Button x:Name="BackfillOneShotsButton"
+                                            Content="⚡ Fehlende One-Shots nachholen"
+                                            Style="{StaticResource SecondaryAccentButtonStyle}"
+                                            Margin="0,0,8,0"
+                                            Click="BackfillOneShotsButton_Click"
+                                            ToolTip="Fragt für den gewählten Lauf automatisch fehlende Aufgaben aus OS-01..OS-06 auf dem aktiven Server nach (z. B. bei älteren 3-Task-Quick-Läufen) und speichert die spielbaren Artefakte." />
+                                    <Button x:Name="ImportOneShotReviewsButton"
+                                            Content="📥 Bewertungs-JSON importieren"
+                                            Margin="0,0,8,0"
+                                            Click="ImportOneShotReviewsButton_Click"
+                                            ToolTip="Importiert im HTML-Report erstellte manuelle Bewertungsentwürfe (manual_reviews_*.json) dauerhaft in diesen Lauf." />
+                                    <Button x:Name="OpenOneShotFolderButton"
+                                            Content="📂 One-Shot-Ordner"
+                                            Margin="0,0,8,0"
+                                            Click="OpenOneShotFolderButton_Click" />
+                                    <Button x:Name="OpenHtmlFromStudioButton"
+                                            Content="🌐 HTML-Report"
+                                            Click="OpenHtmlDashboardButton_Click" />
+                                </WrapPanel>
+                            </WrapPanel>
+                            <WrapPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,2,8,2"
+                                        ToolTip="Durchschnittlicher technischer Gate-Score (Compiliert + DOM/Canvas/MSVC Checks + Negative Constraints).">
+                                    <TextBlock x:Name="OneShotSummaryAutoPill" Text="Auto-Gate Ø: —" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}"
+                                        Background="{DynamicResource AccentAmberSoftBrush}"
+                                        BorderBrush="{DynamicResource AccentAmberBrush}"
+                                        Margin="0,2,8,2"
+                                        ToolTip="Durchschnitt Ihrer manuell vergebenen Sterne-/Sliderscores (Optik, Funktion, Kreativität, Prompt-Treue).">
+                                    <TextBlock x:Name="OneShotSummaryManualPill" Text="Manuell ★ Ø: — (0/6)" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberTextBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}"
+                                        Background="{DynamicResource AccentEmeraldSoftBrush}"
+                                        BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                                        Margin="0,2,8,2"
+                                        ToolTip="Wirksamer Säulenwert im Modus 'Manuell bevorzugt ★': nutzt Ihre Note wo vorhanden, sonst den Auto-Score.">
+                                    <TextBlock x:Name="OneShotSummaryEffectivePill" Text="Human-Preferred: —" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}"
+                                        Background="{DynamicResource AccentSkySoftBrush}"
+                                        BorderBrush="{DynamicResource AccentSkyBrush}"
+                                        Margin="0,2,0,2"
+                                        ToolTip="Anzahl der Aufgaben, die direkt per 1-Klick im lokalen Server/Browser oder als native EXE gestartet werden können.">
+                                    <TextBlock x:Name="OneShotSummaryPlayablePill" Text="Spielbar: 0/6" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentSkyTextBrush}" />
+                                </Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Main Split: Task List (Left) & Live Preview + Manual Review (Right) -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="405" MinWidth="310" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" MinWidth="460" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: All 6 One-Shot Tasks -->
+                        <ListBox Grid.Column="0"
+                                 x:Name="OneShotTasksListBox"
+                                 SelectionChanged="OneShotTasksListBox_SelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="9">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="96" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0"
+                                                Width="96"
+                                                Height="56"
+                                                CornerRadius="6"
+                                                Background="{DynamicResource BgInputBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                ClipToBounds="True">
+                                            <Grid>
+                                                <TextBlock x:Name="ThumbFallback"
+                                                           Text="{Binding PlaceholderGlyph}"
+                                                           FontSize="17"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                                <Image Source="{Binding PreviewImage}"
+                                                       Stretch="UniformToFill"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <DockPanel Margin="0,0,0,2">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding TaskId}"
+                                                               FontSize="11"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource AccentSkyTextBrush}"
+                                                               Margin="0,0,6,0" />
+                                                    <TextBlock Text="{Binding ArtifactTypeBadge}"
+                                                               FontSize="10.5"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <Border x:Name="OsStatusPill"
+                                                        CornerRadius="4"
+                                                        Padding="6,1"
+                                                        BorderThickness="1"
+                                                        HorizontalAlignment="Right"
+                                                        Background="{DynamicResource BgSurfaceBrush}"
+                                                        BorderBrush="{DynamicResource BorderStrongBrush}">
+                                                    <TextBlock x:Name="OsStatusPillText"
+                                                               Text="{Binding AutoScoreDisplay}"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                </Border>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,0,0,4" />
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding CombinedBadgeText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <Button Content="{Binding PlayButtonText}"
+                                                        Style="{StaticResource SubtleButtonStyle}"
+                                                        Tag="{Binding TaskId}"
+                                                        IsEnabled="{Binding IsPlayable}"
+                                                        Padding="8,2"
+                                                        MinHeight="22"
+                                                        FontSize="11"
+                                                        HorizontalAlignment="Right"
+                                                        Click="OneShotQuickPlayButton_Click" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding HasPreviewImage}" Value="True">
+                                            <Setter TargetName="ThumbFallback" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusCategory}" Value="passed">
+                                            <Setter TargetName="OsStatusPill" Property="Background" Value="{DynamicResource AccentEmeraldSoftBrush}" />
+                                            <Setter TargetName="OsStatusPill" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                                            <Setter TargetName="OsStatusPillText" Property="Foreground" Value="{DynamicResource AccentEmeraldTextBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusCategory}" Value="partial">
+                                            <Setter TargetName="OsStatusPill" Property="Background" Value="{DynamicResource AccentAmberSoftBrush}" />
+                                            <Setter TargetName="OsStatusPill" Property="BorderBrush" Value="{DynamicResource AccentAmberBrush}" />
+                                            <Setter TargetName="OsStatusPillText" Property="Foreground" Value="{DynamicResource AccentAmberTextBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusCategory}" Value="failed">
+                                            <Setter TargetName="OsStatusPill" Property="Background" Value="{DynamicResource AccentDangerSoftBrush}" />
+                                            <Setter TargetName="OsStatusPill" Property="BorderBrush" Value="{DynamicResource AccentDangerBrush}" />
+                                            <Setter TargetName="OsStatusPillText" Property="Foreground" Value="{DynamicResource AccentDangerTextBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding StatusCategory}" Value="skipped">
+                                            <Setter TargetName="OsStatusPill" Property="Background" Value="{DynamicResource AccentSkySoftBrush}" />
+                                            <Setter TargetName="OsStatusPill" Property="BorderBrush" Value="{DynamicResource AccentSkyBrush}" />
+                                            <Setter TargetName="OsStatusPillText" Property="Foreground" Value="{DynamicResource AccentSkyTextBrush}" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <GridSplitter Grid.Column="1" Width="4" Margin="2,0" />
+
+                        <!-- Right: Detail, Screenshot, Launch & Manual Rating -->
+                        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,4,4">
+                                <!-- Artifact Hero & Launch Card -->
+                                <Border Style="{StaticResource ElevatedCardStyle}" Margin="0,0,0,10" Padding="12">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock x:Name="OneShotDetailTitle"
+                                                           Text="One-Shot Aufgabe wählen"
+                                                           FontSize="15.5"
+                                                           FontWeight="Bold"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="OneShotDetailSummary"
+                                                           Text="Wählen Sie links eine der 6 Original-Aufgaben aus, um Screenshot, Quelltext und Live-Test zu öffnen."
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,3,0,2" />
+                                                <TextBlock x:Name="OneShotDetailControlsHint"
+                                                           Text=""
+                                                           FontSize="11.5"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource AccentSkyTextBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,6,0">
+                                                    <TextBlock x:Name="OneShotDetailAutoBadge" Text="Auto: —" FontSize="11.5" FontWeight="Bold" />
+                                                </Border>
+                                                <Border Style="{StaticResource PillBadgeStyle}"
+                                                        Background="{DynamicResource AccentAmberSoftBrush}"
+                                                        BorderBrush="{DynamicResource AccentAmberBrush}">
+                                                    <TextBlock x:Name="OneShotDetailManualBadge" Text="★ Manuell: —" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentAmberTextBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Border CornerRadius="8"
+                                                Background="{DynamicResource BgInputBrush}"
+                                                BorderBrush="{DynamicResource BorderStrongBrush}"
+                                                BorderThickness="1"
+                                                Height="235"
+                                                Margin="0,10,0,8"
+                                                ClipToBounds="True">
+                                            <Grid>
+                                                <TextBlock x:Name="OneShotDetailPlaceholderText"
+                                                           Text="Noch kein gerenderter Screenshot für diesen Task vorhanden."
+                                                           FontSize="12.5"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           TextAlignment="Center"
+                                                           TextWrapping="Wrap"
+                                                           Margin="24" />
+                                                <Image x:Name="OneShotDetailPreviewImage"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+                                        </Border>
+
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock x:Name="OneShotDetailFileStatsText"
+                                                       Text="Artefakt-Dateien: —"
+                                                       Style="{StaticResource MutedCaptionStyle}"
+                                                       VerticalAlignment="Center" />
+                                        </DockPanel>
+
+                                        <WrapPanel Orientation="Horizontal">
+                                            <Button x:Name="PlayOneShotButton"
+                                                    Content="▶ Live im Browser / als EXE starten"
+                                                    Style="{StaticResource PrimaryButtonStyle}"
+                                                    Margin="0,0,8,4"
+                                                    Click="PlayOneShotButton_Click" />
+                                            <Button x:Name="CompareSideBySideOneShotButton"
+                                                    Content="⇄ Mit Lauf B vergleichen"
+                                                    Style="{StaticResource SecondaryAccentButtonStyle}"
+                                                    Margin="0,0,8,4"
+                                                    Click="CompareSideBySideOneShotButton_Click" />
+                                            <Button x:Name="CompileCppOneShotButton"
+                                                    Content="🔨 C++20 jetzt kompilieren (MSVC)"
+                                                    Margin="0,0,8,4"
+                                                    Visibility="Collapsed"
+                                                    Click="CompileCppOneShotButton_Click" />
+                                            <Button x:Name="RerunSingleOneShotButton"
+                                                    Content="↻ Diesen Test neu abfragen"
+                                                    Margin="0,0,8,4"
+                                                    Click="RerunSingleOneShotButton_Click"
+                                                    ToolTip="Fragt nur diesen One-Shot-Task auf dem aktiven Server neu ab und ersetzt ihn in diesem Lauf." />
+                                            <Button x:Name="RevealOneShotExplorerButton"
+                                                    Content="📂 Im Explorer"
+                                                    Margin="0,0,8,4"
+                                                    Click="RevealOneShotExplorerButton_Click" />
+                                            <Button x:Name="JumpOneShotRawButton"
+                                                    Content="&lt;/&gt; Code &amp; Prompt"
+                                                    Margin="0,0,0,4"
+                                                    Click="JumpOneShotRawButton_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Manual Rating Card -->
+                                <Border Style="{StaticResource SurfaceCardStyle}"
+                                        BorderBrush="{DynamicResource AccentAmberBrush}"
+                                        Margin="0,0,0,10"
+                                        Padding="12">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="★ Manuelle Qualitäts- &amp; Kreativitätsbewertung" Style="{StaticResource SectionHeadingStyle}" />
+                                                <TextBlock Text="Bewerten Sie nach dem echten visuellen Testen im Browser oder als EXE (fließt direkt in 'Human-Preferred ★' &amp; HTML-Report ein)."
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2"
+                                                    Style="{StaticResource PillBadgeStyle}"
+                                                    Background="{DynamicResource AccentEmeraldSoftBrush}"
+                                                    BorderBrush="{DynamicResource AccentEmeraldBrush}"
+                                                    VerticalAlignment="Top">
+                                                <TextBlock x:Name="ManualOverallPreviewText"
+                                                           Text="★ Gesamt: 80.00%"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource AccentEmeraldTextBrush}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <WrapPanel Orientation="Horizontal" Margin="0,8,0,8" VerticalAlignment="Center">
+                                            <TextBlock Text="Schnellwahl:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <Button Content="0% (Slop/Defekt)" Style="{StaticResource SubtleButtonStyle}" Tag="0" Margin="0,0,6,0" Click="ManualPresetButton_Click" />
+                                            <Button Content="25% (Roh)" Style="{StaticResource SubtleButtonStyle}" Tag="3" Margin="0,0,6,0" Click="ManualPresetButton_Click" />
+                                            <Button Content="50% (Okay)" Style="{StaticResource SubtleButtonStyle}" Tag="5" Margin="0,0,6,0" Click="ManualPresetButton_Click" />
+                                            <Button Content="80% (Stark)" Style="{StaticResource SubtleButtonStyle}" Tag="8" Margin="0,0,6,0" Click="ManualPresetButton_Click" />
+                                            <Button Content="100% (Top)" Style="{StaticResource SubtleButtonStyle}" Tag="10" Click="ManualPresetButton_Click" />
+                                        </WrapPanel>
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="10" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="0" ToolTip="Layout, Ästhetik, Farbkontraste, Animationen, keine generische Langweile">
+                                                <DockPanel>
+                                                    <TextBlock Text="Optik &amp; Gestaltung (0–10)" Style="{StaticResource FieldLabelStyle}" />
+                                                    <TextBlock x:Name="ManualVisualValueText" Text="8 / 10" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentSkyTextBrush}" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <Slider x:Name="ManualVisualSlider" Minimum="0" Maximum="10" Value="8" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="2" ValueChanged="ManualSlider_ValueChanged" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="0" Grid.Column="2" ToolTip="Bedienung, Gameplay-Loop, Physik, Buttons, Slides und Spielfluss ohne Hänger">
+                                                <DockPanel>
+                                                    <TextBlock Text="Funktionalität &amp; Spielbarkeit (0–10)" Style="{StaticResource FieldLabelStyle}" />
+                                                    <TextBlock x:Name="ManualFuncValueText" Text="8 / 10" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentSkyTextBrush}" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <Slider x:Name="ManualFuncSlider" Minimum="0" Maximum="10" Value="8" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="2" ValueChanged="ManualSlider_ValueChanged" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="0" ToolTip="Originelle Texte, Humor, visuelle Kreativität und eigenständige Ideen">
+                                                <DockPanel>
+                                                    <TextBlock Text="Kreativität &amp; Inhalt (0–10)" Style="{StaticResource FieldLabelStyle}" />
+                                                    <TextBlock x:Name="ManualCreativityValueText" Text="8 / 10" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentSkyTextBrush}" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <Slider x:Name="ManualCreativitySlider" Minimum="0" Maximum="10" Value="8" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="2" ValueChanged="ManualSlider_ValueChanged" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Row="2" Grid.Column="2" ToolTip="Vollständigkeit aller Detailanforderungen (z. B. 7 Rube-Goldberg-Stufen, 4 Waffen, 48.0 Mio &amp; [R-03], Splatter)">
+                                                <DockPanel>
+                                                    <TextBlock Text="Prompt-Treue &amp; Details (0–10)" Style="{StaticResource FieldLabelStyle}" />
+                                                    <TextBlock x:Name="ManualFidelityValueText" Text="8 / 10" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentSkyTextBrush}" HorizontalAlignment="Right" />
+                                                </DockPanel>
+                                                <Slider x:Name="ManualFidelitySlider" Minimum="0" Maximum="10" Value="8" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="2" ValueChanged="ManualSlider_ValueChanged" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="Eigene Beobachtungen &amp; Notizen (z. B. Website lädt, aber Text fehlt / Rube Goldberg bleibt bei Stufe 3 stecken)" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="ManualNotesTextBox"
+                                                 Height="54"
+                                                 AcceptsReturn="True"
+                                                 TextWrapping="Wrap"
+                                                 VerticalContentAlignment="Top"
+                                                 VerticalScrollBarVisibility="Auto" />
+
+                                        <WrapPanel Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Center">
+                                            <Button x:Name="SaveManualReviewButton"
+                                                    Content="💾 Manuelle Bewertung speichern"
+                                                    Style="{StaticResource PrimaryButtonStyle}"
+                                                    Margin="0,0,8,0"
+                                                    Click="SaveManualReviewButton_Click" />
+                                            <Button x:Name="ResetManualReviewButton"
+                                                    Content="Bewertung löschen"
+                                                    Style="{StaticResource SubtleButtonStyle}"
+                                                    Margin="0,0,12,0"
+                                                    Click="ResetManualReviewButton_Click" />
+                                            <TextBlock x:Name="ManualSavedStatusText"
+                                                       Text="Noch keine gespeicherte Bewertung für diesen Task"
+                                                       Style="{StaticResource MutedCaptionStyle}"
+                                                       VerticalAlignment="Center" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Automated Rubric Breakdown Card -->
+                                <Border Style="{StaticResource ElevatedCardStyle}" Padding="12">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Automatische Toolchain- &amp; Rubrik-Checks" Style="{StaticResource SectionHeadingStyle}" />
+                                            <TextBlock x:Name="OneShotAutoStatusNoteText"
+                                                       Text=""
+                                                       Style="{StaticResource MutedCaptionStyle}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <ItemsControl x:Name="OneShotRubricItemsControl">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource BgSurfaceBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="6"
+                                                            Padding="8,5"
+                                                            Margin="0,0,0,5">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="52" />
+                                                                <ColumnDefinition Width="175" />
+                                                                <ColumnDefinition Width="62" />
+                                                                <ColumnDefinition Width="62" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border x:Name="ChkBadge"
+                                                                    Grid.Column="0"
+                                                                    CornerRadius="4"
+                                                                    Padding="5,1"
+                                                                    BorderThickness="1"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Center"
+                                                                    Background="{DynamicResource AccentDangerSoftBrush}"
+                                                                    BorderBrush="{DynamicResource AccentDangerBrush}">
+                                                                <TextBlock x:Name="ChkBadgeText"
+                                                                           Text="{Binding StatusText}"
+                                                                           FontSize="10.5"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="{DynamicResource AccentDangerTextBrush}" />
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0,6,0" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding WeightDisplay}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding ScoreDisplay}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Passed}" Value="True">
+                                                            <Setter TargetName="ChkBadge" Property="Background" Value="{DynamicResource AccentEmeraldSoftBrush}" />
+                                                            <Setter TargetName="ChkBadge" Property="BorderBrush" Value="{DynamicResource AccentEmeraldBrush}" />
+                                                            <Setter TargetName="ChkBadgeText" Property="Foreground" Value="{DynamicResource AccentEmeraldTextBrush}" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 3: SÄULEN, RULER (32k-512k) & REASONING -->
+            <TabItem x:Name="ChartsTabItem" Header="Säulen, RULER (32k–512k) &amp; Reasoning">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,0,4,4">
                         <!-- Selector Strip -->
@@ -670,9 +1196,9 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- Pillar Sub-Breakdowns (4 Compact Cards) -->
+                        <!-- Pillar Sub-Breakdowns (5 Visual Bar Cards) -->
                         <TextBlock x:Name="SubBreakdownHeaderText"
-                                   Text="Säulen-Detailaufschlüsselung (Ausgewählter / Neueste Lauf)"
+                                   Text="Säulen-Detailaufschlüsselung (Ausgewählter / Neuester Lauf)"
                                    Style="{StaticResource SectionHeadingStyle}"
                                    Margin="0,0,0,6" />
                         <Grid>
@@ -686,36 +1212,41 @@
 
                             <Border Grid.Column="0" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                                 <StackPanel>
-                                    <TextBlock Text="Code Hybrid (Sprachen &amp; Stufen)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentSkyTextBrush}" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="SubCodeBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Code Hybrid (Sprachen &amp; Stufen)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentSkyTextBrush}" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="SubCodeCaptionText" Text="Keine Daten" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl x:Name="SubCodeBarsControl" ItemTemplate="{StaticResource MetricBarTemplate}" />
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                                 <StackPanel>
-                                    <TextBlock Text="RULER (4 Familien &amp; Tiefe Q1..Q4)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentVioletTextBrush}" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="SubRulerBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="RULER (Familien &amp; Tiefe Q1..Q4)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentVioletTextBrush}" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="SubRulerCaptionText" Text="Keine Daten" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl x:Name="SubRulerBarsControl" ItemTemplate="{StaticResource MetricBarTemplate}" />
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="2" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                                 <StackPanel>
-                                    <TextBlock Text="BFCL Tools (CAT-1..CAT-6)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentEmeraldTextBrush}" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="SubBfclBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="BFCL Tools (CAT-1..CAT-6)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentEmeraldTextBrush}" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="SubBfclCaptionText" Text="Keine Daten" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl x:Name="SubBfclBarsControl" ItemTemplate="{StaticResource MetricBarTemplate}" />
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="3" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                                 <StackPanel>
-                                    <TextBlock Text="One-Shot Repo (OS-01..OS-06)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentAmberTextBrush}" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="SubOneShotBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="One-Shot Repo (OS-01..OS-06)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentAmberTextBrush}" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="SubOneShotCaptionText" Text="Keine Daten" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl x:Name="SubOneShotBarsControl" ItemTemplate="{StaticResource MetricBarTemplate}" />
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="4" Style="{StaticResource ElevatedCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="Bidi &amp; Perturb (BP-01..BP-16)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentRoseTextBrush}" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="SubBidiBreakdownText" Text="Keine Daten" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Bidi &amp; Perturb (BP-01..BP-16)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AccentRoseTextBrush}" Margin="0,0,0,2" />
+                                    <TextBlock x:Name="SubBidiCaptionText" Text="Keine Daten" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl x:Name="SubBidiBarsControl" ItemTemplate="{StaticResource MetricBarTemplate}" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -723,90 +1254,104 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 3: STATISTIK & PAARVERGLEICH (LEAN 4) -->
-            <TabItem Header="Statistik &amp; Paarvergleich (Lean 4)">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+            <!-- TAB 4: STATISTIK & PAARVERGLEICH (LEAN 4) -->
+            <TabItem x:Name="StatsPairTabItem" Header="Statistik &amp; Paarvergleich (Lean 4)">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,4,4">
+                        <!-- Selector Strip -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Konfiguration A" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="PairAComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Konfiguration B" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="PairBComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
+                            </StackPanel>
+                            <Button Grid.Column="4"
+                                    x:Name="SameModelReasoningPairButton"
+                                    Content="Reasoning-Vergleich (gleiches Modell)"
+                                    Style="{StaticResource SecondaryAccentButtonStyle}"
+                                    VerticalAlignment="Bottom"
+                                    Click="SameModelReasoningPairButton_Click" />
+                            <Button Grid.Column="6"
+                                    x:Name="SwapPairButton"
+                                    Content="Tauschen (A ↔ B)"
+                                    VerticalAlignment="Bottom"
+                                    Click="SwapPairButton_Click" />
+                        </Grid>
 
-                    <!-- Selector Strip -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Konfiguration A" Style="{StaticResource FieldLabelStyle}" />
-                            <ComboBox x:Name="PairAComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Konfiguration B" Style="{StaticResource FieldLabelStyle}" />
-                            <ComboBox x:Name="PairBComboBox" SelectionChanged="PairComboBox_SelectionChanged" />
-                        </StackPanel>
-                        <Button Grid.Column="4"
-                                x:Name="SameModelReasoningPairButton"
-                                Content="Reasoning-Vergleich (gleiches Modell)"
-                                Style="{StaticResource SecondaryAccentButtonStyle}"
-                                VerticalAlignment="Bottom"
-                                Click="SameModelReasoningPairButton_Click" />
-                        <Button Grid.Column="6"
-                                x:Name="SwapPairButton"
-                                Content="Tauschen (A ↔ B)"
-                                VerticalAlignment="Bottom"
-                                Click="SwapPairButton_Click" />
-                    </Grid>
+                        <!-- Verdict Banner -->
+                        <Border Style="{StaticResource ElevatedCardStyle}"
+                                BorderBrush="{DynamicResource AccentSkyBrush}"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock x:Name="PairVerdictTextBlock"
+                                           Text="Mindestens zwei Läufe im Archiv wählen, um den Lean-4-exakten Paarvergleich anzuzeigen."
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <WrapPanel x:Name="PairSummaryPillsPanel" Margin="0,7,0,0">
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Anzahl identischer Aufgaben-IDs, die sowohl in Lauf A als auch in Lauf B ohne Kontext-Skip ausgeführt wurden.">
+                                        <TextBlock x:Name="PairSharedItemsPill" Text="Shared: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Aufgaben (meist RULER 256k–512k), die in A oder B vom Anti-OOM Gate übersprungen und für fairen Vergleich ausgeschlossen wurden.">
+                                        <TextBlock x:Name="PairSkippedItemsPill" Text="Ctx-Skip exkl.: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Deterministisches 95%-Bootstrap-Konfidenzintervall der mittleren Differenz (A − B) in Prozentpunkten (pp).">
+                                        <TextBlock x:Name="PairBootstrapPill" Text="Bootstrap 95% CI: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Exakter zweiseitiger Vorzeichentest (Exact Sign Test) über alle gepaarten Items mit Score-Unterschied (p ≤ 0.05 = signifikant).">
+                                        <TextBlock x:Name="PairSignPPill" Text="Sign p: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Nicht-parametrische Effektstärke Cliff's δ ∈ [-1, +1]: |δ|&lt;0.147 vernachlässigbar, &lt;0.33 klein, &lt;0.474 mittel, ≥0.474 groß.">
+                                        <TextBlock x:Name="PairCliffsPill" Text="Cliff's δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
+                                            ToolTip="Direkter Item-Vergleich: Siege A / Gleichstand / Siege B.">
+                                        <TextBlock x:Name="PairWinsPill" Text="A / Tie / B: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,0,2"
+                                            ToolTip="Durchschnittlicher Unterschied der Reasoning-/Thinking-Tokens pro Task (A minus B).">
+                                        <TextBlock x:Name="PairThinkDeltaPill" Text="Think-Tok Δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
 
-                    <!-- Verdict Banner -->
-                    <Border Grid.Row="1"
-                            Style="{StaticResource ElevatedCardStyle}"
-                            BorderBrush="{DynamicResource AccentSkyBrush}"
-                            Margin="0,0,0,10">
-                        <StackPanel>
-                            <TextBlock x:Name="PairVerdictTextBlock"
-                                       Text="Mindestens zwei Läufe im Archiv wählen, um den Lean-4-exakten Paarvergleich anzuzeigen."
-                                       FontSize="12.5"
-                                       FontWeight="SemiBold"
-                                       TextWrapping="Wrap"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <WrapPanel x:Name="PairSummaryPillsPanel" Margin="0,7,0,0">
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairSharedItemsPill" Text="Shared: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairSkippedItemsPill" Text="Ctx-Skip exkl.: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairBootstrapPill" Text="Bootstrap 95% CI: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairSignPPill" Text="Sign p: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairCliffsPill" Text="Cliff's δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2">
-                                    <TextBlock x:Name="PairWinsPill" Text="A / Tie / B: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                                <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,0,2">
-                                    <TextBlock x:Name="PairThinkDeltaPill" Text="Think-Tok Δ: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                </Border>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
+                        <!-- Butterfly Delta + Win/Tie/Loss Chart -->
+                        <Border Style="{StaticResource ElevatedCardStyle}" Margin="0,0,0,10" Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="172" />
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                                    <TextBlock Text="Säulen-Delta Butterfly (A − B) &amp; Win / Tie / Loss-Verteilung" Style="{StaticResource SectionHeadingStyle}" />
+                                    <TextBlock Text="★ = Holm-Bonferroni p ≤ 0.05 · Hovern für Detailstatistik" Style="{StaticResource MutedCaptionStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <views:PairedDiffChartCanvas Grid.Row="1" x:Name="PairedDiffVectorChart" />
+                            </Grid>
+                        </Border>
 
-                    <!-- Per-Pillar Paired Table -->
-                    <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                        <!-- Per-Pillar Paired Table -->
                         <TextBlock Text="Säulenweiser Paarvergleich (Holm-Bonferroni adjustiert)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
-                        <DataGrid x:Name="PairPillarDataGrid" MaxHeight="212">
+                        <DataGrid x:Name="PairPillarDataGrid" MaxHeight="195" Margin="0,0,0,10">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Säule" Binding="{Binding DisplayName}" Width="190" />
                                 <DataGridTextColumn Header="N" Binding="{Binding SharedItems}" Width="54" />
@@ -847,16 +1392,10 @@
                                 </DataGridTemplateColumn>
                             </DataGrid.Columns>
                         </DataGrid>
-                    </StackPanel>
 
-                    <!-- Per-Item Paired Diff Table -->
-                    <Grid Grid.Row="3">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Grid.Row="0" Text="Item-Level Diffs (ohne Context-Skips)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
-                        <DataGrid Grid.Row="1" x:Name="PairItemDiffDataGrid">
+                        <!-- Per-Item Paired Diff Table -->
+                        <TextBlock Text="Item-Level Diffs (ohne Context-Skips)" Style="{StaticResource SectionHeadingStyle}" Margin="0,0,0,6" />
+                        <DataGrid x:Name="PairItemDiffDataGrid" MinHeight="180" MaxHeight="340">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="125" />
                                 <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="190" />
@@ -869,12 +1408,12 @@
                                 <DataGridTextColumn Header="Δ Think" Binding="{Binding DeltaThinkingDisplay}" SortMemberPath="DeltaThinkingTokens" Width="*" MinWidth="80" />
                             </DataGrid.Columns>
                         </DataGrid>
-                    </Grid>
-                </Grid>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
 
-            <!-- TAB 4: ARCHIV & HTML-DASHBOARD -->
-            <TabItem Header="Archiv &amp; HTML-Dashboard">
+            <!-- TAB 5: ARCHIV & HTML-DASHBOARD -->
+            <TabItem x:Name="ArchiveTabItem" Header="Archiv &amp; HTML-Dashboard">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -942,8 +1481,8 @@
                 </Grid>
             </TabItem>
 
-            <!-- TAB 5: KAMPAGNE (AUTOTUNER) -->
-            <TabItem Header="Kampagne (AutoTuner)">
+            <!-- TAB 6: KAMPAGNE (AUTOTUNER) -->
+            <TabItem x:Name="CampaignTabItem" Header="Kampagne (AutoTuner)">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -1141,8 +1680,8 @@
                 </Grid>
             </TabItem>
 
-            <!-- TAB 6: RAW OUTPUTS & VERIFIKATION -->
-            <TabItem Header="Raw Outputs &amp; Verifikation">
+            <!-- TAB 7: RAW OUTPUTS & VERIFIKATION -->
+            <TabItem x:Name="RawOutputsTabItem" Header="Raw Outputs &amp; Verifikation">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

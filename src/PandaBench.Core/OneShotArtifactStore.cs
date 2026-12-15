@@ -528,7 +528,8 @@ public static class OneShotArtifactStore
         var indexExists = File.Exists(Path.Combine(taskFolder, "index.html"));
         var previewExists = File.Exists(Path.Combine(taskFolder, "preview.png"));
         var hasBrowser = !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath);
-        return !indexExists || (hasBrowser && !previewExists) || indexed is null;
+        var shouldHavePreview = (fullItem?.Compiled ?? false) && hasBrowser;
+        return !indexExists || (shouldHavePreview && !previewExists) || indexed is null;
     }
 
     private static OneShotDiagnosticsSummary EnsureDiagnosticsBaseline(ArchivedRunRecord rec, BenchmarkRunResult? fullRun)
