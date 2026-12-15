@@ -1,6 +1,6 @@
 # PandaBench — Wissenschaftliche Methodik & Formale Spezifikation (`pandabench-v1`)
 
-> **Version:** `0.1.1` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `40` Quick Tasks)
+> **Version:** `0.1.2` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `40` Quick Tasks)
 
 Dieses Dokument beschreibt die mathematische Bewertung, die Kontext-Schutzmechanismen, die Reasoning-Pareto-Analytik, die statistische Signifikanzprüfung sowie die formale Lean-4-Verifikation von **PandaBench**.
 

@@ -310,7 +310,9 @@ public static partial class ComparisonHtmlWriter
       padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden; cursor: help;
     }
     .kpi-card::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--kpi-color, var(--accent)); }
-    .kpi-label { font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-label { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .kpi-label .chart-title-left { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-label .badge { flex-shrink: 0; white-space: nowrap; }
     .kpi-value { font-size: 1.55rem; font-weight: 800; margin: 5px 0 3px; letter-spacing: -0.02em; }
     .kpi-sub { font-size: 0.79rem; color: var(--text-muted); }
 
@@ -360,10 +362,26 @@ public static partial class ComparisonHtmlWriter
     section.card h2 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
     .section-desc { margin: 0 0 14px; font-size: 0.82rem; color: var(--text-muted); }
     .info-chip {
-      display: inline-flex; align-items: center; gap: 4px; font-size: 0.73rem; font-weight: 600;
-      padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
-      border: 1px solid var(--accent); cursor: help;
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 600;
+      padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+      border: 1px solid var(--accent); cursor: pointer; font-family: var(--sans);
+      transition: background-color .15s, transform .1s;
     }
+    .info-chip:hover { filter: brightness(1.12); }
+    .help-q {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 19px; height: 19px; border-radius: 50%; padding: 0; margin-left: 5px;
+      border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--accent);
+      font-size: 0.72rem; font-weight: 800; font-family: var(--sans); line-height: 1;
+      cursor: pointer; flex-shrink: 0; vertical-align: middle;
+      transition: border-color .15s, background-color .15s, color .15s;
+    }
+    .help-q:hover, .help-q:focus-visible {
+      background: var(--accent); color: #051624; border-color: var(--accent); outline: none;
+    }
+    html[data-theme="light"] .help-q:hover, html[data-theme="light"] .help-q:focus-visible { color: #ffffff; }
+    .chart-title-left { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .control-label-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 
     /* Tables */
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
@@ -471,17 +489,56 @@ public static partial class ComparisonHtmlWriter
 
     /* Floating Tooltip */
     #pb-tooltip {
-      position: fixed; z-index: 9999; pointer-events: none; max-width: 360px; min-width: 210px;
+      position: fixed; z-index: 9999; pointer-events: none; max-width: 420px; min-width: 240px;
       background: var(--bg-card); color: var(--text); border: 1px solid var(--accent);
-      border-radius: 10px; padding: 10px 12px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
-      font-size: 0.78rem; line-height: 1.42; opacity: 0; transform: translateY(4px);
+      border-radius: 11px; padding: 11px 13px; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52);
+      font-size: 0.78rem; line-height: 1.44; opacity: 0; transform: translateY(4px);
       transition: opacity .1s ease, transform .1s ease;
     }
     #pb-tooltip.visible { opacity: 1; transform: translateY(0); }
-    .tt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-weight: 700; font-size: 0.82rem; }
-    .tt-formula { font-family: var(--mono); font-size: 0.71rem; color: var(--accent); background: var(--accent-soft); padding: 2px 6px; border-radius: 5px; margin-bottom: 5px; display: inline-block; }
+    .tt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-weight: 700; font-size: 0.84rem; color: var(--text); }
+    .tt-sec { margin: 5px 0; color: var(--text-muted); }
+    .tt-sec strong { color: var(--text); font-weight: 700; }
+    .tt-noise { margin: 6px 0 4px; padding: 5px 8px; border-radius: 7px; background: var(--amber-soft); border: 1px solid var(--amber); color: var(--text); font-size: 0.75rem; }
+    .tt-noise strong { color: var(--amber-text); }
+    .tt-formula { font-family: var(--mono); font-size: 0.70rem; color: var(--accent); background: var(--accent-soft); padding: 2px 6px; border-radius: 5px; margin-top: 5px; display: inline-block; }
     .tt-body { color: var(--text-muted); margin: 0; }
-    .tt-good { margin-top: 5px; font-size: 0.73rem; color: var(--green-text); font-weight: 600; }
+    .tt-good { margin-top: 6px; font-size: 0.74rem; color: var(--green-text); font-weight: 600; }
+    .tt-hint { margin-top: 5px; font-size: 0.69rem; color: var(--text-dim); border-top: 1px solid var(--border); padding-top: 4px; }
+
+    /* Pinned Layperson Help & Full Glossary Modal */
+    #pb-help-modal {
+      position: fixed; inset: 0; z-index: 9500; background: rgba(5, 8, 14, 0.74);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    #pb-help-modal.open { display: flex; }
+    .help-dialog {
+      width: min(760px, 100%); max-height: 86vh; display: flex; flex-direction: column;
+      background: var(--bg-card); border: 1px solid var(--accent); border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58); overflow: hidden;
+    }
+    .help-dialog-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 13px 16px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
+    }
+    .help-dialog-head h3 { margin: 0; font-size: 1.02rem; }
+    .help-dialog-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; font-size: 0.85rem; line-height: 1.54; }
+    .help-block { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .help-block-title { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); margin-bottom: 4px; }
+    .help-block.noise-box { background: var(--amber-soft); border-color: var(--amber); }
+    .help-block.noise-box .help-block-title { color: var(--amber-text); }
+    .help-block.good-box { background: var(--green-soft); border-color: var(--green); }
+    .help-block.good-box .help-block-title { color: var(--green-text); }
+    .glossary-search-list { display: grid; gap: 10px; margin-top: 6px; }
+    .glossary-card {
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px;
+      cursor: pointer; transition: border-color .15s;
+    }
+    .glossary-card:hover { border-color: var(--accent); }
+    .verdict-plain {
+      margin-top: 7px; padding: 8px 11px; border-radius: 8px;
+      background: var(--bg-card); border-left: 3px solid var(--accent); font-size: 0.82rem; color: var(--text);
+    }
 
     /* Interactive Preview Modal */
     #preview-modal {
@@ -523,8 +580,9 @@ public static partial class ComparisonHtmlWriter
       </div>
       <div class="top-actions">
         <span class="pill-badge">MIT License</span>
-        <span class="pill-badge accent" id="oneshot-mode-badge">One-Shot: Manuell bevorzugt ★</span>
-        <span class="pill-badge" id="record-count-badge">0 Runs</span>
+        <span class="pill-badge accent" id="oneshot-mode-badge" data-tip="oneshot_mode" style="cursor:pointer">One-Shot: Manuell bevorzugt ★</span>
+        <span class="pill-badge" id="record-count-badge" data-tip="runs_count" style="cursor:pointer">0 Runs</span>
+        <button type="button" class="btn btn-accent" id="open-glossary-btn">❓ Glossar (einfach erklärt)</button>
         <button type="button" class="btn" id="theme-toggle">Theme: Dunkel</button>
       </div>
     </header>
@@ -537,47 +595,50 @@ public static partial class ComparisonHtmlWriter
       <a href="#sec-pillars">5. Code · BFCL · BidiFlip</a>
       <a href="#sec-oneshot">6. One-Shot Showcase &amp; Bewertung</a>
       <a href="#sec-paired">7. Lean-4 Paarvergleich &amp; Heatmap</a>
-      <span class="nav-hint">Tipp: Über jede Kennzahl, Kurve oder Tabellenspalte hovern für Formel &amp; Erklärung</span>
+      <span class="nav-hint">Tipp: Über Werte/Spalten hovern oder auf ein ? klicken — alles in verständlicher Sprache erklärt</span>
     </nav>
 
     <div class="kpi-grid" id="exec-kpi-grid"></div>
 
     <details class="guide-box">
       <summary>
-        <span>📘 Methodik &amp; Lesehilfe — Was bedeuten Harmonic, AUCC-6, Wilson CI, BidiFlip &amp; Cliff's δ?</span>
+        <span>📘 Schnellstart &amp; Lesehilfe — Was bedeuten die Zahlen und ab wann ist ein Unterschied wirklich echt?</span>
         <span class="badge badge-pareto">Aufklappen</span>
       </summary>
       <div class="guide-grid">
-        <div class="guide-item">
-          <strong>Harmonic vs. Arithmetic Composite</strong>
-          Das <code>Harmonische Mittel</code> über alle 5 Säulen (1:1:1:1:1) bestraft einzelne Schwachstellen („Achillesferse“). Ein 0%-Ausfall zieht den Score drastisch nach unten, während ein Modell mit gleichmäßigen 80% überall hoch bleibt.
+        <div class="guide-item" style="border-color: var(--amber);">
+          <strong style="color: var(--amber-text);">📏 Ab wann ist ein Unterschied echt vs. nur Rauschen?</strong>
+          <b>0 bis 2 Prozentpunkte (pp):</b> Meist reines Messrauschen oder Tagesform – praktisch Gleichstand.<br/>
+          <b>2 bis 5 pp:</b> Leichter Vorteil, erst sicher wenn im Paarvergleich <code>Holm p ≤ 0.05</code> steht.<br/>
+          <b>Ab 5–10 pp:</b> Deutlich spürbarer Qualitätsunterschied im Alltag.<br/>
+          <b>Ab 10+ pp:</b> Spürbar andere Leistungsklasse.
         </div>
         <div class="guide-item">
-          <strong>Wilson 95% Konfidenzintervall</strong>
-          Zeigt die statistische Schwankungsbreite der Gesamt-Bestehensrate. Bei 40 Quick-Tasks ist das Intervall breiter als bei 86 Official-Full-Tasks.
+          <strong>🏆 Gesamt-Score (Harmonic vs. Normaler Schnitt)</strong>
+          Der normale Schnitt (<code>Arith.</code>) verzeiht Ausreißer. Der <code>Harmonic</code>-Score ist strenger: Wenn eine KI bei 4 Disziplinen glänzt, aber in einer komplett versagt, zieht das den Gesamtscore stark runter. Wer oben steht, hat keine grobe Schwachstelle.
         </div>
         <div class="guide-item">
-          <strong>Dual Context Ceiling (Aktiv / Max)</strong>
-          Trennt exakt zwischen dem Modell-Training-Limit <code>n_ctx_train</code> (<code>◇ skipped_model</code>) und dem aktiven Server-/VRAM-Deckel (<code>△ skipped_server</code>).
+          <strong>📊 Wilson 95% (Schwankungsbreite / Messgenauigkeit)</strong>
+          Zeigt den Bereich, in dem die „wahre“ Leistung des Modells liegt. Je mehr Aufgaben gelaufen sind (<code>86 Full</code> statt <code>40 Quick</code>), desto schmaler und sicherer ist das Band. Überschneiden sich die Bänder zweier Modelle stark, ist der Vorsprung oft Zufall.
         </div>
         <div class="guide-item">
-          <strong>RULER AUCC-6, Eff. Ctx &amp; Knee</strong>
-          <code>AUCC-6</code> integriert die Leistung logarithmisch über 32k–512k. <code>Eff. Ctx</code> ist das höchste Tier mit durchgehend ≥ 80%. Das <code>Knee</code> markiert den ersten Abfall &gt; 10 pp gegenüber 32k.
+          <strong>📏 RULER Langkontext (32k–512k) &amp; 80%-Grenze</strong>
+          Prüft, ob die KI auch in riesigen Dokumenten (bis zu ~400.000 Wörter) Details findet und verknüpft. Unter <code>80%</code> fängt ein Modell an zu vergessen. <code>Eff. Ctx</code> sagt dir direkt, bis zu welcher Textlänge du der KI blind vertrauen kannst.
         </div>
         <div class="guide-item">
-          <strong>BidiFlip (True-Flip vs. False-Flip)</strong>
-          Jedes Quartett testet Vorwärts (FWD), Rückwärts (INV), Gegenfaktum (CF) und irrelevante Änderung (ISO). Hoher <code>True Flip</code> + niedriger <code>False-Flip</code> = echtes kausales Verständnis.
+          <strong>🧠 BidiFlip (Echtes Verstehen vs. Auswendiglernen)</strong>
+          Dieselbe Logik-Aufgabe wird 4× gestellt: normal (<code>FWD</code>), rückwärts (<code>INV</code>), mit geänderter Ursache (<code>CF</code>) und mit unwichtigem Fülltext (<code>ISO</code>). Guter <code>True Flip</code> + kleiner <code>False-Flip</code> heißt: Die KI denkt wirklich mit, statt nur Muster zu raten.
         </div>
         <div class="guide-item">
-          <strong>One-Shot Modi (Auto vs. Manuell ★)</strong>
-          Das Auto-Gate prüft Kompilierbarkeit &amp; Constraints. Ihre manuelle Bewertung (Optik, Funktion, Kreativität, Treue) kann im Filter oben als <code>Manuell bevorzugt ★</code> oder <code>50:50 Hybrid</code> eingeblendet werden.
+          <strong>🎨 One-Shot Showcase (Auto-Technik vs. Dein Auge ★)</strong>
+          Automatik-Checks prüfen nur „läuft der Code ohne Absturz?“. Ob eine Website, Präsentation oder ein Spiel wirklich gut aussieht und Spaß macht, kannst nur du beurteilen – per Live-Test und manueller Note (<code>★</code>).
         </div>
       </div>
     </details>
 
     <div class="controls">
       <div class="control-field">
-        <label for="group-by">Gruppierung</label>
+        <div class="control-label-row"><label for="group-by">Gruppierung</label><button type="button" class="help-q" data-tip="ctrl_groupby" aria-label="Hilfe zu Gruppierung">?</button></div>
         <select id="group-by">
           <option value="Auto">Auto (+ Reasoning bei Multi-Level)</option>
           <option value="ModelQuant">Modell + Quant</option>
@@ -588,24 +649,24 @@ public static partial class ComparisonHtmlWriter
         </select>
       </div>
       <div class="control-field">
-        <label for="scope-select">Scope</label>
+        <div class="control-label-row"><label for="scope-select">Scope (Lauf-Auswahl)</label><button type="button" class="help-q" data-tip="ctrl_scope" aria-label="Hilfe zu Scope">?</button></div>
         <select id="scope-select">
-          <option value="OfficialComparableOnly">Official Comparable Only</option>
-          <option value="CompleteRuns">Complete Runs (inkl. Quick)</option>
-          <option value="AllRuns">All Runs (inkl. Incomplete)</option>
+          <option value="OfficialComparableOnly">Official Comparable Only (86 Tasks)</option>
+          <option value="CompleteRuns">Complete Runs (inkl. Quick 40)</option>
+          <option value="AllRuns">All Runs (inkl. abgebrochene)</option>
         </select>
       </div>
       <div class="control-field">
-        <label for="agg-select">Aggregation</label>
+        <div class="control-label-row"><label for="agg-select">Aggregation (Mehrfachläufe)</label><button type="button" class="help-q" data-tip="ctrl_agg" aria-label="Hilfe zu Aggregation">?</button></div>
         <select id="agg-select">
-          <option value="Mean">Mean (Mittelwert)</option>
-          <option value="Median">Median</option>
-          <option value="BestRun">Best Run</option>
-          <option value="LatestRun">Latest Run</option>
+          <option value="Mean">Mean (Durchschnitt)</option>
+          <option value="Median">Median (Mitte)</option>
+          <option value="BestRun">Best Run (Bester Lauf)</option>
+          <option value="LatestRun">Latest Run (Neuester Lauf)</option>
         </select>
       </div>
       <div class="control-field">
-        <label for="oneshot-mode">One-Shot Bewertungsmodus</label>
+        <div class="control-label-row"><label for="oneshot-mode">One-Shot Bewertungsmodus</label><button type="button" class="help-q" data-tip="oneshot_mode" aria-label="Hilfe zu One-Shot Modus">?</button></div>
         <select id="oneshot-mode">
           <option value="human_preferred">Manuell bevorzugt ★ (wenn bewertet)</option>
           <option value="hybrid">50:50 Hybrid (Auto + Manuell)</option>
@@ -613,7 +674,7 @@ public static partial class ComparisonHtmlWriter
         </select>
       </div>
       <div class="control-field">
-        <label for="search-input">Filter / Suche</label>
+        <div class="control-label-row"><label for="search-input">Filter / Suche</label><button type="button" class="help-q" data-tip="ctrl_search" aria-label="Hilfe zur Suche">?</button></div>
         <input type="search" id="search-input" placeholder="Modell, Quant, Backend, KV..." />
       </div>
     </div>
@@ -623,18 +684,18 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-leaderboard">
       <div class="sec-head">
         <h2>1. Interaktive Rangliste</h2>
-        <span class="info-chip" data-tip="harmonic">? Warum Harmonic &amp; Wilson CI</span>
+        <button type="button" class="info-chip" data-tip="noise_guide">? Ab wann ist ein Unterschied echt (vs. Rauschen)?</button>
       </div>
-      <p class="section-desc">Klick auf Spaltenköpfe sortiert die Tabelle. Hover über jede Spalte erklärt Formel &amp; Zielwert. Mikro-Balken zeigen die relative Stärke je Säule.</p>
+      <p class="section-desc">Klick auf Spaltenköpfe sortiert die Tabelle. Hover über eine Spalte (oder Klick auf das ?) erklärt in Alltagssprache, wie der Wert entsteht und wann Unterschiede wirklich zählen.</p>
       <div class="table-wrap" id="leaderboard-container"></div>
     </section>
 
     <section class="card" id="sec-profiles">
       <div class="sec-head">
         <h2>2. Fähigkeits-Profile: 5-Säulen-Radar &amp; Harmonic-Strafanalyse</h2>
-        <span class="info-chip" data-tip="arithmetic">? Radar &amp; Achillesferse</span>
+        <button type="button" class="info-chip" data-tip="chart_radar">? Wie lese ich Radar &amp; Harmonic-Gap?</button>
       </div>
-      <p class="section-desc">Links: Stärken-/Schwächen-Profil über alle 5 Säulen. Rechts: Vergleich aller 5 Säulen sowie der Abstand zwischen Arithmetischem Ø und Harmonischem Composite.</p>
+      <p class="section-desc">Links: Das Spinnennetz zeigt auf einen Blick, ob ein Modell ein ausgeglichener Allrounder ist oder irgendwo eine Delle hat. Rechts: Alle 5 Disziplinen im Balkenvergleich samt „Schwächen-Strafe“.</p>
       <div class="chart-grid-2">
         <div class="chart-box" id="radar-container"></div>
         <div class="chart-box" id="pillar-bars-container"></div>
@@ -644,9 +705,9 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-ruler">
       <div class="sec-head">
         <h2>3. RULER Langkontext-Kurven (32k → 64k → 128k → 256k → 420k → 512k)</h2>
-        <span class="info-chip" data-tip="aucc6">? AUCC-6 &amp; Ceiling-Marker</span>
+        <button type="button" class="info-chip" data-tip="chart_ruler_main">? RULER Kurven, 80%-Zone &amp; Marker erklärt</button>
       </div>
-      <p class="section-desc">Glatte Kurvenverläufe über die 6 Kontextstufen mit 80%-Effektivitätsschwelle, 4-Familien-Aufschlüsselung, Lost-in-the-Middle-Tiefe (Q1–Q4) und Prefill/Gen-Durchsatz.</p>
+      <p class="section-desc">Wie gut bleibt die KI bei riesigen Texten (von ~24.000 bis ~400.000 Wörtern)? Alle 4 Detailansichten lassen sich über das ? oben rechts an jeder Grafik einfach erklären.</p>
       <div class="subtabs" id="ruler-view-tabs">
         <button type="button" class="subtab-btn active" data-rview="all">Alle 4 Detailansichten</button>
         <button type="button" class="subtab-btn" data-rview="retention">A: Retention-Hauptkurve</button>
@@ -660,9 +721,9 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-reasoning">
       <div class="sec-head">
         <h2>4. Geschwindigkeit, Thinking-Tokens &amp; Reasoning-Skalierung (off → xhigh)</h2>
-        <span class="info-chip" data-tip="pareto">? Pareto-Frontier &amp; Effizienz</span>
+        <button type="button" class="info-chip" data-tip="pareto">? Pareto-Front, Sweet-Spot &amp; Denkzeit erklärt</button>
       </div>
-      <p class="section-desc">Oben: Tempo (Gen tok/s) vs. Qualität (Harmonic %) sowie Thinking-Token-Verbrauch pro Säule. Unten: Multi-Level Reasoning-Skalierungskurven &amp; ★ Sweet-Spot.</p>
+      <p class="section-desc">Lohnt sich langes Nachdenken wirklich — oder verschwendet die KI nur Zeit? Oben: Tempo vs. Qualität &amp; Denk-Aufwand je Disziplin. Unten: Vergleich aller Reasoning-Stufen mit ★ Sweet-Spot.</p>
       <div class="chart-grid-2" style="margin-bottom: 14px;">
         <div class="chart-box" id="speed-frontier-container"></div>
         <div class="chart-box" id="think-by-pillar-container"></div>
@@ -673,9 +734,9 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-pillars">
       <div class="sec-head">
         <h2>5. Säulen-Tiefenanalyse: Code Hybrid · BFCL Tools · Bidirectional &amp; Perturbation</h2>
-        <span class="info-chip" data-tip="bidi">? Pass@2, Abstention &amp; BidiFlip</span>
+        <button type="button" class="info-chip" data-tip="chart_bidi_detail">? Pass@2, Tool-Calling &amp; BidiFlip einfach erklärt</button>
       </div>
-      <p class="section-desc">Aufschlüsselung nach Programmiersprachen, Pass@1/Pass@2 Self-Repair, Tool-Calling-Kategorien und Quartett-Antwortmatrix (FWD / INV / CF / ISO).</p>
+      <p class="section-desc">Blick unter die Motorhaube: Welche Programmiersprachen sitzen? Wann nutzt die KI Werkzeuge sauber? Und erkennt sie echte Ursache-Wirkung statt auswendig zu lernen?</p>
       <div class="chart-grid-2" style="margin-bottom: 14px;">
         <div class="chart-box" id="code-detail-container"></div>
         <div class="chart-box" id="bfcl-detail-container"></div>
@@ -686,7 +747,7 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-oneshot">
       <div class="sec-head">
         <h2>6. One-Shot Visual Showcase — Testbare Ergebnisse &amp; Manuelle Bewertung (OS-01..OS-06)</h2>
-        <span class="info-chip" data-tip="oneshot">? Test- &amp; Bewertungsablauf</span>
+        <button type="button" class="info-chip" data-tip="oneshot">? Wie bewerte ich die One-Shot Ergebnisse?</button>
       </div>
       <p class="section-desc">Jedes generierte Web-Artefakt (Katzen-Portal, Rube-Goldberg, Keynote, Asteroids, PandaLight RPG) lässt sich direkt im Vollbild-Vorschaufenster testen. Ihre Bewertungen werden in der Desktop-App dauerhaft gespeichert oder können hier als Entwurf exportiert werden.</p>
       <div class="oneshot-toolbar" id="oneshot-toolbar"></div>
@@ -696,9 +757,9 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-paired">
       <div class="sec-head">
         <h2>7. Lean-4 Paarvergleich (Beliebig A vs. B) &amp; 86-Task Diff-Heatmap</h2>
-        <span class="info-chip" data-tip="cliffs">? Cliff's δ &amp; Holm-Bonferroni</span>
+        <button type="button" class="info-chip" data-tip="cliffs">? Wann ist A wirklich besser als B (kein Zufall)?</button>
       </div>
-      <p class="section-desc">Vergleichen Sie zwei beliebige Läufe über identische ausgeführte Aufgaben (ohne Context-Limit-Skips) mit Butterfly-Delta-Grafik und Item-Heatmap.</p>
+      <p class="section-desc">Direktes Duell zweier Läufe über exakt dieselben ausgeführten Aufgaben. Zeigt sofort, wo A gewinnt, wo B gewinnt — und ob der Vorsprung statistisch belastbar oder nur Rauschen ist.</p>
       <div id="paired-section-container"></div>
     </section>
 
@@ -708,6 +769,19 @@ public static partial class ComparisonHtmlWriter
   </div>
 
   <div id="pb-tooltip" role="tooltip" aria-hidden="true"></div>
+
+  <div id="pb-help-modal" role="dialog" aria-modal="true" aria-label="Begriffserklärung">
+    <div class="help-dialog">
+      <div class="help-dialog-head">
+        <h3 id="help-modal-title">Erklärung</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-accent" id="help-all-btn">📚 Alle Begriffe &amp; Grafen</button>
+          <button type="button" class="btn btn-sm btn-primary" id="help-close-btn">✕ Schließen (Esc)</button>
+        </div>
+      </div>
+      <div class="help-dialog-body" id="help-modal-body"></div>
+    </div>
+  </div>
 
   <div id="preview-modal" role="dialog" aria-modal="true" aria-label="One-Shot Live Vorschau">
     <div class="modal-bar">
@@ -741,109 +815,552 @@ public static partial class ComparisonHtmlWriter
     ];
 
     const GLOSSARY = {
+      noise_guide: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Ab wann ist ein Unterschied echt — und was ist nur Rauschen?',
+        how: 'Jeder Benchmark besteht aus endlich vielen Aufgaben (z. B. 86 im Full-Profil). Schon eine einzelne leicht anders formulierte Antwort kann den Score um rund 1–2 Prozentpunkte verschieben.',
+        meaning: 'Nicht jede kleine Differenz in der Rangliste bedeutet, dass ein Modell wirklich schlauer ist. Erst wenn Vorsprung UND Statistik zusammenpassen, spürst du den Unterschied auch im Alltag.',
+        noise: '0–2 pp: Meist Rauschen / Tagesform (praktisch Gleichstand). 2–5 pp: Leichter Trend — im Paarvergleich prüfen, ob Holm p ≤ 0.05 ist. 5–10 pp: Klar spürbarer Unterschied. > 10 pp: Andere Leistungsklasse.',
+        good: 'Faustregel: Erst ab ≥ 5 pp (oder p_Holm ≤ 0.05) als echten Sieger werten.',
+        formula: '1 Aufgabe bei 86 Full-Tasks ≈ 1,16 pp · bei 40 Quick-Tasks ≈ 2,50 pp'
+      },
       harmonic: {
-        title: 'Harmonic Composite (Gesamtwertung)',
-        formula: 'K / Σ(1 / pᵢ)  über 5 Säulen (1:1:1:1:1)',
-        body: 'Das harmonische Mittel gewichtet Schwächen stark: Fällt ein Modell in einer einzigen Säule ab (z. B. BidiFlip oder RULER), sinkt der Gesamtscore deutlich stärker als beim normalen Durchschnitt.',
-        good: 'Ziel: ≥ 80% ohne eingebrochene Säule'
+        cat: 'Allgemein & Rauschen',
+        title: 'Harmonic Composite (Gesamt-Score)',
+        how: 'Alle 5 gleich großen Disziplinen (Code, Langkontext, Tools, One-Shot, Logik/BidiFlip) werden über das harmonische Mittel kombiniert statt einfach zusammengezählt.',
+        meaning: 'Anders als beim normalen Durchschnitt lässt sich ein Totalausfall nicht durch andere Stärken kaschieren. Ein Modell mit 80% überall schlägt ein Modell mit 95/95/95/95/20%. Wer hier oben steht, ist ein verlässlicher Allrounder ohne Achillesferse.',
+        noise: 'Unterschiede unter 2 pp sind meist Messrauschen. Ab ~5 pp Unterschied merkst du im Alltag deutlich, dass das stärkere Modell weniger Schwachstellen hat.',
+        good: 'Ziel: ≥ 80% ohne eingebrochene Einzelsäule.',
+        formula: 'K / Σ(1 / Säuleᵢ)  über alle 5 Säulen (1:1:1:1:1)'
       },
       arithmetic: {
-        title: 'Arithmetic Composite (Durchschnitt)',
-        formula: 'Σ pᵢ / K',
-        body: 'Gleichgewichtetes arithmetisches Mittel aller aktiven Säulen. Der Unterschied zwischen Arithmetisch und Harmonisch zeigt direkt, wie unausgewogen ein Modell über die Disziplinen ist.',
-        good: 'Kleine Differenz zu Harmonic = ausgewogenes Modell'
+        cat: 'Allgemein & Rauschen',
+        title: 'Arithmetischer Durchschnitt (Arith.)',
+        how: 'Einfacher Mittelwert: Alle 5 Säulen-Scores addiert und durch 5 geteilt.',
+        meaning: 'Zeigt die „rohe“ Durchschnittsleistung ohne Schwächen-Strafe. Der Abstand zwischen Arith. und Harmonic (der „Gap“) verrät sofort, wie unausgewogen das Modell ist.',
+        noise: 'Gap < 2 pp: Sehr ausgeglichenes Modell. Gap 3–7 pp: Eine Disziplin hinkt spürbar hinterher. Gap > 10 pp: Deutliche Schwachstelle (im Radar-Chart als Delle sichtbar).',
+        good: 'Möglichst kleiner Abstand zwischen Arith. und Harmonic.',
+        formula: '(Säule₁ + Säule₂ + Säule₃ + Säule₄ + Säule₅) / 5'
       },
       wilson: {
-        title: 'Wilson Score 95% Konfidenzintervall',
-        formula: 'Wilson95(passed, executed)',
-        body: 'Statistischer Vertrauensbereich für die Bestehensquote über alle ausgeführten Tasks. Weniger Tasks (z. B. Quick-Profil) führen zu breiteren Intervallen.',
-        good: 'Schmales Band im oberen Prozentbereich'
+        cat: 'Allgemein & Rauschen',
+        title: 'Wilson 95% Konfidenzintervall (Mess-Unsicherheit)',
+        how: 'Aus „wie viele Aufgaben wurden bestanden“ von „wie vielen Aufgaben insgesamt“ wird ein statistischer Vertrauensbereich berechnet (Wilson-Score-Intervall).',
+        meaning: 'Der wahre Wert des Modells liegt mit 95% Sicherheit innerhalb dieser Spanne (z. B. 72%–86%). Je mehr Aufgaben gelaufen sind (86 Full statt 40 Quick), desto enger und genauer wird der Bereich.',
+        noise: 'Überschneiden sich die Wilson-Bereiche zweier Modelle stark, kann die Reihenfolge reines Messrauschen sein. Berühren sie sich kaum noch, ist der Unterschied sehr wahrscheinlich echt.',
+        good: 'Schmales Band im oberen Prozentbereich (z. B. 82%–90%).',
+        formula: 'Wilson95(bestanden, ausgeführt) bei z = 1,96'
+      },
+      rank: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Rang (#)',
+        how: 'Sortiert alle angezeigten Konfigurationen nach dem Harmonic-Gesamtscore (bei Gleichstand nach Arith. und weniger Thinking-Tokens).',
+        meaning: 'Schneller Überblick über die Reihenfolge. Wichtig: Immer auf den Score-Abstand und das Wilson-Band schauen — Platz #1 mit 78,2% und Platz #2 mit 77,4% liegen praktisch gleichauf!',
+        noise: 'Rangunterschiede bei < 2 pp Abstand im Harmonic-Score sind praktisch Gleichstand.',
+        good: 'Platz #1 mit ≥ 5 pp Vorsprung ist ein klarer Gesamtsieger.',
+        formula: 'Sortierung: Harmonic ↓, Arith. ↓, Think-Tokens ↑'
+      },
+      model_col: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Modellname & Konfiguration',
+        how: 'Name der getesteten KI-Modellfamilie aus deinem lokalen GGUF-Dateinamen bzw. AutoTuner-Katalog.',
+        meaning: 'Hilft dir, verschiedene Modellgrößen (z. B. kleine schnelle 1B–4B-Modelle gegen große 35B-MoE-Modelle) direkt gegenüberzustellen.',
+        noise: 'Vergleiche am besten unter identischen Bedingungen (gleiches Profil Full 86, gleiches Backend) oder schau im Paarvergleich auf exakt gemeinsame Aufgaben.',
+        good: 'Auf Spaltenkopf klicken, um alphabetisch zu sortieren.',
+        formula: 'Modellfamilie + Quantisierung'
+      },
+      quant: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Quantisierung (Quant)',
+        how: 'Gibt an, wie stark die Modellgewichte komprimiert wurden (z. B. BF16/F16 = unkomprimiert, Q8 = kaum Verlust, Q6_K = sehr nah am Original, Q4/IQ3 = stark komprimiert).',
+        meaning: 'Kleinere Quantisierung spart viel VRAM und läuft schneller, kann aber bei schwieriger Logik, Code oder langem Kontext Präzision kosten.',
+        noise: 'Zwischen Q8 und Q6_K liegen oft nur 0–2 pp (Rauschen). Unterhalb Q4 / IQ3 können Einbrüche von 5–15 pp auftreten.',
+        good: 'Q6_K_XL / Q8_0 / BF16 liefern meist maximale Qualität.',
+        formula: 'Bits pro Gewicht (z. B. IQ3_S ≈ 3,5 Bit, Q6_K ≈ 6,5 Bit, Q8 ≈ 8 Bit, BF16 = 16 Bit)'
+      },
+      backend: {
+        cat: 'Allgemein & Rauschen',
+        title: 'GPU-Backend (Vulkan vs. HIP / ROCm)',
+        how: 'Zeigt die genutzte Rechen-Schnittstelle von llama.cpp (z. B. Vulkan oder AMD HIP/ROCm).',
+        meaning: 'Beide berechnen dasselbe Modell, unterscheiden sich aber oft stark in der Geschwindigkeit (tok/s) und minimal in Rundungsdetails bei sehr langen Kontexten.',
+        noise: 'Qualitätsunterschiede zwischen Vulkan und HIP sind meistens ≤ 1–2 pp (Rundungsrauschen). Unterschiede > 4 pp oder starke Tempo-Abweichungen deuten auf einen echten Backend-/Treiber-Effekt hin.',
+        good: 'Bei gleicher Qualität gewinnt das schnellere & stabilere Backend.',
+        formula: 'Erkannt aus AutoTuner-Runtime / llama-server Metadaten'
+      },
+      kv_cache: {
+        cat: 'Allgemein & Rauschen',
+        title: 'KV-Cache-Datentyp (KV)',
+        how: 'Komprimierung des „Kurzzeitgedächtnisses“ (Key/Value-Cache), in dem die KI deinen bisherigen Gesprächs- und Dokumenttext speichert (z. B. f16, q8_0, q4_0).',
+        meaning: 'q8_0 halbiert den Speicherbedarf für lange Texte bei fast null Qualitätsverlust. q4_0 spart noch mehr VRAM für Riesen-Kontexte, kann aber bei Nadel-im-Heuhaufen-Tests (RULER) Details verschwimmen lassen.',
+        noise: 'f16 vs. q8_0 ist fast immer im Rauschen (< 1–2 pp). Bei q4_0 ab 128k+ Kontext auf echte RULER-Einbrüche (> 5 pp) achten.',
+        good: 'q8_0 ist meist der beste Kompromiss aus VRAM und Präzision.',
+        formula: 'llama-server Flags -ctk / -ctv (Key- & Value-Cache)'
+      },
+      reasoning_level: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Reasoning-Effort (Denkaufwand)',
+        how: 'Steuert, wie tief und ausführlich die KI vor der eigentlichen Antwort intern nachdenken darf (von off = direkt antworten über minimal/low/medium/high bis xhigh).',
+        meaning: 'Mehr Nachdenken hilft oft stark bei kniffliger Logik, Code und BidiFlip — macht Antworten aber langsamer und kann bei kleinen Modellen zu Endlos-Grübeln führen.',
+        noise: 'Steigt der Score zwischen zwei Stufen (z. B. medium → high) um weniger als 2 pp bei doppelter Denkzeit, ist das reines Rauschen — die sparsamere Stufe ist dann besser!',
+        good: 'Nutze den ★ Sweet-Spot aus Sektion 4 statt blind „xhigh“.',
+        formula: 'off · minimal · low · medium · high · xhigh · default'
       },
       context: {
-        title: 'Dual Context Ceiling (Aktiv / Modell-Max)',
-        formula: 'min(Server n_ctx, Modell n_ctx_train)',
-        body: 'Unterscheidet ob ein Kontext-Skip durch das Modelltraining (◇ skipped_model) oder den VRAM/Server-Startparameter (△ skipped_server) ausgelöst wurde.',
-        good: 'Aktiv = Max vermeidet künstliche Deckelung'
+        cat: 'Allgemein & Rauschen',
+        title: 'Kontextfenster (Aktiv / Modell-Max)',
+        how: 'Vergleicht das aktuell im Server eingestellte Kontextfenster (n_ctx) mit dem maximalen Kontext, für den das Modell trainiert wurde (n_ctx_train).',
+        meaning: 'Sagt dir, wie viel Text die KI gleichzeitig im Kopf behalten kann (128k ≈ 95.000 Wörter, 512k ≈ 380.000 Wörter, 1024k ≈ ein ganzes Regal Bücher). Ist „Aktiv“ kleiner als „Max“, bremst dein Server-Setting das Modell künstlich aus.',
+        noise: 'Übersprungene Langkontext-Stufen werden exakt getrennt: ◇ = Modell kann nicht mehr, △ = Server/VRAM war zu klein eingestellt.',
+        good: 'Aktiv = Modell-Max (kein künstlicher Deckel).',
+        formula: 'Effektive Obergrenze = min(Server n_ctx, Modell n_ctx_train)'
+      },
+      runs_count: {
+        cat: 'Allgemein & Rauschen',
+        title: 'Anzahl Läufe (Runs)',
+        how: 'Zählt, wie viele gespeicherte Benchmark-Läufe in dieser Tabellenzeile bzw. im gesamten Bericht zusammengefasst sind.',
+        meaning: 'Bei 1 Lauf siehst du das Einzelergebnis. Bei mehreren Wiederholungen (2+) glättet der Durchschnitt Zufallsschwankungen noch besser.',
+        noise: 'Mit jedem weiteren Wiederholungslauf schrumpft das Zufallsrauschen deutlich.',
+        good: 'Gleiches Profil (z. B. Full 86) sorgt für den fairsten Vergleich.',
+        formula: 'Anzahl archivierter Runs in der aktiven Gruppe'
       },
       code: {
-        title: 'Säule 1: Code Hybrid',
-        formula: 'Gewichtetes Mittel (T1..T4), Pass@1=100%, Pass@2=80%',
-        body: '16 Programmieraufgaben (from-scratch & Bugfix-Patches) in Python, TypeScript, C#, Rust und C++20 mit versteckten Unit-Tests und Self-Repair-Runde.',
-        good: '≥ 85% und hoher Pass@1'
+        cat: 'Die 5 Säulen',
+        title: 'Säule 1: Code Hybrid (Programmieren & Reparieren)',
+        how: '16 echte Programmieraufgaben (neu schreiben + fremden Code reparieren) in Python, JavaScript, C#, Rust und C++20 mit versteckten automatischen Tests. Scheitert Versuch 1, bekommt die KI die Fehlermeldung für Versuch 2.',
+        meaning: 'Misst praxisnah, ob das Modell sauberen, lauffähigen Code schreibt — und ob es eigene Bugs nach einer Fehlermeldung eigenständig fixen kann.',
+        noise: '1 einzelne Aufgabe macht hier etwa 6 pp aus! Deshalb erst ab ca. 8–10 pp Unterschied in dieser Einzelsäule von einem echten Vorsprung sprechen.',
+        good: '≥ 80% Gesamtscore und hoher Pass@1 (sitzt sofort beim ersten Mal).',
+        formula: 'Pass@1 = 100%, Pass@2 (repariert) = 80%, gewichtet nach Schwierigkeit T1–T4'
       },
       ruler: {
-        title: 'Säule 2: RULER Langkontext (32k–512k)',
-        formula: 'Log-oktav gewichtetes AUCC über MK-NIAH, MV-HOP, FREQ-AGG, QA-SYNTH',
-        body: 'Misst echtes Langkontext-Verständnis statt bloßes Token-Durchleiten. Unter 80% gilt ein Kontextbereich nicht mehr als verlässlich nutzbar.',
-        good: 'Eff. Ctx ≥ 128k, kein frühes Knee'
+        cat: 'Die 5 Säulen',
+        title: 'Säule 2: RULER Langkontext (32k bis 512k)',
+        how: 'Testet 4 verschiedene Gedächtnis-Fähigkeiten (Fakten finden, Ketten verfolgen, Häufigkeiten zählen, Infos verknüpfen) über 6 Textlängen von 32k bis 512k Tokens.',
+        meaning: 'Viele KIs werben mit „256k“ oder „1 Mio Kontext“, vergessen aber ab 64k die Hälfte. RULER zeigt schonungslos, bis zu welcher Länge die KI wirklich zuverlässig bleibt.',
+        noise: 'Unterschiede von 2–3 pp sind normales Rauschen. Ein Abfall um > 10 pp ab einer bestimmten Textlänge (das „Knee“) ist dagegen ein echtes Gedächtnis-Limit.',
+        good: '≥ 80% über alle genutzten Kontextstufen, kein frühes „Knee“.',
+        formula: 'Logarithmisch gewichtete Fläche unter der 32k–512k Kurve (AUCC-6)'
       },
       aucc6: {
-        title: 'RULER AUCC-6 & Degradation Knee',
-        formula: 'Trapez-Fläche über Log2(32k..512k) / 800',
-        body: 'Fasst die gesamte RULER-Kurve in einer Zahl zusammen. Das Knee markiert das erste Tier mit > 10 pp Abfall gegenüber dem 32k-Startwert.',
-        good: 'Hohe AUCC-6 + Knee = "keins"'
+        cat: 'Die 5 Säulen',
+        title: 'RULER AUCC-6 & Abknickpunkt (Knee)',
+        how: 'Berechnet die Fläche unter der gesamten Langkontext-Kurve (32k → 512k). Jeder Verdopplungsschritt zählt gleich viel. „Knee“ markiert die erste Textlänge, ab der die Genauigkeit um mehr als 10 pp unter den 32k-Startwert fällt.',
+        meaning: 'Eine einzige Zahl für die gesamte Ausdauer im Langkontext: 100% heißt perfekte Erinnerung bis 512k; 40% heißt, das Modell bricht früh ein oder kann lange Stufen gar nicht laden.',
+        noise: 'Kleine Modelle mit nur 128k Kontext haben automatisch eine niedrigere AUCC-6 (weil 256k–512k als 0% zählen). Vergleiche sie in Sektion 3 direkt auf den gemeinsamen Stufen (32k–128k)!',
+        good: 'Hohe AUCC-6 und Knee = „keins“.',
+        formula: 'Trapez-Integral über log₂(32k..512k) normiert auf 0–100%'
       },
       effctx: {
-        title: 'Effektiver Kontext (≥ 80%-Grenze)',
-        formula: 'max { L | alle Stufen ≤ L ≥ 80% }',
-        body: 'Bis zu welcher Token-Länge das Modell verlässlich mindestens 80% auf allen Stufen hält.',
-        good: 'So nah wie möglich am Server-/Modell-Maximum'
+        cat: 'Die 5 Säulen',
+        title: 'Effektiver Kontext (Eff. Ctx ≥ 80%)',
+        how: 'Sucht die größte Kontextlänge, bis zu der das Modell auf ALLEN Stufen durchgehend mindestens 80% Genauigkeit hält.',
+        meaning: 'Deine praxistaugliche „Sicherheits-Grenze“: Wenn hier 128k steht, kannst du PDFs/Codebasen bis ~128k Tokens reinwerfen und dich auf die Antworten verlassen.',
+        noise: 'Kein Rauschen, sondern eine harte Stufen-Grenze (32k, 64k, 128k, 256k, 420k, 512k). Fällt ein Wert knapp auf 79% statt 81%, springt Eff. Ctx eine Stufe runter — in der RULER-Kurve siehst du sofort, ob es knapp oder ein echter Absturz war.',
+        good: 'Möglichst nah am maximalen Kontext des Modells.',
+        formula: 'max { L | alle gemessenen Stufen ≤ L erreichen ≥ 80% }'
       },
       bfcl: {
-        title: 'Säule 3: BFCL Tool Calling',
-        formula: 'Native/Fallback Tool-Calls + F1 Parallel + Abstention + Sandbox',
-        body: 'Prüft Funktionsaufrufe über 6 Kategorien (CAT-1..CAT-6) inklusive korrekter Verweigerung bei fehlenden Parametern (Abstention) und Multi-Turn-State.',
-        good: '100% Abstention & 0 kritische Verstöße'
+        cat: 'Die 5 Säulen',
+        title: 'Säule 3: BFCL Tool Calling (Werkzeug-Nutzung)',
+        how: '24 Tests in 6 Kategorien (CAT-1 bis CAT-6): einfache Funktionsaufrufe, mehrere Tools parallel, mehrschrittige Abläufe und Fälle, in denen Infos fehlen (Abstention).',
+        meaning: 'Entscheidend für KI-Agenten, Coding-Assistenten und Automationen: Ruft die KI das richtige Werkzeug mit den exakten Parametern auf — und fragt sie ehrlich nach, wenn Daten fehlen, statt etwas zu erfinden?',
+        noise: '1 Aufgabe ≈ 4,2 pp. Unterschiede unter 4–5 pp sind noch im Schwankungsbereich; ab ~8 pp Unterschied arbeitet ein Modell als Agent spürbar zuverlässiger.',
+        good: '≥ 85%, möglichst viele „Native“ Tool-Calls und 100% Abstention.',
+        formula: '24 Aufgaben über CAT-1..CAT-6 inkl. Sandbox-Zustandsprüfung'
       },
       oneshot: {
-        title: 'Säule 4: One-Shot Repo (OS-01..OS-06)',
-        formula: 'Auto-Gate (Compiliert + Checks) / Manuell ★ / 50:50 Hybrid',
-        body: 'Sechs komplexe Bau-Aufgaben: Katzen-Portal, Rube-Goldberg-Physik, 12-Slide Keynote, Asteroids, C++20 3D Skate & PandaLight RPG. Oben umschaltbar zwischen Auto-Gate und Ihrer manuellen Bewertung.',
-        good: 'Technik-Gate + hohe visuelle/spielerische Note ★'
+        cat: 'Die 5 Säulen',
+        title: 'Säule 4: One-Shot Repo (6 komplette Bau-Projekte)',
+        how: 'Die KI baut 6 vollständige Mini-Apps in einem einzigen Durchgang: Katzen-Website, Rube-Goldberg-Physik, 12-Folien-Keynote, Asteroids-Spiel, 3D-Skate-Game (C++20) und PandaLight RPG. Erst prüft das Auto-Gate (läuft es fehlerfrei?), danach kannst DU selbst spielen und 0–10 Punkte vergeben.',
+        meaning: 'Zeigt echte Kreativität, Geschmack und Bau-Kompetenz: Ein Programm kann technisch kompilieren (Auto-Gate 100%) und trotzdem hässlich oder unspielbar sein — genau dafür gibt es die Live-Vorschau und deine ★-Note!',
+        noise: 'Bei 6 großen Projekten verändert 1 Projekt die Säule um ~16,7 pp! Deshalb immer die einzelnen Karten & Live-Previews ansehen, statt nur auf die Gesamtzahl zu schauen.',
+        good: 'Technisch lauffähig UND hohe persönliche ★-Note in Optik, Funktion, Kreativität & Treue.',
+        formula: 'Auto-Gate (Kompilierung + Checks) oder deine 4×0..10 ★-Bewertung'
+      },
+      oneshot_mode: {
+        cat: 'Filter & Steuerung',
+        title: 'One-Shot Bewertungsmodus (Manuell ★ vs. Auto)',
+        how: 'Bestimmt, welche Punktzahl für Säule 4 in Rangliste, Radar und Gesamtscore einfließt: deine manuelle Bewertung (Manuell bevorzugt ★), eine 50:50-Mischung (Hybrid) oder nur der automatische Technik-Check.',
+        meaning: 'Du entscheidest, ob der Gesamt-Score auch echte visuelle/spielerische Qualität abbildet oder rein technische Funktion.',
+        noise: 'Bewertest du nur ein einzelnes Modell manuell und ein anderes nicht, vergleiche fairerweise im selben Modus (z. B. beide manuell bewertet oder beide auf „Auto“).',
+        good: '„Manuell bevorzugt ★“ sobald du die Live-Ergebnisse selbst getestet hast.',
+        formula: 'Schaltet live zwischen Auto-Gate, 50:50 Hybrid und Manuell ★ um'
       },
       bidi: {
-        title: 'Säule 5: BidiFlip (Bidirektional & Perturbation)',
-        formula: 'FWD-Gated: 20% FWD + 30% INV + 30% CF + 20% ISO',
-        body: 'Erkennt Auswendiglernen: Ein Quartett zählt nur, wenn die Vorwärtsfrage (FWD) stimmt, und misst Umkehrschluss (INV), kausale Sensitivität (True Flip) und Stabilität gegen irrelevantes Rauschen (ISO).',
-        good: 'Hoher True-Flip (≥90%) + False-Flip nahe 0%'
+        cat: 'Die 5 Säulen',
+        title: 'Säule 5: BidiFlip (Echtes Verstehen vs. Auswendiglernen)',
+        how: '16 Logik-Quartette (je 4 verwandte Fragen): 1. Vorwärts (FWD), 2. Rückwärts (INV), 3. Ursache geändert → Antwort muss wechseln (CF), 4. Unwichtiger Fülltext geändert → Antwort muss gleich bleiben (ISO).',
+        meaning: 'Entlarvt „Papageien-KIs“, die nur Muster aus dem Training abspulen. Wenn schon FWD falsch ist, gibt es 0 Punkte für das Quartett — geratene Zufallstreffer werden so ausgeschlossen.',
+        noise: '1 Quartett ≈ 6,25 pp. Ab ca. 8–10 pp Unterschied merkst du klar, welches Modell logische Zusammenhänge wirklich durchdringt.',
+        good: '≥ 75% BidiFlip, True-Flip ≥ 90% und False-Flip möglichst nahe 0%.',
+        formula: 'FWD-Gated: nur wenn FWD stimmt → 20% FWD + 30% INV + 30% CF + 20% ISO'
       },
       trueflip: {
+        cat: 'Die 5 Säulen',
         title: 'Cond. True Flip-Rate (CF | FWD)',
-        formula: 'P(CF korrekt | FWD korrekt)',
-        body: 'Wie oft passt das Modell seine Antwort korrekt an, wenn eine lasttragende Bedingung im Problem gezielt geändert wird.',
-        good: '100% = echtes kausales Schlussfolgern'
+        how: 'Betrachtet alle Aufgaben, bei denen die Grundfrage (FWD) richtig war, und zählt: Wie oft ändert die KI ihre Antwort korrekt, wenn eine entscheidende Bedingung umgedreht wird?',
+        meaning: 'Prüft echtes Ursache-Wirkung-Denken. Ein niedriger Wert bedeutet, die KI klebt stur an auswendig gelernten Standard-Antworten, selbst wenn die Aufgabe geändert wurde.',
+        noise: 'Abhängig von der Zahl richtiger FWD-Aufgaben: Bei 10–16 Aufgaben entspricht 1 Aufgabe ca. 6–10 pp.',
+        good: '90–100% = echtes kausales Mitdenken.',
+        formula: 'P(Gegenfaktum CF korrekt | Grundfrage FWD korrekt)'
       },
       falseflip: {
+        cat: 'Die 5 Säulen',
         title: 'Cond. False-Flip Rate (!ISO | FWD)',
-        formula: 'P(ISO falsch | FWD korrekt)',
-        body: 'Wie oft lässt sich das Modell durch irrelevante Umbenennungen oder Fülltext aus der Ruhe bringen und ändert eine eigentlich korrekte Antwort fälschlich.',
-        good: '0% = maximale Robustheit'
+        how: 'Betrachtet alle richtig gelösten Grundfragen (FWD) und misst: Wie oft kippt die KI fälschlich auf eine andere Antwort um, obwohl nur bedeutungslose Namen oder Füllwörter getauscht wurden?',
+        meaning: 'Misst die Nervenstärke und Robustheit. Ein hoher False-Flip-Wert (rot markiert) warnt davor, dass das Modell durch kleine Umformulierungen im Prompt leicht aus der Bahn geworfen wird.',
+        noise: 'Hier ist NIEDRIGER besser! 0–10% ist sehr stabil; ab > 15% zeigt das Modell deutliche Anfälligkeit für Prompt-Rauschen.',
+        good: '0% = felsenfeste Antwort-Stabilität.',
+        formula: 'P(Isomorphie ISO falsch | Grundfrage FWD korrekt) — niedriger ist besser!'
+      },
+      bidi_fullpass: {
+        cat: 'Die 5 Säulen',
+        title: 'Full Pass (Komplett gelöste Quartette)',
+        how: 'Anzahl der Aufgaben-Quartette, bei denen alle 4 Varianten (FWD, INV, CF UND ISO) fehlerfrei gelöst wurden.',
+        meaning: 'Das strengste Qualitätsmaß für logische Konsistenz: Ein „Full Pass“ bedeutet, das Modell hat das Problem in jede Richtung komplett verstanden.',
+        noise: 'Ein Unterschied von 1 Quartett ist oft Zufall; ab 3+ Quartetten Vorsprung zeigt ein Modell klar stabilere Logik.',
+        good: 'Möglichst nah an 16/16 (Full) bzw. 8/8 (Quick).',
+        formula: 'Anzahl Quartette mit FWD ∧ INV ∧ CF ∧ ISO = PASS'
+      },
+      bidi_canonfwd: {
+        cat: 'Die 5 Säulen',
+        title: 'Canon. Fwd (Vorwärts-Grundgenauigkeit)',
+        how: 'Anteil der richtig gelösten normalen Ausgangsfragen (FWD) vor dem Test auf Umkehrung oder Störung.',
+        meaning: 'Das Fundament: Wie gut löst die KI die Logik-Aufgabe im Normalzustand? Wer hier schon scheitert, bekommt auch im restlichen Quartett keine Punkte.',
+        noise: '1 Aufgabe = 6,25 pp (Full) bzw. 12,5 pp (Quick).',
+        good: '≥ 85% als solides Fundament.',
+        formula: 'Korrekte FWD-Items / Gesamt-Quartette'
+      },
+      bidi_condbidi: {
+        cat: 'Die 5 Säulen',
+        title: 'Cond. Bidi (Umkehrschluss INV | FWD)',
+        how: 'Wie oft löst die KI die umgekehrte Fragestellung (INV), wenn sie die Vorwärtsfrage (FWD) bereits richtig beantwortet hat?',
+        meaning: 'Testet den „Reversal Curse“: Viele KIs wissen „A führt zu B“, können aber rückwärts („was führte zu B?“) nicht schließen.',
+        noise: 'Ab ca. 10 pp Unterschied zeigt ein Modell klar besseres Rückwärts-Denken.',
+        good: '≥ 85% = kaum Reversal-Curse.',
+        formula: 'P(INV korrekt | FWD korrekt)'
+      },
+      bidi_condinv: {
+        cat: 'Die 5 Säulen',
+        title: 'Cond. Invariance (Stabilität ISO | FWD)',
+        how: 'Das positive Gegenstück zur False-Flip-Rate (100% − False-Flip): Wie oft bleibt die Antwort bei irrelevanten Änderungen stabil richtig?',
+        meaning: 'Je höher, desto weniger lässt sich die KI von Nebensächlichkeiten ablenken.',
+        noise: 'Ab ~10 pp Unterschied spürbar stabileres Verhalten bei unaufgeräumten Prompts.',
+        good: '90–100% = lässt sich nicht ablenken.',
+        formula: 'P(ISO korrekt | FWD korrekt) = 100% − Cond. False-Flip'
+      },
+      bidi_grounded: {
+        cat: 'Die 5 Säulen',
+        title: 'Grounded Bidi (FWD & INV gleichzeitig korrekt)',
+        how: 'Anteil aller Quartette, bei denen sowohl die Vorwärts- als auch die Rückwärtsfrage beide richtig gelöst wurden.',
+        meaning: 'Strenger als Cond. Bidi, weil es nicht nur auf die ohnehin gelösten Aufgaben schaut, sondern auf alle Aufgaben insgesamt.',
+        noise: 'Ab ~8–10 pp Unterschied ein klares Plus bei bidirektionaler Logik.',
+        good: '≥ 75% über alle Domänen.',
+        formula: 'Anzahl(FWD ∧ INV korrekt) / Gesamt-Quartette'
       },
       thinktok: {
-        title: 'Thinking Tokens / Aufgabe',
-        formula: 'Σ geschätzte Reasoning-Tokens / ausgeführte Items',
-        body: 'Durchschnittliche Länge der internen Gedankenkette (<think>). Mehr Thinking erhöht oft die Genauigkeit, verlängert aber die Antwortzeit.',
-        good: 'Sweet-Spot ★ = minimaler Token-Einsatz für ≥98% Peak'
+        cat: 'Speed & Reasoning',
+        title: 'Thinking Tokens / Aufgabe (Grübel-Länge)',
+        how: 'Durchschnittliche Anzahl an internen „Gedanken-Tokens“ (<think>...</think>), die das Modell pro Aufgabe erzeugt, bevor es die eigentliche Antwort schreibt.',
+        meaning: 'Zeigt den Denkaufwand und die Wartezeit: 500 Think-Tokens dauern wenige Sekunden, 8.000 Think-Tokens können Minuten kosten.',
+        noise: 'Mehr Thinking-Tokens sind NICHT automatisch besser! Wenn 4× so viele Tokens weniger als 2 pp Zusatz-Score bringen, grübelt das Modell im Kreis.',
+        good: 'So wenig wie nötig für ≥ 98% der Maximal-Qualität (★ Sweet-Spot).',
+        formula: 'Σ geschätzte Reasoning-Tokens / ausgeführte Aufgaben'
+      },
+      think_share: {
+        cat: 'Speed & Reasoning',
+        title: 'Think-Anteil (Share %)',
+        how: 'Welcher Prozentteil der gesamten generierten Textmenge aus internem Nachdenken bestand (Rest = sichtbare Endantwort).',
+        meaning: 'Bei 85% Share verbringt die KI fast die gesamte Rechenzeit mit internem Grübeln und schreibt nur kurz die Antwort.',
+        noise: 'Ein hoher Share ist bei schweren Logik-Aufgaben normal — problematisch wird er erst zusammen mit Loops oder Abbrüchen (Trunc).',
+        good: 'Ausgewogen; bei einfachen Aufgaben idealerweise niedrig.',
+        formula: 'Thinking-Tokens / (Thinking-Tokens + Antwort-Tokens)'
+      },
+      think_efficiency: {
+        cat: 'Speed & Reasoning',
+        title: 'Effizienz (bps pro 1k Think-Tokens)',
+        how: 'Teilt den erreichten Harmonic-Score (in Basispunkten, 100 bps = 1%) durch die Tausender-Anzahl an Thinking-Tokens.',
+        meaning: 'Zeigt die „Intelligenz pro Rechenzeit“: Wie viel Qualität bekommst du pro 1.000 gedachten Tokens zurück?',
+        noise: 'Bei „off“ (0 Think-Tokens) naturgemäß nicht sinnvoll vergleichbar — am besten zwischen low, medium, high und xhigh vergleichen.',
+        good: 'Höher = mehr Ergebnis bei kürzerer Wartezeit.',
+        formula: 'Harmonic-Score (bps) / (Ø Think-Tokens / 1000)'
+      },
+      loops_trunc: {
+        cat: 'Speed & Reasoning',
+        title: 'Loops / Abbrüche (Trunc)',
+        how: 'Zählt zwei typische Pannen beim Nachdenken: „Loops“ = die KI wiederholt denselben Gedanken in einer Endlosschleife; „Trunc“ = das Token-Limit wurde mitten im Nachdenken erreicht, ohne je eine Endantwort zu geben.',
+        meaning: 'Ein kritisches Warnsignal für den Alltag! Wenn ein Modell bei „xhigh“ viele Loops/Truncs hat, bleibt es im Chat oft hängen oder liefert leere Antworten.',
+        noise: 'Schon 1–2 Loops sind ein Hinweis; ab 3+ Loops/Truncs ist diese Reasoning-Stufe für dieses Modell im Alltag unpraktisch.',
+        good: 'Ideal: 0 / 0 (keine Schleifen, keine Abbrüche).',
+        formula: 'Anzahl erkannter Denk-Schleifen / Abbrüche im <think>-Block'
       },
       toks: {
-        title: 'Generierungs-Speed (Gen tok/s)',
-        formula: 'Mittelwert Dekodier-Durchsatz über ausgeführte Items',
-        body: 'Praktische Antwortgeschwindigkeit auf Ihrer lokalen GPU/Backend-Konfiguration.',
-        good: 'Höher = flüssigere Interaktion & kürzere Läufe'
+        cat: 'Speed & Reasoning',
+        title: 'Antwort-Tempo (Gen tok/s)',
+        how: 'Durchschnittliche Schreibgeschwindigkeit in Tokens pro Sekunde (1 Token ≈ ¾ eines deutschen Wortes) beim Generieren der Antwort.',
+        meaning: 'Bestimmt direkt das Nutzungsgefühl: 10 tok/s ≈ gemütliches Lesetempo, 30–60 tok/s = sehr flüssig, 100+ tok/s = blitzschnell.',
+        noise: 'Schwankungen unter ±5% sind normale GPU-/Hintergrund-Toleranz. Ab ~15% Unterschied spürst du das höhere Tempo deutlich (z. B. Vulkan vs. HIP).',
+        good: 'Höher = flüssigeres Arbeiten & schnellere Denkphasen.',
+        formula: 'Mittelwert Dekodier-Durchsatz (Tokens/Sekunde) über ausgeführte Aufgaben'
       },
       pareto: {
+        cat: 'Speed & Reasoning',
         title: 'Pareto-Optimal & ★ Sweet-Spot',
-        formula: 'Min(Think-Tok/Item), Max(Harmonic %)',
-        body: 'Ein Reasoning-Level liegt auf der Pareto-Front, wenn kein anderes Level bei weniger Thinking-Tokens einen höheren Score erzielt. ★ Sweet-Spot ist das sparsamste Pareto-Level innerhalb 2 pp vom Maximum.',
-        good: '★ Sweet-Spot spart oft >50% Rechenzeit ohne Qualitätsverlust'
+        how: 'Vergleicht alle Reasoning-Stufen desselben Modells nach Tempo/Tokens (weniger = besser) und Qualität (höher = besser). Alle nicht-dominierten Stufen bilden die „Pareto-Front“. Der ★ Sweet-Spot ist die sparsamste Stufe innerhalb von 2 pp unter dem absoluten Maximum.',
+        meaning: 'Dein Alltags-Kaufberater für die richtige Einstellung: Der ★ Sweet-Spot holt praktisch die volle Intelligenz heraus, spart aber oft 50–80% Wartezeit gegenüber „xhigh“.',
+        noise: 'Da < 2 pp Unterschied ohnehin meist im Rauschen liegen, wählt der Sweet-Spot bewusst die schnellere Stufe statt einer minimal höheren, aber trägen Einstellung.',
+        good: '★ Sweet-Spot = beste Einstellung für den täglichen Einsatz.',
+        formula: 'Pareto: keine Stufe ist gleichzeitig sparsamer UND genauer · Sweet-Spot: min Think bei Score ≥ Peak − 2 pp'
+      },
+      delta_pp: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'Differenz in Prozentpunkten (Δ / pp)',
+        how: 'Einfache Differenz: Wert A minus Wert B in Prozentpunkten (z. B. 82% − 76% = +6,0 pp). Positiv (+) heißt A ist vorne, negativ (−) heißt B ist vorne.',
+        meaning: 'Direkt ablesbarer Abstand zwischen zwei Modellen oder Einstellungen.',
+        noise: '±0–2 pp: Meist Rauschen. ±2–5 pp: Leichter Trend (Signifikanz prüfen!). Ab ±5 pp: Praktisch relevanter Unterschied. Ab ±10 pp: Klar andere Klasse.',
+        good: 'Immer zusammen mit Holm p und Cliff’s δ betrachten!',
+        formula: 'Diff (pp) = Score_A (%) − Score_B (%)'
       },
       cliffs: {
-        title: "Cliff's Delta δ & Holm-Bonferroni p",
-        formula: 'δ ∈ [-1, +1], Holm-korrigierter Exact Sign Test',
-        body: "Nicht-parametrische Effektstärke (|δ|<0.147 vernachlässigbar, <0.33 klein, <0.474 mittel, ≥0.474 groß) und korrigierter Signifikanzwert über exakt gepaarte Items.",
-        good: 'p_Holm ≤ 0.05 belegt signifikanten Unterschied'
+        cat: 'Statistik & Paarvergleich',
+        title: "Cliff's Delta (δ) & Holm-Bonferroni p-Wert",
+        how: 'Zwei strenge Statistik-Checks für das Duell A vs. B über exakt dieselben Aufgaben: „Holm p“ prüft, wie wahrscheinlich der Vorsprung reiner Zufall wäre; „Cliff’s δ“ misst, wie groß der Unterschied in der Praxis ausfällt.',
+        meaning: 'Die ultimative Rausch-Bremse! Selbst wenn A um 4 pp vorne liegt, schützt dich dieser Test vor Fehlurteilen bei wenigen Aufgaben.',
+        noise: 'Holm p > 0.05 = Unterschied könnte Zufall/Rauschen sein! Erst bei Holm p ≤ 0.05 (★) gilt der Unterschied als statistisch gesichert. Effektgröße |δ|: < 0.147 winzig/Rauschen, 0.147–0.33 klein, 0.33–0.474 mittel, ≥ 0.474 groß.',
+        good: 'Sicherer Sieger = p_Holm ≤ 0.05 UND |δ| ≥ 0.33.',
+        formula: 'δ ∈ [-1, +1] nicht-parametrisch · Exact Sign Test mit Holm-Bonferroni-Korrektur (Lean-4 verifiziert)'
+      },
+      sign_p: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'Sign p (Exakter Vorzeichentest)',
+        how: 'Zählt nur die Aufgaben mit unterschiedlichem Ergebnis (Siege A vs. Siege B) und berechnet exakt, wie wahrscheinlich diese Verteilung beim Münzwurf (Zufall) wäre.',
+        meaning: 'Ein kleines p (z. B. 0.01 = 1% Zufallschance) spricht stark gegen Zufall. Ein großes p (z. B. 0.60) heißt: genauso gut hätte man eine Münze werfen können.',
+        noise: 'p > 0.05 = nicht signifikant (Rauschen möglich). Für die 5 Einzelsäulen zusätzlich „Holm p“ beachten, da bei 5 Vergleichen gleichzeitig strenger korrigiert wird.',
+        good: 'p ≤ 0.05 = wahrscheinlich kein Zufall.',
+        formula: 'Zweiseitiger exakter Binomialtest auf (Wins_A, Wins_B)'
+      },
+      holm_p: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'Holm p (Korrigierter Signifikanzwert)',
+        how: 'Passt den Sign-p-Wert nach der Holm-Bonferroni-Methode an, weil gleichzeitig 5 Säulen verglichen werden (verhindert „Zufallstreffer durch Mehrfachtesten“).',
+        meaning: 'Noch verlässlicher als der einfache p-Wert: Wenn hier ≤ 0.05 (★) steht, ist der Vorsprung in dieser Säule wirklich belastbar.',
+        noise: 'Holm p > 0.05 = trotz optischem Balkenunterschied noch nicht statistisch bewiesen (Rauschen möglich). Holm p ≤ 0.05 (★) = statistisch belastbarer Unterschied.',
+        good: '≤ 0.05 (mit ★ markiert) = echter Unterschied.',
+        formula: 'Holm-Bonferroni Step-Down Adjustierung über alle 5 Säulen'
+      },
+      shared_items: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'Shared (Skip) — Gemeinsame Aufgaben',
+        how: 'Zählt, wie viele identische Aufgaben von BEIDEN Läufen A und B tatsächlich ausgeführt wurden. Aufgaben, die wegen Kontextlimit übersprungen wurden, stehen in Klammern („skip“) und verzerren den Direktvergleich nicht.',
+        meaning: 'Garantiert Fairness: Im Paarvergleich werden wirklich nur Äpfel mit Äpfeln verglichen.',
+        noise: 'Je höher „Shared“, desto vertrauenswürdiger die Statistik (86 Tasks sind viel aussagekräftiger als 20 Tasks).',
+        good: 'Möglichst viele gemeinsame Aufgaben und 0 Skips.',
+        formula: 'Identische Item-IDs mit executed(A) ∧ executed(B)'
+      },
+      wlt: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'W / L / T (Siege A / Siege B / Gleichstand)',
+        how: 'Direkte Bilanz Aufgabe für Aufgabe: W = Aufgaben wo A besser abschnitt, L = wo B besser war, T = exakt gleiches Ergebnis.',
+        meaning: 'Oft aufschlussreicher als der bloße Mittelwert: „18 / 2 / 66“ ist ein dominanter Sieg; „10 / 9 / 67“ zeigt ein Kopf-an-Kopf-Rennen, bei dem mal A und mal B die Nase vorn hat.',
+        noise: 'Sind Siege A und Siege B fast ausgeglichen (z. B. 6 vs. 5), liegt sehr wahrscheinlich Rauschen vor.',
+        good: 'Klare Einseitigkeit (z. B. 12 / 1) bestätigt einen echten Vorteil.',
+        formula: 'Wins_A / Wins_B / Ties über alle gemeinsamen Aufgaben'
+      },
+      ctrl_groupby: {
+        cat: 'Filter & Steuerung',
+        title: 'Gruppierung der Tabellenzeilen',
+        how: 'Legt fest, welche Läufe zu einer Zeile zusammengefasst werden (z. B. getrennt nach Reasoning-Stufe, nach Backend Vulkan vs. HIP, nach KV-Cache oder als komplette Einzelkonfiguration).',
+        meaning: 'Wähle „Modell + Quant + Backend“, um Vulkan vs. HIP direkt untereinander zu sehen, oder „Vollkonfiguration“, um jede Kombination separat zu vergleichen.',
+        noise: 'Im Modus „Modell + Quant“ werden unterschiedliche Backends/Reasoning-Stufen gemittelt — für saubere Vergleiche besser „Auto“ oder „Vollkonfiguration“ nutzen.',
+        good: '„Vollkonfiguration“ zeigt jede getestete Einstellung einzeln.',
+        formula: 'Gruppierungsschlüssel der Rangliste & Diagramme'
+      },
+      ctrl_scope: {
+        cat: 'Filter & Steuerung',
+        title: 'Scope (Welche Läufe werden einbezogen?)',
+        how: 'Filtert die Datenbasis: „Official Comparable Only“ zeigt nur vollständige 86-Task-Läufe, „Complete Runs“ schließt Quick-40-Läufe ein, „All Runs“ zeigt auch abgebrochene Tests.',
+        meaning: 'Verhindert schiefe Vergleiche zwischen halben Testläufen und vollständigen Benchmarks.',
+        noise: 'Quick-Läufe (40 Tasks) haben breitere Mess-Unsicherheit als Full-Läufe (86 Tasks). Für finale Vergleiche „Official Comparable Only“ wählen.',
+        good: '„Official Comparable Only“ für fairen 1:1-Vergleich.',
+        formula: 'Filter auf Vollständigkeit & Profil-Kompatibilität'
+      },
+      ctrl_agg: {
+        cat: 'Filter & Steuerung',
+        title: 'Aggregation bei Mehrfachläufen',
+        how: 'Bestimmt bei mehreren Läufen derselben Gruppe, ob der Durchschnitt (Mean), der mittlere Wert (Median), der beste Lauf (Best Run) oder der neueste Lauf (Latest) angezeigt wird.',
+        meaning: '„Mean“ ist am fairsten gegen Zufallsschwankungen; „Best Run“ zeigt das Potenzial; „Latest“ zeigt deinen aktuellsten Stand.',
+        noise: '„Best Run“ kann Messrauschen nach oben beschönigen — für ehrliche Vergleiche „Mean“ oder „Median“ belassen.',
+        good: 'Standard „Mean (Durchschnitt)“.',
+        formula: 'Aggregationsfunktion über Runs innerhalb einer Gruppe'
+      },
+      ctrl_search: {
+        cat: 'Filter & Steuerung',
+        title: 'Filter / Suche',
+        how: 'Filtert live nach beliebigen Stichworten im Modellnamen, Quant, Backend („vulkan“ / „hip“), KV-Cache („q8_0“) oder Reasoning-Level („high“).',
+        meaning: 'Blendet irrelevante Läufe aus, damit Rangliste und Diagramme übersichtlich bleiben (z. B. einfach „hip“ oder „qwen4“ eintippen).',
+        noise: 'Gilt nur für die Anzeige — es werden keine Daten gelöscht.',
+        good: 'Schnellfokus auf einzelne Modelle oder Backends.',
+        formula: 'Textsuche über Modell · Quant · Backend · KV · Reasoning'
+      },
+      chart_radar: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: 5-Säulen Stärken-/Schwächen-Radar',
+        how: 'Jede der 5 Ecken steht für eine Benchmark-Säule (0% im Zentrum, 100% ganz außen). Die farbige Fläche verbindet alle 5 Werte eines Modells.',
+        meaning: 'Auf einen Blick erkennst du das „Charakterprofil“ einer KI: Ein großes, rundes Fünfeck ist ein echter Alleskönner. Eine tiefe Delle nach innen zeigt sofort die Schwachstelle (z. B. schwacher Langkontext oder schwaches BidiFlip).',
+        noise: 'Minimale Verschiebungen um 1–2 mm (≤ 3 pp) sind optisches Rauschen. Erst klar eingedrückte Ecken (≥ 10 pp Abstand) zeigen echte Charakterunterschiede.',
+        good: 'Großes, möglichst gleichmäßig volles Fünfeck.',
+        formula: 'Top-5 Konfigurationen auf 5 Achsen (0–100%)'
+      },
+      chart_pillar_bars: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Säulenvergleich & Harmonic-Strafe (Gap)',
+        how: 'Zeigt pro Modell 5 farbige Balken (je einen pro Säule) direkt untereinander. Links steht „Gap −X pp“ = wie stark das Harmonische Mittel den Schnitt wegen einer Schwäche abwertet.',
+        meaning: 'Ergänzt das Radar um exakte Ablesbarkeit: Du siehst sofort, welche einzelne Farbe (Säule) das Modell nach unten zieht.',
+        noise: 'Gap unter 2 pp = super ausgeglichen. Gap ab 5+ pp = deutliche Disbalance (eine Säule bremst das Modell aus).',
+        good: 'Alle 5 Balken lang und Gap nahe 0 pp.',
+        formula: 'Gap = Arithmetischer Ø − Harmonischer Score'
+      },
+      chart_ruler_main: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik A: RULER Retention-Hauptkurve (32k → 512k)',
+        how: 'Auf der X-Achse wächst die Textlänge (von 32k bis 512k Tokens), auf der Y-Achse steht die Genauigkeit (0–100%). Die grünliche Zone oben markiert den zuverlässigen Bereich ≥ 80%.',
+        meaning: 'Eine waagerechte Kurve ganz oben heißt: Das Modell behält auch bei riesigen Texten den Durchblick. Fällt die Kurve ab, wird die KI ab dieser Länge vergesslich. Symbole: ● gemessen, ◇ Modell-Limit erreicht, △ Server-Limit erreicht.',
+        noise: 'Kleine Wellen von 2–4 pp zwischen Stufen sind normal. Ein Abfall um > 10 pp (besonders unter die 80%-Linie) zeigt ein echtes Langkontext-Limit.',
+        good: 'Flache Kurve oberhalb der gestrichelten 80%-Linie bis zum Maximum.',
+        formula: 'Monotone Spline über alle gemessenen RULER-Stufen (Log2-X-Achse)'
+      },
+      chart_ruler_families: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik B: RULER 4-Familien-Detailkurven',
+        how: 'Spaltet die Langkontext-Kurve eines gewählten Laufs in 4 konkrete Aufgabentypen auf: MK-NIAH (versteckte Fakten finden), MV-HOP (Hinweisketten folgen), FREQ-AGG (Häufigkeiten zählen) und QA-SYNTH (mehrere Textstellen kombinieren).',
+        meaning: 'Erklärt WARUM ein Modell im langen Kontext nachlässt: Manche KIs finden einzelne Fakten (MK-NIAH) perfekt, versagen aber beim Zählen (FREQ-AGG) oder Verknüpfen (QA-SYNTH).',
+        noise: 'Pro Stufe & Familie gibt es nur eine Aufgabe — einzelne Sprünge von 25–50% sind dort diskrete Treffer/Fehltreffer. Achte vor allem auf den Trend über mehrere Stufen hinweg.',
+        good: 'Alle 4 Linien bleiben stabil hoch statt früh auseinanderzufallen.',
+        formula: '4 RULER-Aufgabenfamilien separat geplottet über 32k..512k'
+      },
+      chart_ruler_depth: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik C: Lost-in-the-Middle Tiefenkurve (Q1–Q4)',
+        how: 'Prüft, ob es einen Unterschied macht, WO die gesuchte Information im Riesentext versteckt war: Q1 = ganz am Anfang (0–25%), Q2 & Q3 = tief in der Mitte (25–75%), Q4 = ganz am Ende (75–100%).',
+        meaning: 'Viele KIs merken sich Anfang und Ende gut, „überlesen“ aber die Mitte — die Kurve hängt dann wie ein U bei Q2/Q3 durch („Lost in the Middle“).',
+        noise: 'Schwankungen unter 5 pp sind meist Zufall. Ein deutliches Tal bei Q2/Q3 (> 10–15 pp tiefer als Q1/Q4) zeigt ein echtes Aufmerksamkeits-Loch in langen Dokumenten.',
+        good: 'Möglichst flache Linie bei 90–100% über Q1, Q2, Q3 und Q4.',
+        formula: 'MK-NIAH Trefferquote aufgeschlüsselt nach Position im Prompt (Quartil 1–4)'
+      },
+      chart_ruler_speed: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik D: Durchsatz-Kurven (Gen & Prefill tok/s)',
+        how: 'Vergleicht zwei Geschwindigkeiten bei wachsender Textlänge: Durchgezogene Linie (linke Skala) = Schreibtempo der Antwort (Gen tok/s); gestrichelte Linie (rechte Skala) = Lesetempo beim Einlesen deines Prompts (Prefill tok/s).',
+        meaning: 'Zeigt dir die reale Alltagswartezeit bei großen Dateien: Wenn Prefill bei 256k stark einbricht, wartest du lange bis das erste Wort kommt; bricht Gen ein, tippt die KI zäh.',
+        noise: 'Kleinere ±5%-Wellen sind normal. Große Unterschiede zwischen Vulkan und HIP (z. B. 2× schnelleres Prefill) sind echte Backend-Stärken.',
+        good: 'Möglichst flacher Abfall bei großen Kontexten.',
+        formula: 'Linke Achse: Gen tok/s · Rechte Achse: Prompt-Prefill tok/s'
+      },
+      chart_speed_scatter: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Speed vs. Qualität (Effizienz-Scatter)',
+        how: 'Jeder Punkt ist eine Modell-Konfiguration: Weiter rechts = schnelleres Schreibtempo (tok/s); weiter oben = höherer Gesamt-Score (Harmonic %). Größere Blase = längeres internes Nachdenken (Think-Tokens).',
+        meaning: 'Findet die besten Preis-Leistungs-Modelle für deinen Alltag: Oben rechts sitzen die Traum-Kombis (schnell UND schlau). Unten links sind langsam und schwach.',
+        noise: 'Liegen zwei Blasen eng beieinander (< 2 pp Höhe, < 10% Tempo), sind sie im Alltag kaum unterscheidbar.',
+        good: 'Möglichst weit oben rechts bei kompakter Blasengröße.',
+        formula: 'X = Gen tok/s · Y = Harmonic % · Radius ∝ √(Think-Tokens)'
+      },
+      chart_think_pillar: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Thinking-Tokens je Säule (Rechenaufwand)',
+        how: 'Stapelt für jedes Modell farbig nebeneinander, wie viele Gedanken-Tokens im Durchschnitt pro Aufgabe in welcher Disziplin verbraucht wurden.',
+        meaning: 'Macht sichtbar, wo deine KI am meisten „schwitzt“: Verbraucht sie z. B. extrem viele Tokens bei One-Shot oder BidiFlip, weißt du sofort, wo lange Wartezeiten herkommen.',
+        noise: 'Abweichungen von ±10% sind normal. Extreme Balken (z. B. 5.000+ Tokens in einer einzelnen Säule) weisen oft auf unnötiges Overthinking hin.',
+        good: 'Kompakte Balken bei gleichzeitig hohem Score.',
+        formula: 'Gestapelter Mittelwert geschätzter Thinking-Tokens pro Säule'
+      },
+      chart_reasoning_scale: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Reasoning-Skalierungskurve + 95% Wilson-Band',
+        how: 'Verfolgt ein und dasselbe Modell von „off“ (kein Nachdenken) bis „xhigh“ (maximales Nachdenken). Die schattierte Wolke um die Linie ist das 95%-Wilson-Unsicherheitsband.',
+        meaning: 'Zeigt, ob sich mehr Denkaufwand bei diesem Modell überhaupt lohnt! Steigt die Linie steil an, profitiert das Modell enorm. Bleibt sie flach oder fällt sogar ab, schadet zu langes Nachdenken eher.',
+        noise: 'Solange die nächste Stufe noch klar innerhalb des schattierten Bandes der vorherigen Stufe liegt (oder < 2 pp steigt), ist der Zuwachs wahrscheinlich nur Rauschen.',
+        good: 'Klarer Anstieg bis zum grünen ★ Sweet-Spot, danach flaches Plateau.',
+        formula: 'Harmonic % mit 95%-Wilson-Band über off → minimal → low → medium → high → xhigh'
+      },
+      chart_pareto: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Thinking-Token Pareto-Frontier',
+        how: 'X-Achse = verbrauchte Denk-Tokens (links = sparsam/schnell), Y-Achse = Gesamt-Score (oben = schlau). Die gestrichelte grüne Linie verbindet alle „Pareto-optimalen“ Einstellungen.',
+        meaning: 'Punkte UNTERHALB der grünen Linie sind ineffizient: Es gibt eine andere Stufe, die gleichzeitig schneller UND genauer ist. Der große grüne Punkt (★) ist deine optimale Alltags-Empfehlung.',
+        noise: 'Liegen zwei Stufen auf der grünen Linie weniger als 2 pp auseinander, wählt der ★ Sweet-Spot automatisch die sparsamere links.',
+        good: 'Grüner ★-Punkt weit oben links.',
+        formula: 'Pareto-Front aus Min(Think-Tokens) & Max(Harmonic %)'
+      },
+      chart_code_detail: {
+        cat: 'Grafiken & Kurven',
+        title: 'Detail-Karte: Code Hybrid (Pass@1 vs. Pass@2 Self-Repair)',
+        how: 'Blauer Balken = Trefferquote beim allerersten Versuch (Pass@1). Grüner Balken = Trefferquote nachdem die KI bei Fehlern den Compiler-/Test-Log sehen und einmal nachbessern durfte (Pass@2). Darunter jede Programmiersprache einzeln.',
+        meaning: 'Zeigt zwei wichtige Coding-Qualitäten getrennt: Wie sauber schreibt die KI auf Anhieb — und wie gut reagiert sie auf Fehlermeldungen beim Debuggen?',
+        noise: 'In einzelnen Programmiersprachen gibt es nur 2–4 Aufgaben (1 Aufgabe = 25–50% in dieser Sprache!). Deshalb bei einzelnen Sprach-Badges keine 5%-Feinheiten überbewerten.',
+        good: 'Langer blauer Balken + deutlicher grüner Zuwachs bei Fehlern.',
+        formula: 'Pass@1 (1. Versuch) → Pass@2 (nach automatischem Fehler-Feedback)'
+      },
+      chart_bfcl_detail: {
+        cat: 'Grafiken & Kurven',
+        title: 'Detail-Karte: BFCL Tool Calling (CAT-1 bis CAT-6)',
+        how: 'Zeigt die 6 Werkzeug-Kategorien als Einzelbalken plus zwei Badges: „Nat / Fallb“ (echte native Tool-Calls vs. aus Text geparste Notlösung) und „Abst“ (korrektes Verweigern bei fehlenden Infos).',
+        meaning: 'CAT-1 = einzelnes Tool · CAT-2 = mehrere Tools gleichzeitig · CAT-3 = mehrstufige Ketten · CAT-4 = ehrliche Verweigerung (Abstention) · CAT-5 = parallele komplexe Daten · CAT-6 = echte Sandbox-Zustandsänderung.',
+        noise: 'Jede Kategorie hat 4 Aufgaben (1 Aufgabe = 25%). Achte vor allem auf Kategorien mit 0–50% — das sind echte strukturelle Lücken im Tool-Calling.',
+        good: 'Hohe Native-Quote, Abstention 100% und alle 6 Balken grün.',
+        formula: '6 BFCL-Kategorien (je 4 Tasks im Full-Profil) + Sandbox-Verifier'
+      },
+      chart_bidi_detail: {
+        cat: 'Grafiken & Kurven',
+        title: 'Detail-Karte: BidiFlip-Tabelle & Quartett-Matrix',
+        how: 'Oben die Übersicht aller Logik-Raten pro Modell, darunter für den Spitzenreiter alle einzelnen Aufgaben-Quartette als 4 farbige Kästchen: FWD (Vorwärts), INV (Rückwärts), CF (Gegenfaktum), ISO (irrelevanter Fülltext).',
+        meaning: 'Grün = bestanden, Rot = durchgefallen. Hover über jedes Kästchen zeigt exakt, was erwartet wurde und was die KI stattdessen geantwortet hat — ideal zum Entdecken von Denkfehlern.',
+        noise: 'Einzelne rote ISO-Kästchen bei grünem FWD deuten auf Prompt-Empfindlichkeit hin; viele rote INV/CF-Kästchen zeigen Auswendiglernen statt Logik.',
+        good: 'Möglichst viele komplett grüne 4er-Blöcke.',
+        formula: '4 Domänen: EXEC-TRACE · SAT-CSP · SCM-DIAG · ALGO-INV'
+      },
+      chart_butterfly: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Säulen-Delta Butterfly-Diagramm (A − B)',
+        how: 'Die Mittellinie ist Gleichstand (0 pp). Balken nach RECHTS (grün) zeigen, um wie viele Prozentpunkte Konfiguration A besser ist; Balken nach LINKS (rot) zeigen, wo Konfiguration B vorne liegt.',
+        meaning: 'Sofortiger Stärken-Schwächen-Vergleich im 1-gegen-1-Duell: Du siehst in einer Sekunde, ob A überall gewinnt oder ob A z. B. beim Code glänzt, während B beim Langkontext gewinnt.',
+        noise: 'Kurze Stummel unter ±2–3 pp sind meist Rauschen! Erst längere Balken (≥ 5–10 pp) — und besonders Säulen mit Stern ★ (Holm p ≤ 0.05) — sind echte, belastbare Unterschiede.',
+        good: 'Stern ★ hinter dem Säulennamen = statistisch abgesicherter Sieger.',
+        formula: 'Balkenlänge = Ø Score(A) − Ø Score(B) auf exakt gemeinsamen Aufgaben'
+      },
+      chart_heatmap: {
+        cat: 'Grafiken & Kurven',
+        title: 'Grafik: Item-Level Diff-Heatmap (Jede einzelne Aufgabe)',
+        how: 'Jedes kleine Quadrat ist eine einzelne gemeinsam gelaufene Aufgabe: Grün (+) = A war besser, Rot (−) = B war besser, Blau/Grau (·) = Gleichstand.',
+        meaning: 'Zeigt die „Breite“ eines Vorsprungs: Ein +5 pp Vorteil aus 10 grünen Kästchen (10× konstant besser) ist viel verlässlicher als +5 pp aus einem einzigen Zufallstreffer bei einem großen One-Shot!',
+        noise: 'Hover über ein Kästchen zeigt den genauen Score beider Läufe und die Thinking-Tokens für genau diese Aufgabe.',
+        good: 'Viele grüne (+) bei fast keinen roten (−) = glasklarer Sieger.',
+        formula: 'Farbe nach sign(Score_A − Score_B) je gemeinsamer Aufgaben-ID'
+      },
+      verdict_explain: {
+        cat: 'Statistik & Paarvergleich',
+        title: 'Lean-4 Verdict & Klartext-Fazit',
+        how: 'Fasst alle 3 statistischen Prüfgrößen (mittlerer Abstand, 95%-Bootstrap-Intervall, Exact Sign Test p & Cliff’s δ) in ein formell mit Lean 4 verifiziertes Gesamturteil zusammen.',
+        meaning: 'Nimmt dir das Rechnen ab: Der Satz darunter übersetzt das Ergebnis direkt in Alltagssprache — ob A wirklich besser ist, B wirklich besser ist, oder ob beide im Bereich des Messrauschens liegen.',
+        noise: '„Kein signifikanter Unterschied“ heißt nicht „gar kein Unterschied“, sondern: Bei den vorhandenen Aufgaben könnte der kleine Abstand noch Zufall sein.',
+        good: 'Bei engem Ergebnis helfen mehr Aufgaben (Full 86) oder ein zweiter Lauf.',
+        formula: 'Signifikanzniveau α = 0,05 über exakt gepaarte Items (ohne Skips)'
       }
     };
+
+    const BFCL_CAT_PLAIN = {
+      'CAT-1': 'Einfacher Einzel-Tool-Aufruf (1 Werkzeug, klare Parameter)',
+      'CAT-2': 'Mehrfach-/Parallel-Aufruf (mehrere Werkzeuge gleichzeitig)',
+      'CAT-3': 'Mehrschrittige Tool-Kette (Ergebnis aus Schritt 1 in Schritt 2 nutzen)',
+      'CAT-4': 'Abstention / Ehrliche Verweigerung (kein Tool aufrufen, wenn Infos fehlen)',
+      'CAT-5': 'Komplexe verschachtelte Parameter & Datentypen',
+      'CAT-6': 'Multi-Turn Sandbox (echte Zustandsänderung über mehrere Schritte)'
+    };
+
+    function helpBtn(key, label = '') {
+      const aria = esc(label || (GLOSSARY[key] ? `Erklärung zu ${GLOSSARY[key].title}` : 'Erklärung öffnen'));
+      return `<button type="button" class="help-q" data-tip="${esc(key)}" aria-label="${aria}">?</button>`;
+    }
 
     const state = {
       groupBy: DATA.requestedDefaultGroupBy || 'Auto',
@@ -862,9 +1379,14 @@ public static partial class ComparisonHtmlWriter
       pairRecordB: ''
     };
 
-    const DRAFT_KEY = 'pandabench_oneshot_drafts_v011';
+    const DRAFT_KEY = 'pandabench_oneshot_drafts';
+    const LEGACY_DRAFT_KEY = 'pandabench_oneshot_drafts_v011';
     function loadDrafts() {
-      try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}'); } catch { return {}; }
+      try {
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_DRAFT_KEY) || '{}');
+        const cur = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+        return { ...legacy, ...cur };
+      } catch { return {}; }
     }
     function saveDraft(runKey, taskId, review) {
       const all = loadDrafts();
@@ -1250,22 +1772,22 @@ public static partial class ComparisonHtmlWriter
 
       el.innerHTML = `
         <div class="kpi-card" style="--kpi-color: var(--green)" data-tip="harmonic">
-          <div class="kpi-label"><span>🏆 Spitzenreiter (Harmonic)</span><span class="badge badge-sweet">#1</span></div>
+          <div class="kpi-label"><span class="chart-title-left">🏆 Spitzenreiter (Harmonic) ${helpBtn('harmonic')}</span><span class="badge badge-sweet">#1</span></div>
           <div class="kpi-value">${fmtPct(top.compHarm)}</div>
           <div class="kpi-sub">${esc(top.displayName)} · ${esc(top.backend)} · [${esc(top.reasoning)}] (Arithm. ${fmtPct(top.compArith)})</div>
         </div>
         <div class="kpi-card" style="--kpi-color: var(--accent-2)" data-tip="aucc6">
-          <div class="kpi-label"><span>📏 Langkontext-Sieger (AUCC-6)</span><span class="badge badge-pareto">${bestRuler ? bestRuler.effCtxK + 'k Eff' : '—'}</span></div>
+          <div class="kpi-label"><span class="chart-title-left">📏 Langkontext-Sieger (AUCC-6) ${helpBtn('aucc6')}</span><span class="badge badge-pareto">${bestRuler ? bestRuler.effCtxK + 'k Eff' : '—'}</span></div>
           <div class="kpi-value">${bestRuler ? fmtPct(bestRuler.rep.rulerDiagnostics.fullAucc6Bps) : '—'}</div>
           <div class="kpi-sub">${bestRuler ? `${esc(bestRuler.displayName)} · 100k+: ${fmtPct(bestRuler.rep.rulerDiagnostics.working100kPlusBps)}` : 'Keine RULER-Läufe'}</div>
         </div>
         <div class="kpi-card" style="--kpi-color: var(--accent)" data-tip="toks">
-          <div class="kpi-label"><span>⚡ Durchsatz-Spitzenwert</span><span class="badge">${bestSpeed ? esc(bestSpeed.backend) : '—'}</span></div>
+          <div class="kpi-label"><span class="chart-title-left">⚡ Durchsatz-Spitzenwert ${helpBtn('toks')}</span><span class="badge">${bestSpeed ? esc(bestSpeed.backend) : '—'}</span></div>
           <div class="kpi-value">${bestSpeed ? bestSpeed.meanGen.toFixed(1) + ' tok/s' : '—'}</div>
           <div class="kpi-sub">${bestSpeed ? `${esc(bestSpeed.displayName)} · Harmonic ${fmtPct(bestSpeed.compHarm)}` : 'Keine Geschwindigkeitsdaten'}</div>
         </div>
         <div class="kpi-card" style="--kpi-color: var(--amber)" data-tip="oneshot">
-          <div class="kpi-label"><span>🎨 One-Shot Reviews &amp; Abdeckung</span><span class="badge">${scopedRuns.length} Runs</span></div>
+          <div class="kpi-label"><span class="chart-title-left">🎨 One-Shot Reviews &amp; Abdeckung ${helpBtn('oneshot')}</span><span class="badge">${scopedRuns.length} Runs</span></div>
           <div class="kpi-value">${totalReviewed} / ${totalOsTasks} ★</div>
           <div class="kpi-sub">${entries.length} Konfigurationen · Modus: ${esc(state.oneShotMode)}</div>
         </div>
@@ -1314,6 +1836,10 @@ public static partial class ComparisonHtmlWriter
           : '';
         const osTip = ` data-tip-custom="${esc(`<strong>One-Shot Aufschlüsselung</strong><br/>Auto-Gate: ${fmtPct(e.osAutoBps)}<br/>Aktiver Modus (${state.oneShotMode}): ${fmtPct(e.oneshot)}<br/>Manuelle Bewertungen: ${e.osReviewedCount}/${e.osTotalCount}`)}"`;
         const ctxNote = e.rep.contextLimitReason ? ` data-tip-custom="${esc(`<strong>Context Ceiling</strong><br/>Aktiv: ${fmtCtx(e.serverCtx)}<br/>Modell-Max: ${fmtCtx(e.modelCtx)}<br/>Grund: ${e.rep.contextLimitReason}`)}"` : '';
+        const wilSpan = Math.max(0, (e.wilHi - e.wilLo) / 100);
+        const wilTip = ` data-tip-custom="${esc(`<strong>Wilson 95% Vertrauensbereich: ${fmtPct1(e.wilLo)}–${fmtPct1(e.wilHi)}</strong><br/><b>Breite:</b> ±${(wilSpan / 2).toFixed(1)} pp (${wilSpan <= 12 ? 'relativ genau — viele Tasks gelaufen' : 'breites Band — kleinere Unterschiede sind noch Messrauschen'}).<br/>Mit 95% Sicherheit liegt die echte Bestehensquote in diesem Bereich.`)}"`;
+        const gapPp = Math.max(0, (e.compArith - e.compHarm) / 100);
+        const harmTip = ` data-tip-custom="${esc(`<strong>Harmonic Composite: ${fmtPct(e.compHarm)}</strong><br/>Normaler Durchschnitt (Arith.): ${fmtPct(e.compArith)} (Abstand: −${gapPp.toFixed(1)} pp).<br/><b>Einordnung:</b> ${gapPp < 2.5 ? 'Sehr ausgeglichen über alle 5 Disziplinen.' : (gapPp < 7 ? 'Eine schwächere Säule zieht den Gesamtscore etwas herunter.' : 'Deutliche Schwachstelle in mindestens einer Säule — siehe Radar-Chart!')} <br/><b>Rauschen:</b> Abstände unter 2 pp zu anderen Modellen sind praktisch Gleichstand.`)}"`;
         return `
           <tr>
             <td class="num mono"><strong>#${e.rank}</strong></td>
@@ -1323,18 +1849,18 @@ public static partial class ComparisonHtmlWriter
             <td><span class="badge">${esc(e.kvCacheKey)}</span></td>
             <td><span class="badge badge-pareto">${esc(e.reasoning)}</span></td>
             <td class="mono"${ctxNote}>${fmtCtx(e.serverCtx)} / ${fmtCtx(e.modelCtx)}</td>
-            ${barCell(e.compHarm, '', `<strong>${fmtPct(e.compHarm)}</strong>`)}
-            <td class="num mono">${fmtPct(e.compArith)}</td>
-            <td class="num mono">${fmtPct1(e.wilLo)}–${fmtPct1(e.wilHi)}</td>
-            ${barCell(e.code)}
-            ${barCell(e.ruler)}
-            ${barCell(e.bfcl)}
+            ${barCell(e.compHarm, harmTip, `<strong>${fmtPct(e.compHarm)}</strong>`)}
+            <td class="num mono" data-tip="arithmetic">${fmtPct(e.compArith)}</td>
+            <td class="num mono"${wilTip}>${fmtPct1(e.wilLo)}–${fmtPct1(e.wilHi)}</td>
+            ${barCell(e.code, ' data-tip="code"')}
+            ${barCell(e.ruler, ' data-tip="ruler"')}
+            ${barCell(e.bfcl, ' data-tip="bfcl"')}
             <td class="num"${osTip}><div class="cell-bar-wrap"><span class="mono">${osBadge} ${fmtPct(e.oneshot)}</span><div class="cell-bar-track"><div class="cell-bar-fill" style="width:${(e.oneshot/100).toFixed(1)}%;background:var(--amber)"></div></div></div></td>
-            ${e.hasBidi ? barCell(e.bidi) : '<td class="num muted">—</td>'}
-            <td class="num mono">${e.effCtxK}k</td>
-            <td class="num mono">${e.meanThink}</td>
-            <td class="num mono">${e.meanGen ? e.meanGen.toFixed(1) : '—'}</td>
-            <td class="num mono">${e.runCount}</td>
+            ${e.hasBidi ? barCell(e.bidi, ' data-tip="bidi"') : '<td class="num muted" data-tip="bidi">—</td>'}
+            <td class="num mono" data-tip="effctx">${e.effCtxK}k</td>
+            <td class="num mono" data-tip="thinktok">${e.meanThink}</td>
+            <td class="num mono" data-tip="toks">${e.meanGen ? e.meanGen.toFixed(1) : '—'}</td>
+            <td class="num mono" data-tip="runs_count">${e.runCount}</td>
           </tr>`;
       }).join('');
 
@@ -1347,12 +1873,12 @@ public static partial class ComparisonHtmlWriter
         <table>
           <thead>
             <tr>
-              <th class="num">#</th>
-              ${thSort('modelFamily', 'Modell', 'harmonic', false)}
-              <th>Quant</th>
-              <th>Backend</th>
-              <th>KV</th>
-              <th>Reasoning</th>
+              <th class="num" data-tip="rank">#</th>
+              ${thSort('modelFamily', 'Modell', 'model_col', false)}
+              <th data-tip="quant">Quant</th>
+              <th data-tip="backend">Backend</th>
+              <th data-tip="kv_cache">KV</th>
+              <th data-tip="reasoning_level">Reasoning</th>
               <th data-tip="context">Aktiv / Max Ctx</th>
               ${thSort('compHarm', 'Harmonic', 'harmonic')}
               ${thSort('compArith', 'Arith.', 'arithmetic')}
@@ -1365,7 +1891,7 @@ public static partial class ComparisonHtmlWriter
               ${thSort('effCtxK', 'Eff Ctx', 'effctx')}
               ${thSort('meanThink', 'Think', 'thinktok')}
               ${thSort('meanGen', 'tok/s', 'toks')}
-              <th class="num">Runs</th>
+              <th class="num" data-tip="runs_count">Runs</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
@@ -1433,7 +1959,7 @@ public static partial class ComparisonHtmlWriter
         radarLegend.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>#${e.rank} ${esc(e.displayName)} [${esc(e.reasoning)}]</span>`);
       });
       rSvg += '</svg>';
-      elRadar.innerHTML = `<div class="chart-title"><span>5-Säulen Stärken-/Schwächen-Radar (Top 5)</span><span class="badge badge-pareto">Polygon-Fläche</span></div><p class="chart-sub">Ausgeglichene Pentagons liefern die höchsten Harmonic-Scores.</p>${rSvg}<div class="legend">${radarLegend.join('')}</div>`;
+      elRadar.innerHTML = `<div class="chart-title"><span class="chart-title-left">5-Säulen Stärken-/Schwächen-Radar (Top 5) ${helpBtn('chart_radar')}</span><span class="badge badge-pareto" data-tip="chart_radar" style="cursor:pointer">Polygon-Fläche</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen sofort Schwachstellen.</p>${rSvg}<div class="legend">${radarLegend.join('')}</div>`;
 
       // Right Chart: 5-Pillar Bars + Harmonic vs Arithmetic Gap
       const topBars = entries.slice(0, 8);
@@ -1464,7 +1990,7 @@ public static partial class ComparisonHtmlWriter
       });
       bSvg += '</svg>';
       const barLegend = axes.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-      elBars.innerHTML = `<div class="chart-title"><span>Säulenvergleich &amp; Harmonic-Strafe (Top 8)</span><span class="badge">Gap = Arithm. − Harm.</span></div><p class="chart-sub">Großer Gap zeigt an, dass einzelne schwache Säulen das Modell ausbremsen.</p>${bSvg}<div class="legend">${barLegend}</div>`;
+      elBars.innerHTML = `<div class="chart-title"><span class="chart-title-left">Säulenvergleich &amp; Harmonic-Strafe (Top 8) ${helpBtn('chart_pillar_bars')}</span><span class="badge" data-tip="arithmetic" style="cursor:pointer">Gap = Arithm. − Harm.</span></div><p class="chart-sub">Großer Gap (ab ~5 pp) verrät, dass mindestens eine schwache Disziplin den Gesamtscore drückt.</p>${bSvg}<div class="legend">${barLegend}</div>`;
     }
 
     function renderRulerSection(entries) {
@@ -1525,8 +2051,9 @@ public static partial class ComparisonHtmlWriter
             const stat = (e.rep.rulerDiagnostics.tiers || []).find(x => x.tierTokens === t);
             if (info.kind === 'measured') {
               const cy = yFor(info.score);
-              const subTxt = stat ? `<br/>MK: ${fmtPct1(stat.mkNiahBps)} · MV: ${fmtPct1(stat.mvHopBps)} · FREQ: ${fmtPct1(stat.freqAggBps)} · QA: ${fmtPct1(stat.qaSynthBps)}` : '';
-              const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}</strong><br/>Mean: <strong>${fmtPct(info.score)}</strong>${subTxt}`);
+              const subTxt = stat ? `<br/>MK-NIAH: ${fmtPct1(stat.mkNiahBps)} · MV-HOP: ${fmtPct1(stat.mvHopBps)} · FREQ: ${fmtPct1(stat.freqAggBps)} · QA: ${fmtPct1(stat.qaSynthBps)}` : '';
+              const zoneTxt = info.score >= 8000 ? '✓ Über 80% — zuverlässig nutzbar' : (info.score >= 6000 ? '⚠ Unter 80% — erste Vergesslichkeit' : '✗ Stark abgefallen — nicht mehr verlässlich');
+              const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}</strong><br/>Ø Score: <strong>${fmtPct(info.score)}</strong> (${zoneTxt})${subTxt}`);
               svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${color}" stroke="var(--bg-card)" stroke-width="1.4" data-tip-custom="${tip}" style="cursor:help" />`;
             } else if (info.kind === 'skipped_model') {
               const cy = yFor(450);
@@ -1547,7 +2074,7 @@ public static partial class ComparisonHtmlWriter
         });
         svg += '</svg>';
         const shapeKey = '<span class="legend-item" style="margin-left:auto">● Gemessen &nbsp; ◇ Modell-Limit (skipped_model) &nbsp; △ Server-Cap (skipped_server)</span>';
-        return `<div class="chart-box"><div class="chart-title"><span>A. RULER Retention-Hauptkurve (32k → 512k)</span><span class="badge badge-warn">80% Zielzone</span></div><p class="chart-sub">Monotone Spline über alle gemessenen Kontextstufen mit Dual-Ceiling-Markern.</p>${svg}<div class="legend">${legendItems.join('')}${shapeKey}</div></div>`;
+        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">A. RULER Retention-Hauptkurve (32k → 512k) ${helpBtn('chart_ruler_main')}</span><span class="badge badge-warn" data-tip="effctx" style="cursor:pointer">80% Zielzone</span></div><p class="chart-sub">Bleibt die Kurve oberhalb von 80%, behält die KI den Überblick. Darunter fängt sie an zu vergessen.</p>${svg}<div class="legend">${legendItems.join('')}${shapeKey}</div></div>`;
       }
 
       // Chart B: 4-Families Sub-Curves for selected run
@@ -1593,7 +2120,7 @@ public static partial class ComparisonHtmlWriter
 
         const opts = withRuler.map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === selEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.kvCacheKey)} [${esc(e.reasoning)}]</option>`).join('');
         const leg = famDefs.map(f => `<span class="legend-item"><span class="legend-dot" style="background:${f.color}"></span>${f.label}</span>`).join('');
-        return `<div class="chart-box"><div class="chart-title"><span>B. 4-Familien-Detailkurven</span><select id="ruler-fam-select" style="width:auto;max-width:260px;padding:4px 8px;font-size:0.76rem">${opts}</select></div><p class="chart-sub">Zeigt präzise, ob Needle-Suche, Hop-Verfolgung, Aggregation oder Synthese im langen Kontext zuerst nachlässt.</p>${svg}<div class="legend">${leg}</div></div>`;
+        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">B. 4-Familien-Detailkurven ${helpBtn('chart_ruler_families')}</span><select id="ruler-fam-select" style="width:auto;max-width:260px;padding:4px 8px;font-size:0.76rem">${opts}</select></div><p class="chart-sub">Zeigt genau, woran das Gedächtnis zuerst scheitert: Fakten finden (MK), Ketten folgen (MV), Zählen (FREQ) oder Verknüpfen (QA).</p>${svg}<div class="legend">${leg}</div></div>`;
       }
 
       // Chart C: Depth Quartiles Q1..Q4
@@ -1624,7 +2151,7 @@ public static partial class ComparisonHtmlWriter
           });
         });
         svg += '</svg>';
-        return `<div class="chart-box"><div class="chart-title"><span>C. Lost-in-the-Middle Tiefenkurve (MK-NIAH Q1–Q4)</span><span class="badge">Kontextposition</span></div><p class="chart-sub">Ein Durchhänger bei Q2/Q3 belegt das klassische Lost-in-the-Middle-Verhalten in der Kontextmitte.</p>${svg}</div>`;
+        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">C. Lost-in-the-Middle Tiefenkurve (MK-NIAH Q1–Q4) ${helpBtn('chart_ruler_depth')}</span><span class="badge" data-tip="chart_ruler_depth" style="cursor:pointer">Kontextposition</span></div><p class="chart-sub">Hängt die Kurve bei Q2/Q3 durch („U-Form“), vergisst die KI Infos aus der Mitte langer Dokumente.</p>${svg}</div>`;
       }
 
       // Chart D: Prefill & Generation Speed Curves over 32k..512k
@@ -1668,7 +2195,7 @@ public static partial class ComparisonHtmlWriter
           prefPts.forEach(p => svg += `<rect x="${(p.x - 3).toFixed(1)}" y="${(p.y - 3).toFixed(1)}" width="6" height="6" fill="var(--bg-card)" stroke="${color}" stroke-width="1.8" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Prefill (Prompt): <strong>${p.v.toFixed(0)} tok/s</strong>`)}" style="cursor:help" />`);
         });
         svg += '</svg>';
-        return `<div class="chart-box"><div class="chart-title"><span>D. Durchsatz-Kurven über Kontext (Links: Gen tok/s · Rechts: Prefill tok/s)</span><span class="badge">KV-Cache-Skalierung</span></div><p class="chart-sub">Durchgezogen = Generierung (tok/s), gestrichelt = Prompt-Prefill (tok/s).</p>${svg}</div>`;
+        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">D. Durchsatz-Kurven über Kontext (Gen &amp; Prefill tok/s) ${helpBtn('chart_ruler_speed')}</span><span class="badge" data-tip="kv_cache" style="cursor:pointer">KV-Cache-Skalierung</span></div><p class="chart-sub">Durchgezogen (links) = Schreibtempo der Antwort · Gestrichelt (rechts) = Lesetempo beim Einlesen langer Texte.</p>${svg}</div>`;
       }
 
       const parts = [];
@@ -1721,7 +2248,7 @@ public static partial class ComparisonHtmlWriter
           svg += `<text x="${lx.toFixed(1)}" y="${(cy + 3).toFixed(1)}" fill="var(--text)" font-size="9.5" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
         });
         svg += '</svg>';
-        elSpeed.innerHTML = `<div class="chart-title"><span>Speed vs. Qualität Effizienz-Scatter</span><span class="badge">Blasengröße = Think-Tokens</span></div><p class="chart-sub">Oben rechts = gleichzeitig schnell und hochgenau.</p>${svg}`;
+        elSpeed.innerHTML = `<div class="chart-title"><span class="chart-title-left">Speed vs. Qualität Effizienz-Scatter ${helpBtn('chart_speed_scatter')}</span><span class="badge" data-tip="thinktok" style="cursor:pointer">Blasengröße = Think-Tokens</span></div><p class="chart-sub">Oben rechts = schnell UND schlau. Größere Blasen bedeuten mehr interne Grübelzeit pro Antwort.</p>${svg}`;
       }
 
       // 4B. Thinking Tokens per Pillar
@@ -1754,7 +2281,7 @@ public static partial class ComparisonHtmlWriter
         });
         svg += '</svg>';
         const leg = PILLAR_META.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-        elThinkP.innerHTML = `<div class="chart-title"><span>Thinking-Tokens je Säule (Mittel pro Task)</span><span class="badge">Rechenaufwand</span></div><p class="chart-sub">Zeigt, welche Aufgabenkategorie die meisten Thinking-Tokens verbraucht.</p>${svg}<div class="legend">${leg}</div>`;
+        elThinkP.innerHTML = `<div class="chart-title"><span class="chart-title-left">Thinking-Tokens je Säule (Mittel pro Task) ${helpBtn('chart_think_pillar')}</span><span class="badge" data-tip="thinktok" style="cursor:pointer">Rechenaufwand</span></div><p class="chart-sub">Zeigt auf einen Blick, bei welchen Aufgaben das Modell am längsten nachdenkt (und Zeit verbraucht).</p>${svg}<div class="legend">${leg}</div>`;
       }
 
       // 4C. Multi-Reasoning Cohorts (Scaling & Pareto)
@@ -1834,12 +2361,12 @@ public static partial class ComparisonHtmlWriter
 
         return `
           <div style="margin-top: 14px;">
-            <h3 style="margin: 0 0 10px; font-size: 0.96rem;">Kohorte ${cIdx + 1}: ${esc(c.displayName)} · Sweet-Spot: <span class="badge badge-sweet">★ ${esc(c.sweetSpotLevel)}</span></h3>
+            <h3 style="margin: 0 0 10px; font-size: 0.96rem;">Kohorte ${cIdx + 1}: ${esc(c.displayName)} · Sweet-Spot: <span class="badge badge-sweet" data-tip="pareto" style="cursor:pointer">★ ${esc(c.sweetSpotLevel)}</span></h3>
             <div class="chart-grid-2" style="margin-bottom: 12px;">
-              <div class="chart-box"><div class="chart-title">Scaling Curve (off → xhigh) + 95% Wilson CI Band</div>${curveSvg}</div>
-              <div class="chart-box"><div class="chart-title">Thinking-Token Pareto Frontier</div>${paretoSvg}</div>
+              <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson CI Band ${helpBtn('chart_reasoning_scale')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>${curveSvg}</div>
+              <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung. ★ ist die schnellste Einstellung mit praktisch voller Qualität.</p>${paretoSvg}</div>
             </div>
-            <div class="table-wrap"><table><thead><tr><th>Level</th><th>Status</th><th class="num">Harmonic</th><th class="num">Δ vs Basis</th><th class="num">Think Tok</th><th class="num">Share</th><th class="num">bps / 1k Think</th><th class="num" data-tip="cliffs">Holm p</th><th class="num">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
           </div>`;
       }).join('');
     }
@@ -1871,7 +2398,7 @@ public static partial class ComparisonHtmlWriter
               <div>${langBadges}</div>
             </div>`;
         }).join('');
-        elCode.innerHTML = `<div class="chart-title"><span>5A. Code Hybrid — Pass@1 vs. Pass@2 Self-Repair &amp; Sprachen</span><span class="badge badge-pareto">T1–T4</span></div><p class="chart-sub">Blau = erster Versuch (Pass@1), Grün = nach automatischem Fehler-Feedback (Pass@2).</p>${rows}`;
+        elCode.innerHTML = `<div class="chart-title"><span class="chart-title-left">5A. Code Hybrid — Pass@1 vs. Pass@2 Self-Repair &amp; Sprachen ${helpBtn('chart_code_detail')}</span><span class="badge badge-pareto" data-tip="code" style="cursor:pointer">T1–T4</span></div><p class="chart-sub">Blau = klappt beim ersten Schuss (Pass@1), Grün = nach automatischer Fehlerkorrektur (Pass@2).</p>${rows}`;
       }
 
       // 5B. BFCL Tools Detail
@@ -1883,22 +2410,26 @@ public static partial class ComparisonHtmlWriter
         const rows = withBfcl.map(e => {
           const bd = e.rep.bfclDiagnostics;
           const cats = Object.entries(bd.byCategoryBps || {}).sort((a, b) => a[0].localeCompare(b[0]));
-          const catBars = cats.map(([cat, bps]) => `
-            <div style="display:grid;grid-template-columns:56px 1fr 48px;gap:6px;align-items:center;font-size:0.73rem">
+          const catBars = cats.map(([cat, bps]) => {
+            const plain = BFCL_CAT_PLAIN[cat] || 'Tool-Calling-Kategorie';
+            const cTip = esc(`<strong>${esc(cat)}: ${fmtPct1(bps)}</strong><br/>${plain}<br/><b>Einordnung:</b> Jede Kategorie hat 4 Aufgaben (1 Aufgabe = 25%).`);
+            return `
+            <div style="display:grid;grid-template-columns:56px 1fr 48px;gap:6px;align-items:center;font-size:0.73rem;cursor:help" data-tip-custom="${cTip}">
               <span class="mono">${esc(cat)}</span>
               <div class="cell-bar-track" style="height:5px"><div class="cell-bar-fill" style="width:${(bps/100).toFixed(1)}%;background:${scoreColorCss(bps)}"></div></div>
               <span class="mono" style="text-align:right">${fmtPct1(bps)}</span>
-            </div>`).join('');
+            </div>`;
+          }).join('');
           return `
             <div style="padding:8px 0;border-bottom:1px solid var(--border)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
                 <strong style="font-size:0.82rem">${esc(e.displayName)} [${esc(e.reasoning)}]</strong>
-                <span style="font-size:0.74rem"><span class="badge">Nat ${bd.nativeToolCallItems} / Fallb ${bd.textFallbackToolCallItems}</span> <span class="badge badge-sweet">Abst ${bd.abstentionPassCount}/${bd.abstentionTotalCount}</span></span>
+                <span style="font-size:0.74rem"><span class="badge" data-tip="chart_bfcl_detail" style="cursor:help">Nat ${bd.nativeToolCallItems} / Fallb ${bd.textFallbackToolCallItems}</span> <span class="badge badge-sweet" data-tip="bfcl" style="cursor:help">Abst ${bd.abstentionPassCount}/${bd.abstentionTotalCount}</span></span>
               </div>
               ${catBars}
             </div>`;
         }).join('');
-        elBfcl.innerHTML = `<div class="chart-title"><span>5B. BFCL Tool Calling — CAT-1..CAT-6 &amp; Abstention</span><span class="badge badge-sweet">Sandbox</span></div><p class="chart-sub">Prüft natives Tool-Calling-Format, Mehrfachaufrufe, Abstention und Zustandsänderungen.</p>${rows}`;
+        elBfcl.innerHTML = `<div class="chart-title"><span class="chart-title-left">5B. BFCL Tool Calling — CAT-1..CAT-6 &amp; Abstention ${helpBtn('chart_bfcl_detail')}</span><span class="badge badge-sweet" data-tip="bfcl" style="cursor:pointer">Sandbox</span></div><p class="chart-sub">Hover über CAT-1..CAT-6 erklärt jede Kategorie. Abstention = ehrlich nachfragen statt halluzinieren.</p>${rows}`;
       }
 
       // 5C. BidiFlip + Interactive Quartet Matrix
@@ -1949,21 +2480,21 @@ public static partial class ComparisonHtmlWriter
       }).join('');
 
       elBidi.innerHTML = `
-        <div class="chart-title"><span>5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip)</span><span class="badge badge-rose" style="border-color:#f43f5e">FWD-Gated</span></div>
-        <p class="chart-sub">Vergleich von Vorwärts-Genauigkeit, Umkehrschluss, kausalem Gegenfaktum (True Flip) und Rausch-Stabilität (False-Flip in #f43f5e).</p>
+        <div class="chart-title"><span class="chart-title-left">5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip) ${helpBtn('chart_bidi_detail')}</span><span class="badge badge-rose" style="border-color:#f43f5e;cursor:pointer" data-tip="bidi">FWD-Gated</span></div>
+        <p class="chart-sub">Prüft echtes logisches Verstehen: vorwärts (FWD), rückwärts (INV), geänderte Ursache (True Flip) und Stabilität gegen Fülltext (False-Flip möglichst 0%).</p>
         <div class="table-wrap" style="margin-bottom:12px;">
           <table>
             <thead>
               <tr>
-                <th>Konfiguration</th>
+                <th data-tip="model_col">Konfiguration</th>
                 <th class="num" data-tip="bidi">BidiFlip</th>
-                <th class="num">Full Pass</th>
-                <th class="num">Canon. Fwd</th>
-                <th class="num">Cond. Bidi</th>
+                <th class="num" data-tip="bidi_fullpass">Full Pass</th>
+                <th class="num" data-tip="bidi_canonfwd">Canon. Fwd</th>
+                <th class="num" data-tip="bidi_condbidi">Cond. Bidi</th>
                 <th class="num" data-tip="trueflip">Cond. True Flip</th>
-                <th class="num">Cond. Invariance</th>
+                <th class="num" data-tip="bidi_condinv">Cond. Invariance</th>
                 <th class="num" data-tip="falseflip">Cond. False-Flip</th>
-                <th class="num">Grounded Bidi</th>
+                <th class="num" data-tip="bidi_grounded">Grounded Bidi</th>
               </tr>
             </thead>
             <tbody>${bRows}</tbody>
@@ -2062,10 +2593,10 @@ public static partial class ComparisonHtmlWriter
                 <span class="badge badge-sweet mono">${fmtPct(rev.overallScoreBps)}</span>
               </div>
               <div class="os-dim-grid">
-                <div class="os-dim-cell">Optik<br/><strong>${rev.visualDesignScore10}/10</strong></div>
-                <div class="os-dim-cell">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
-                <div class="os-dim-cell">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
-                <div class="os-dim-cell">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Optik &amp; Design (0–10)</strong><br/>Sieht das Ergebnis ansprechend, modern und stimmig aus — oder billig/kaputt?">Optik<br/><strong>${rev.visualDesignScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Funktion &amp; Spielbarkeit (0–10)</strong><br/>Funktioniert alles flüssig beim Klicken/Spielen ohne Hänger oder Bugs?">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Kreativität &amp; Ideen (0–10)</strong><br/>Originelle Details, Humor, liebevolle Gestaltung statt Standard-Schablone?">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Prompt-Treue (0–10)</strong><br/>Wurden wirklich alle gewünschten Features aus der Aufgabenstellung umgesetzt?">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
               </div>
               ${rev.notes ? `<div style="margin-top:6px;color:var(--text-muted)">„${esc(rev.notes)}“</div>` : ''}
             </div>`
@@ -2093,7 +2624,7 @@ public static partial class ComparisonHtmlWriter
             <div class="os-preview">
               ${previewHtml}
               <span class="os-type-chip">${esc(cat.id)} · ${esc(cat.artifactType)}</span>
-              <span class="os-score-chip mono">${hasExecuted ? `Auto ${fmtPct1(autoBps)}` : 'Nicht abgefragt'}</span>
+              <span class="os-score-chip mono" data-tip="oneshot" style="cursor:help">${hasExecuted ? `Auto ${fmtPct1(autoBps)}` : 'Nicht abgefragt'}</span>
             </div>
             <div class="os-body">
               <div>
@@ -2315,7 +2846,11 @@ public static partial class ComparisonHtmlWriter
         const bx = isPos ? midX : midX - barW;
         const fill = isPos ? 'var(--green)' : 'var(--rose)';
         const sig = pc.holmAdjustedPValueBps <= 500 ? ' ★' : '';
-        const tip = esc(`<strong>${esc(pc.displayName)}</strong><br/>A: ${fmtPct(pc.meanScoreABps)} vs B: ${fmtPct(pc.meanScoreBBps)}<br/>Diff: ${(pc.meanDiffBps/100).toFixed(2)} pp<br/>Holm p: ${(pc.holmAdjustedPValueBps/10000).toFixed(4)} · Cliff's δ: ${(pc.cliffsDeltaBps/10000).toFixed(3)}`);
+        const absDiffPp = Math.abs(pc.meanDiffBps) / 100;
+        const relHint = pc.holmAdjustedPValueBps <= 500
+          ? '★ Statistisch belastbarer Unterschied (kein Rauschen)'
+          : (absDiffPp < 2.5 ? 'Unter 2,5 pp — praktisch Gleichstand / Messrauschen' : 'Optischer Trend, aber bei dieser Aufgabenzahl statistisch noch nicht gesichert (Holm p > 0.05)');
+        const tip = esc(`<strong>${esc(pc.displayName)}</strong><br/>A: ${fmtPct(pc.meanScoreABps)} vs B: ${fmtPct(pc.meanScoreBBps)}<br/>Diff: ${(pc.meanDiffBps >= 0 ? '+' : '') + (pc.meanDiffBps/100).toFixed(2)} pp<br/>Holm p: ${(pc.holmAdjustedPValueBps/10000).toFixed(4)} · Cliff's δ: ${(pc.cliffsDeltaBps/10000).toFixed(3)}<br/><b>Einordnung:</b> ${relHint}`);
         bSvg += `<text x="${padL - 8}" y="${y + 15}" fill="var(--text)" font-size="10.8" font-weight="600" text-anchor="end">${esc(pc.displayName)}${sig}</text>`;
         bSvg += `<rect x="${bx.toFixed(1)}" y="${y}" width="${Math.max(2, barW).toFixed(1)}" height="18" rx="3" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
         const lx = isPos ? bx + Math.max(2, barW) + 6 : bx - 6;
@@ -2351,18 +2886,32 @@ public static partial class ComparisonHtmlWriter
           <td class="num mono" data-tip="cliffs"><strong>${(pc.holmAdjustedPValueBps / 10000).toFixed(4)}</strong></td>
         </tr>`).join('');
 
+      const absOverallPp = Math.abs(p.meanDiffBps) / 100;
+      const leader = p.meanDiffBps >= 0 ? 'Konfiguration A' : 'Konfiguration B';
+      const plainSummary = p.sharedExecutedItems === 0
+        ? 'Keine gemeinsamen Aufgaben vorhanden — daher kein fairer Direktvergleich möglich.'
+        : (p.exactSignPValueBps <= 500
+          ? `✅ <strong>Klartext:</strong> ${leader} ist hier um <strong>${absOverallPp.toFixed(1)} Prozentpunkte</strong> besser — und der Vorteil ist statistisch abgesichert (p=${(p.exactSignPValueBps/10000).toFixed(4)}, kein bloßes Rauschen).`
+          : (absOverallPp < 2.0
+            ? `⚖️ <strong>Klartext:</strong> Nur ${absOverallPp.toFixed(1)} Prozentpunkte Unterschied (p=${(p.exactSignPValueBps/10000).toFixed(4)}) — das liegt voll im normalen Messrauschen. Im Alltag sind beide praktisch gleich stark.`
+            : `🔍 <strong>Klartext:</strong> ${leader} liegt zwar um ${absOverallPp.toFixed(1)} Prozentpunkte vorne, aber der Vorzeichentest (p=${(p.exactSignPValueBps/10000).toFixed(4)}, Bilanz ${p.winsA} vs. ${p.winsB}) ist noch nicht sicher unter 0.05 — schau in die Heatmap rechts, ob einzelne große Ausreißer den Schnitt ziehen.`));
+
       document.getElementById('pair-detail').innerHTML = `
         <div class="verdict-box">
-          <strong>Lean-4 Verdict:</strong> ${esc(p.statisticalVerdict)}<br/>
-          <span style="color:var(--text-muted)">Shared Executed: ${p.sharedExecutedItems} · Excluded Ctx-Skipped: ${p.excludedContextSkippedItems} · Wins A/B/Tie: ${p.winsA}/${p.winsB}/${p.ties} · Think Tok A vs B: ${p.meanThinkingTokensA} vs ${p.meanThinkingTokensB} (${p.meanThinkingTokensDiff >= 0 ? '+' : ''}${p.meanThinkingTokensDiff})</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span><strong>Lean-4 Verdict:</strong> ${esc(p.statisticalVerdict)}</span>
+            ${helpBtn('verdict_explain')}
+          </div>
+          <div class="verdict-plain">${plainSummary}</div>
+          <div style="color:var(--text-muted);margin-top:6px;font-size:0.78rem;">Gemeinsame Aufgaben: ${p.sharedExecutedItems} · Ausgeschlossen (Ctx-Skip): ${p.excludedContextSkippedItems} · Bilanz A/B/Gleich: ${p.winsA}/${p.winsB}/${p.ties} · Think-Tok A vs B: ${p.meanThinkingTokensA} vs ${p.meanThinkingTokensB} (${p.meanThinkingTokensDiff >= 0 ? '+' : ''}${p.meanThinkingTokensDiff})</div>
         </div>
         <div class="chart-grid-2" style="margin-bottom:12px;">
-          <div class="chart-box"><div class="chart-title"><span>Säulen-Delta Butterfly-Diagramm (A − B)</span><span class="badge">★ = p_Holm ≤ 0.05</span></div>${bSvg}</div>
-          <div class="chart-box"><div class="chart-title"><span>Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt)</span><span class="badge">${p.sharedExecutedItems} Items</span></div><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
+          <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>${bSvg}</div>
+          <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span></div><p class="chart-sub">Jedes Kästchen ist 1 einzelne Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Pillar</th><th class="num">Shared (Skip)</th><th class="num">Mean A</th><th class="num">Mean B</th><th class="num">Diff (A−B)</th><th class="num">W / L / T</th><th class="num" data-tip="cliffs">Cliff's δ</th><th class="num">Sign p</th><th class="num" data-tip="cliffs">Holm p</th></tr></thead>
+            <thead><tr><th data-tip="harmonic">Säule</th><th class="num" data-tip="shared_items">Shared (Skip)</th><th class="num" data-tip="delta_pp">Mean A</th><th class="num" data-tip="delta_pp">Mean B</th><th class="num" data-tip="delta_pp">Diff (A−B)</th><th class="num" data-tip="wlt">W / L / T</th><th class="num" data-tip="cliffs">Cliff's δ</th><th class="num" data-tip="sign_p">Sign p</th><th class="num" data-tip="holm_p">Holm p</th></tr></thead>
             <tbody>${pRows}</tbody>
           </table>
         </div>`;
@@ -2399,9 +2948,109 @@ public static partial class ComparisonHtmlWriter
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) closePreviewModal(); });
 
-    // Rich Floating Tooltip Delegation
+    // Rich Floating Tooltip + Clickable ? Help Modal & Full Glossary
     const tooltip = document.getElementById('pb-tooltip');
+    const helpModal = document.getElementById('pb-help-modal');
+    const helpTitle = document.getElementById('help-modal-title');
+    const helpBody = document.getElementById('help-modal-body');
     let currentTipTarget = null;
+
+    function buildGlossaryTooltipHtml(g) {
+      return `
+        <div class="tt-head"><span>${esc(g.title)}</span></div>
+        <div class="tt-sec"><strong>Wie entsteht das?</strong> ${esc(g.how)}</div>
+        <div class="tt-sec"><strong>Was sagt das aus?</strong> ${esc(g.meaning)}</div>
+        <div class="tt-noise"><strong>Relevant vs. Rauschen:</strong> ${esc(g.noise)}</div>
+        <div class="tt-good">✓ ${esc(g.good)}</div>
+        ${g.formula ? `<span class="tt-formula">${esc(g.formula)}</span>` : ''}
+        <div class="tt-hint">Tipp: Klick auf ? öffnet die große Leseansicht</div>`;
+    }
+
+    function openHelpTopic(key) {
+      const g = GLOSSARY[key];
+      if (!g) { openFullGlossary(); return; }
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+      currentTipTarget = null;
+      helpTitle.textContent = g.title;
+      helpBody.innerHTML = `
+        <div class="help-block">
+          <div class="help-block-title">🔧 Wie entsteht der Wert / die Grafik?</div>
+          <div>${esc(g.how)}</div>
+        </div>
+        <div class="help-block">
+          <div class="help-block-title">💡 Was sagt das im Alltag aus?</div>
+          <div>${esc(g.meaning)}</div>
+        </div>
+        <div class="help-block noise-box">
+          <div class="help-block-title">📏 Ab wann ist ein Unterschied relevant — und was ist nur Rauschen?</div>
+          <div>${esc(g.noise)}</div>
+        </div>
+        <div class="help-block good-box">
+          <div class="help-block-title">🎯 Ziel &amp; Faustregel</div>
+          <div>${esc(g.good)}</div>
+        </div>
+        ${g.formula ? `<div style="font-size:0.78rem;color:var(--text-muted)"><strong>Technik / Formel:</strong> <code class="mono" style="background:var(--bg-subtle);padding:2px 6px;border-radius:4px;color:var(--accent)">${esc(g.formula)}</code></div>` : ''}`;
+      helpModal.classList.add('open');
+    }
+
+    function openFullGlossary(initialQuery = '') {
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+      currentTipTarget = null;
+      helpTitle.textContent = '📚 Alle Kennzahlen & Grafiken — Einfach erklärt';
+      helpBody.innerHTML = `
+        <input type="search" id="glossary-filter-input" placeholder="Begriff oder Grafik suchen (z. B. Rauschen, RULER, Cliff, Butterfly, Think)..." value="${esc(initialQuery)}" />
+        <div class="glossary-search-list" id="glossary-list-box"></div>`;
+      const input = document.getElementById('glossary-filter-input');
+      const listBox = document.getElementById('glossary-list-box');
+      const drawList = () => {
+        const q = (input.value || '').trim().toLowerCase();
+        const items = Object.entries(GLOSSARY).filter(([k, g]) =>
+          !q || [k, g.cat, g.title, g.how, g.meaning, g.noise, g.good].some(s => String(s || '').toLowerCase().includes(q)));
+        if (!items.length) {
+          listBox.innerHTML = '<div class="empty-state">Kein passender Begriff gefunden.</div>';
+          return;
+        }
+        listBox.innerHTML = items.map(([k, g]) => `
+          <div class="glossary-card" data-open-topic="${esc(k)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <strong>${esc(g.title)}</strong>
+              <span class="badge">${esc(g.cat || 'Info')}</span>
+            </div>
+            <div style="font-size:0.80rem;color:var(--text-muted);margin-bottom:4px;">${esc(g.meaning)}</div>
+            <div style="font-size:0.76rem;color:var(--amber-text);"><strong>Rauschen / Relevanz:</strong> ${esc(g.noise)}</div>
+          </div>`).join('');
+        listBox.querySelectorAll('[data-open-topic]').forEach(card => {
+          card.addEventListener('click', () => openHelpTopic(card.dataset.openTopic));
+        });
+      };
+      input.addEventListener('input', drawList);
+      drawList();
+      helpModal.classList.add('open');
+      setTimeout(() => input.focus(), 40);
+    }
+
+    function closeHelpModal() {
+      helpModal.classList.remove('open');
+    }
+    document.getElementById('help-close-btn').addEventListener('click', closeHelpModal);
+    document.getElementById('help-all-btn').addEventListener('click', () => openFullGlossary());
+    document.getElementById('open-glossary-btn').addEventListener('click', () => openFullGlossary());
+    helpModal.addEventListener('click', e => { if (e.target === helpModal) closeHelpModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && helpModal.classList.contains('open')) closeHelpModal(); });
+
+    // Click on any ? button, info-chip, or clickable badge with data-tip opens the pinned help modal
+    document.addEventListener('click', e => {
+      const trigger = e.target.closest('.help-q[data-tip], .info-chip[data-tip], .pill-badge[data-tip], .badge[data-tip]');
+      if (!trigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const key = trigger.getAttribute('data-tip');
+      if (key && GLOSSARY[key]) openHelpTopic(key);
+      else openFullGlossary();
+    });
+
     function showTooltip(target, ev) {
       let html = '';
       const key = target.getAttribute('data-tip');
@@ -2409,8 +3058,7 @@ public static partial class ComparisonHtmlWriter
       if (custom) {
         html = custom;
       } else if (key && GLOSSARY[key]) {
-        const g = GLOSSARY[key];
-        html = `<div class="tt-head"><span>${esc(g.title)}</span></div><span class="tt-formula">${esc(g.formula)}</span><p class="tt-body">${esc(g.body)}</p><div class="tt-good">${esc(g.good)}</div>`;
+        html = buildGlossaryTooltipHtml(GLOSSARY[key]);
       }
       if (!html) return;
       tooltip.innerHTML = html;
@@ -2428,11 +3076,12 @@ public static partial class ComparisonHtmlWriter
       tooltip.style.top = y + 'px';
     }
     document.addEventListener('pointerover', e => {
+      if (helpModal.classList.contains('open')) return;
       const t = e.target.closest('[data-tip], [data-tip-custom]');
       if (t) { currentTipTarget = t; showTooltip(t, e); }
     });
     document.addEventListener('pointermove', e => {
-      if (currentTipTarget) positionTooltip(e);
+      if (currentTipTarget && !helpModal.classList.contains('open')) positionTooltip(e);
     });
     document.addEventListener('pointerout', e => {
       if (currentTipTarget && (!e.relatedTarget || !currentTipTarget.contains(e.relatedTarget))) {
