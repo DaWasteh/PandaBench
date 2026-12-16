@@ -25,8 +25,13 @@ public static partial class OutputLoopDetector
     private const int MinimumRepeatedTopicOccurrences = 3;
     private const int MinimumRepeatedTopicHeadings = 10;
     public const int DefaultStreamingWindowChars = 32_768;
-    private const int MaxSuffixCyclePeriod = 1_200;
+    private const int MaxSuffixCyclePeriod = 4_000;
     private const int MinShortLineLength = 3;
+    private const int MinDriftingNumericLineLength = 18;
+    private const int ContentDriftingNumericConsecutive = 18;
+    private const int ContentDriftingNumericDominantCount = 35;
+    private const int ReasoningDriftingNumericConsecutive = 30;
+    private const int ReasoningDriftingNumericDominantCount = 60;
     private const int ContentShortLineSpamCount = 40;
     private const int ExtremeReasoningLineMinLength = 80;
     private const int ExtremeReasoningLineOccurrences = 16;
@@ -59,6 +64,13 @@ public static partial class OutputLoopDetector
         AddRepeatedEnumeratedTopics(text, candidates);
         AddConsecutiveSuffixCycle(text, minRepeats: 8, minTotalChars: 480, minShortTokenRepeats: 80, candidates);
         AddRepeatedShortLines(text, minimumOccurrences: ContentShortLineSpamCount, minimumDominanceRatio: 0.60, candidates);
+        AddNumberNormalizedLoop(
+            SliceTail(text, 16_384),
+            minConsecutive: ContentDriftingNumericConsecutive,
+            minDominantOccurrences: ContentDriftingNumericDominantCount,
+            minDominanceRatio: 0.55,
+            kind: "drifting numeric line loop",
+            candidates);
 
         var ordered = candidates
             .GroupBy(candidate => $"{candidate.Kind}\n{candidate.Snippet}", StringComparer.Ordinal)
@@ -115,6 +127,13 @@ public static partial class OutputLoopDetector
         AddDominantGroupedCandidates(paragraphs, "extreme repeated thinking paragraph", minimumOccurrences: 12, window.Length, minCoverageRatio: 0.35, candidates);
 
         AddRepeatedShortLines(SliceTail(window, 16_384), ExtremeReasoningShortLineSpamCount, minimumDominanceRatio: 0.60, candidates);
+        AddNumberNormalizedLoop(
+            SliceTail(window, 16_384),
+            minConsecutive: ReasoningDriftingNumericConsecutive,
+            minDominantOccurrences: ReasoningDriftingNumericDominantCount,
+            minDominanceRatio: 0.60,
+            kind: "extreme drifting numeric thinking loop",
+            candidates);
 
         var ordered = candidates
             .GroupBy(candidate => $"{candidate.Kind}\n{candidate.Snippet}", StringComparer.Ordinal)
@@ -387,6 +406,79 @@ public static partial class OutputLoopDetector
         }
     }
 
+    private static void AddNumberNormalizedLoop(
+        string text,
+        int minConsecutive,
+        int minDominantOccurrences,
+        double minDominanceRatio,
+        string kind,
+        List<RepetitionCandidate> candidates)
+    {
+        var rawLines = text.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n');
+
+        var maskedLines = new List<string>(rawLines.Length);
+        string? prev = null;
+        var run = 0;
+        string? bestConsecLine = null;
+        var bestConsecRun = 0;
+
+        foreach (var raw in rawLines)
+        {
+            var norm = NormalizeWhitespace(raw);
+            if (norm.Length < MinDriftingNumericLineLength || IsBenignStructuralLine(norm))
+            {
+                prev = null;
+                run = 0;
+                continue;
+            }
+
+            var masked = DigitMasker().Replace(norm, "#");
+            maskedLines.Add(masked);
+
+            if (string.Equals(masked, prev, StringComparison.Ordinal))
+            {
+                run++;
+            }
+            else
+            {
+                prev = masked;
+                run = 1;
+            }
+
+            if (run >= minConsecutive && run > bestConsecRun)
+            {
+                bestConsecRun = run;
+                bestConsecLine = masked;
+            }
+        }
+
+        if (bestConsecLine is not null)
+        {
+            candidates.Add(new RepetitionCandidate(kind, Truncate(bestConsecLine), bestConsecRun));
+            return;
+        }
+
+        if (maskedLines.Count < minDominantOccurrences)
+        {
+            return;
+        }
+
+        var top = maskedLines
+            .GroupBy(line => line, StringComparer.Ordinal)
+            .Select(group => (Line: group.Key, Count: group.Count()))
+            .OrderByDescending(entry => entry.Count)
+            .FirstOrDefault();
+
+        if (top.Count >= minDominantOccurrences
+            && (top.Count / (double)maskedLines.Count) >= minDominanceRatio
+            && top.Line.Contains('#', StringComparison.Ordinal))
+        {
+            candidates.Add(new RepetitionCandidate(kind, Truncate(top.Line), top.Count));
+        }
+    }
+
     private static void AddRepeatedEnumeratedTopics(string text, List<RepetitionCandidate> candidates)
     {
         var headings = ExtractListHeadings(text);
@@ -619,6 +711,8 @@ public static partial class OutputLoopDetector
             "runaway enumerated topic cycle" => candidate.Occurrences >= MinimumRepeatedTopicHeadings,
             "consecutive suffix cycle" => candidate.Occurrences >= 8,
             "repeated short line spam" => candidate.Occurrences >= ContentShortLineSpamCount,
+            "drifting numeric line loop" => candidate.Occurrences >= ContentDriftingNumericConsecutive,
+            "extreme drifting numeric thinking loop" => candidate.Occurrences >= ReasoningDriftingNumericConsecutive,
             "extreme repeated thinking line" => candidate.Occurrences >= ExtremeReasoningLineOccurrences,
             "extreme repeated thinking paragraph" => candidate.Occurrences >= 12,
             _ => candidate.Occurrences >= 6 && candidate.Snippet.Length >= 140
@@ -659,4 +753,7 @@ public static partial class OutputLoopDetector
 
     [GeneratedRegex(@"\p{L}[\p{L}\p{N}_-]*", RegexOptions.CultureInvariant)]
     private static partial Regex TopicTokenizer();
+
+    [GeneratedRegex(@"\d+", RegexOptions.CultureInvariant)]
+    private static partial Regex DigitMasker();
 }

@@ -24,7 +24,8 @@ internal static class Program
             ("OneShot_PlayablePersistence_RetroMaterialize_ManualReview_And_Backfill", TestOneShotPersistenceMaterializeManualReviewAndBackfillAsync),
             ("ReasoningLevels_WireProtocol_Sweep_AutoTunerCampaign_Pareto_And_Html", TestReasoningSweepCampaignParetoHtmlAsync),
             ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
-            ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync)
+            ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync),
+            ("LoopDetector_PhaseShift_DriftingNumeric_And_CampaignResume", TestLoopHardeningAndCampaignResumeAsync)
         };
 
         var passed = 0;
@@ -1442,6 +1443,124 @@ internal static class Program
         TestAssert.True(mockAt.SwitchCalls[0].Settings.TryGetValue("reasoning_budget", out var rbEl) && rbEl.GetInt32() == 0,
             "M8: 'off' reasoning must send reasoning_budget=0");
         TestAssert.Equal(1, mockAt.StopCalls, "StopServerWhenDone=false must NOT trigger extra stop during finally restore after initial force-stop");
+    }
+
+    private static async Task TestLoopHardeningAndCampaignResumeAsync(string tempDir)
+    {
+        // 1. Drifting numeric loop detection (e.g. incrementing step/variable IDs)
+        var driftingLines = string.Join("\n", Enumerable.Range(1, 30).Select(i => $"let candidate_value_{i} = compute_step({i}, {i + 1});"));
+        var driftDiag = OutputLoopDetector.Analyze(driftingLines);
+        TestAssert.True(driftDiag.HasSuspectedLoop, "Drifting numeric line loop must be detected");
+
+        // 2. Multi-kilobyte suffix cycle (>1200 chars, up to 4000 chars)
+        var bigBlock = "// repeated function block\n" + new string('x', 1_550) + "\nreturn result;\n";
+        var bigLoopText = string.Concat(Enumerable.Repeat(bigBlock, 10));
+        var bigDiag = OutputLoopDetector.Analyze(bigLoopText);
+        TestAssert.True(bigDiag.HasSuspectedLoop, "Multi-KB suffix cycle (>1200 chars) must be detected");
+
+        // 3. Streaming phase-shifted suffix cycle abort (period 137 coprime with 750-char check interval)
+        var cycleUnit = "fn solve_step(acc: i64, idx: usize) -> i64 { let next = acc.wrapping_add(idx as i64); if next > 0 { next } else { 1 } }\n";
+        TestAssert.True(750 % cycleUnit.Length != 0, "Cycle length must be non-divisor of 750 to test phase shift");
+        var sseBuilder = new System.Text.StringBuilder();
+        for (var k = 0; k < 250; k++)
+        {
+            var chunkJson = JsonSerializer.Serialize(new
+            {
+                choices = new[] { new { delta = new { content = cycleUnit }, finish_reason = (string?)null } }
+            });
+            sseBuilder.Append("data: ").Append(chunkJson).Append("\n\n");
+        }
+        sseBuilder.Append("data: [DONE]\n\n");
+        var ssePayload = sseBuilder.ToString();
+
+        using var fakeHandler = new InlineSseHandler(ssePayload);
+        using var llamaClient = new LlamaCppClient(TimeSpan.FromSeconds(30), handler: fakeHandler);
+        var streamRes = await llamaClient.CreateChatCompletionAsync(
+            "http://127.0.0.1:9999",
+            "loop-test-model",
+            string.Empty,
+            "Write code",
+            new LlamaRequestOptions
+            {
+                AbortOnLoop = true,
+                AbortOnReasoningLoop = true
+            }).ConfigureAwait(false);
+
+        TestAssert.True(streamRes.LoopDetected, "Streaming phase-shifted suffix cycle must trigger LoopDetected");
+        TestAssert.True(streamRes.AssistantContent.Length < 10_000, $"Streaming loop must abort early instead of draining full stream (got {streamRes.AssistantContent.Length} chars)");
+
+        // 4. End-to-end CampaignRunner --resume skips completed runs cleanly without switching AutoTuner
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: false).ConfigureAwait(false);
+
+        await using var mockLlama = new MockLlamaServer { ModelId = "resume-model-q8_0" };
+        mockLlama.ChatResponder = TestFixtures.CreateBfclResponder(suite.BfclTools);
+        await using var mockAt = new MockAutoTunerServer(
+            mockLlama,
+            [new MockAutoTunerModelDef("resume-model-q8_0", "Q8_0", 4.0, DefaultContextWindow: 131_072, NCtxTrain: 131_072)]);
+
+        var archiveDir = Path.Combine(tempDir, "resume-archive", "BenchmarkArchive");
+        var pass1 = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = mockAt.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["resume-model-q8_0"],
+            SelectedRuntimeIds = ["llama-vulkan"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off"],
+            ResumeCompletedFromArchive = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                MaxTokens = 16_384,
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = archiveDir,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(1, pass1.CompletedRuns.Count, "Resume pass 1 must execute initial run");
+        TestAssert.Equal(16_384, pass1.CompletedRuns[0].OptionsSnapshot.MaxTokens, "Campaign must propagate MaxTokens");
+
+        var switchesBeforePass2 = mockAt.SwitchCalls.Count;
+        var pass2 = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = mockAt.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = ["resume-model-q8_0"],
+            SelectedRuntimeIds = ["llama-vulkan"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["off", "low"],
+            ResumeCompletedFromArchive = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools],
+                MaxTokens = 16_384,
+                AssetDirectory = paths.AssetRoot,
+                ArchiveDirectory = archiveDir,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(CampaignItemStatus.Skipped, pass2.Items[0].Status, "Resume pass 2 must skip already archived 'off' run");
+        TestAssert.Equal(CampaignItemStatus.Completed, pass2.Items[1].Status, "Resume pass 2 must execute remaining 'low' run");
+        TestAssert.Equal(1, pass2.CompletedRuns.Count, "Resume pass 2 must run only 1 remaining item");
+        TestAssert.Equal(switchesBeforePass2 + 1, mockAt.SwitchCalls.Count, "Skipped resume item must not trigger an AutoTuner switch");
+    }
+}
+
+internal sealed class InlineSseHandler(string sseBody) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var msg = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(sseBody, System.Text.Encoding.UTF8, "text/event-stream")
+        };
+        return Task.FromResult(msg);
     }
 }
 

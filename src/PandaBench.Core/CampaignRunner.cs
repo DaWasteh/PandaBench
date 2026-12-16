@@ -32,6 +32,7 @@ public sealed record CampaignPlan
     public bool ResetModelSettingsAfterSweep { get; init; } = true;
     public bool StopServerWhenDone { get; init; }
     public bool ForceStopManualServer { get; init; }
+    public bool ResumeCompletedFromArchive { get; init; }
     public TimeSpan SwitchTimeout { get; init; } = TimeSpan.FromMinutes(15);
 
     [JsonIgnore]
@@ -160,6 +161,19 @@ public static class CampaignRunner
         var sharedToolchain = plan.BaseOptions.ToolchainOverride
             ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
 
+        IReadOnlyList<ArchivedRunRecord> existingArchiveRecords = Array.Empty<ArchivedRunRecord>();
+        if (plan.ResumeCompletedFromArchive)
+        {
+            var resolvedArchiveRoot = !string.IsNullOrWhiteSpace(plan.BaseOptions.ArchiveDirectory)
+                ? Path.GetFullPath(plan.BaseOptions.ArchiveDirectory)
+                : Path.Combine(BenchmarkPathResolver.ResolveDataRoot(null), BenchmarkDefaults.DefaultArchiveFolderName);
+            existingArchiveRecords = ArchiveStore.LoadFromDirectory(resolvedArchiveRoot);
+            if (existingArchiveRecords.Count > 0)
+            {
+                progress?.Invoke($"Resume mode enabled: loaded {existingArchiveRecords.Count} archived run(s) from '{resolvedArchiveRoot}'.");
+            }
+        }
+
         var completedRuns = new List<BenchmarkRunResult>();
         var patchedScopes = new Dictionary<PatchedScopeKey, SavedProfileBaseline>();
         var kvPatchedScopes = new HashSet<PatchedScopeKey>();
@@ -191,6 +205,33 @@ public static class CampaignRunner
                 }
 
                 var runtimeIdParam = string.IsNullOrWhiteSpace(item.RuntimeId) ? null : item.RuntimeId;
+                modelMap.TryGetValue(item.ModelId, out var resumeCatalogModel);
+                AutoTunerRuntime? resumeCatalogRuntime = null;
+                if (!string.IsNullOrWhiteSpace(item.RuntimeId))
+                {
+                    runtimeMap.TryGetValue(item.RuntimeId, out resumeCatalogRuntime);
+                }
+
+                if (plan.ResumeCompletedFromArchive
+                    && FindExistingCompletedArchiveMatch(
+                        existingArchiveRecords,
+                        item,
+                        plan.BaseOptions.SuiteProfile,
+                        resumeCatalogModel,
+                        resumeCatalogRuntime) is { } matchedRecord)
+                {
+                    item.Status = CampaignItemStatus.Skipped;
+                    item.CompositeHarmonicBps = matchedRecord.CompositeHarmonicBps;
+                    item.ReasoningTokensPerItem = matchedRecord.ReasoningAnalytics.MeanThinkingTokensPerItem;
+                    item.EffectiveContextK = matchedRecord.RulerDiagnostics?.EffectiveContextK ?? 0;
+                    item.DurationMs = matchedRecord.TotalDurationMs;
+                    item.RecordId = matchedRecord.RecordId;
+                    item.Message = $"Resumed: already completed in archive ({matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})";
+                    itemUpdated?.Invoke(item);
+                    progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] SKIPPED (resume hit: {matchedRecord.ModelFamily} {matchedRecord.Backend} [{matchedRecord.EffectiveReasoningLevel}] = {matchedRecord.CompositeHarmonicBps / 100.0:0.00}%, id={matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})");
+                    continue;
+                }
+
                 var currentScope = PatchedScopeKey.Create(item.ModelId, runtimeIdParam);
 
                 if (activeScopeForReset is PatchedScopeKey prevScope
@@ -1737,6 +1778,66 @@ public static class CampaignRunner
 
         return dst;
     }
+
+    internal static ArchivedRunRecord? FindExistingCompletedArchiveMatch(
+        IReadOnlyList<ArchivedRunRecord> archiveRecords,
+        CampaignMatrixItem item,
+        SuiteProfileKind profile,
+        AutoTunerModel? catalogModel,
+        AutoTunerRuntime? catalogRuntime)
+    {
+        if (archiveRecords.Count == 0)
+        {
+            return null;
+        }
+
+        var expectedLabel = $"{item.ModelId} | {FormatRuntimeLabel(item.RuntimeId)} | kv={item.KvMode} | reason={item.ReasoningLevel} | #{item.RepeatIndex}";
+        var exactLabelMatch = archiveRecords.FirstOrDefault(r =>
+            r.IsComplete
+            && !r.IsHistoricalImport
+            && r.SuiteProfile == profile
+            && string.Equals(r.CampaignItemLabel, expectedLabel, StringComparison.OrdinalIgnoreCase));
+        if (exactLabelMatch is not null)
+        {
+            return exactLabelMatch;
+        }
+
+        var expectedReason = ReasoningLevel.Normalize(item.ReasoningLevel);
+        var expectedBackend = NormalizeBackendForResume(catalogRuntime?.Backend ?? InferBackendFromRuntimeId(item.RuntimeId));
+        var expectedIdentity = ModelIdentity.Parse(catalogModel?.Name ?? item.ModelId, catalogModel?.Quant);
+        var matches = archiveRecords
+            .Where(r => r.IsComplete
+                && !r.IsHistoricalImport
+                && r.SuiteProfile == profile
+                && (string.Equals(r.ModelGroupKey, expectedIdentity.GroupKey, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(r.ModelId, item.ModelId, StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(catalogModel?.Name)
+                        && string.Equals(r.ModelId, catalogModel.Name, StringComparison.OrdinalIgnoreCase)))
+                && (string.IsNullOrEmpty(expectedBackend)
+                    || string.Equals(NormalizeBackendForResume(r.Backend), expectedBackend, StringComparison.OrdinalIgnoreCase))
+                && (string.Equals(ReasoningLevel.Normalize(r.RequestedReasoningLevel), expectedReason, StringComparison.Ordinal)
+                    || string.Equals(ReasoningLevel.Normalize(r.EffectiveReasoningLevel), expectedReason, StringComparison.Ordinal))
+                && (string.Equals(item.KvMode, "default", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(r.KvCacheKey, item.KvMode, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(r => r.CompletedAt)
+            .ToList();
+
+        return matches.Count >= Math.Max(1, item.RepeatIndex) ? matches[0] : null;
+    }
+
+    private static string NormalizeBackendForResume(string? backend)
+    {
+        var text = (backend ?? string.Empty).Trim().ToLowerInvariant();
+        if (text.Contains("vulkan", StringComparison.Ordinal)) return "vulkan";
+        if (text.Contains("hip", StringComparison.Ordinal) || text.Contains("rocm", StringComparison.Ordinal)) return "hip";
+        if (text.Contains("cuda", StringComparison.Ordinal)) return "cuda";
+        if (text.Contains("metal", StringComparison.Ordinal)) return "metal";
+        if (text.Contains("cpu", StringComparison.Ordinal)) return "cpu";
+        return text;
+    }
+
+    private static string InferBackendFromRuntimeId(string? runtimeId)
+        => NormalizeBackendForResume(runtimeId);
 
     private static string FormatRuntimeLabel(string? runtimeId)
         => string.IsNullOrWhiteSpace(runtimeId) ? "default" : runtimeId.Trim();

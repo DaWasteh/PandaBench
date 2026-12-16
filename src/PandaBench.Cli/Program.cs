@@ -548,6 +548,8 @@ internal static class Program
         }
 
         int? maxCtxCap = args.GetContextTokens("max-ctx-cap");
+        var maxTokens = args.GetInt("max-tokens") ?? BenchmarkDefaults.DefaultMaxTokens;
+        var timeoutSeconds = args.GetInt("timeout") ?? BenchmarkDefaults.OfficialRequestTimeoutSeconds;
         var profile = args.HasOption("profile")
             ? ParsedCliArgs.ParseProfile(args.RequireString("profile"), allowPillarOnly: true)
             : SuiteProfileKind.OfficialFull;
@@ -579,9 +581,12 @@ internal static class Program
             ResetModelSettingsAfterSweep = !args.HasOption("no-reset"),
             StopServerWhenDone = args.HasOption("stop-when-done"),
             ForceStopManualServer = args.HasOption("force-stop"),
+            ResumeCompletedFromArchive = args.HasOption("resume"),
             BaseOptions = new BenchmarkOptions
             {
                 SuiteProfile = profile,
+                MaxTokens = maxTokens,
+                TimeoutSeconds = timeoutSeconds,
                 AssetDirectory = assetRoot,
                 ArchiveDirectory = archiveDir
             }
@@ -1363,7 +1368,8 @@ internal static class Program
                 case "campaign":
                     Console.WriteLine("Usage: pandabench campaign [--autotuner-url <url>] [--token <tok>] [--models <id1,id2|all>] [--runtimes <rt1,rt2>]");
                     Console.WriteLine("         [--kv-sweep default,f16,q8_0,q4_0] [--reasoning-sweep off,low,medium,high,xhigh] [--reasoning-budget <int>]");
-                    Console.WriteLine("         [--max-ctx-cap <tokens>] [--profile full|quick] [--repeats <n>] [--force-restart] [--no-reset] [--stop-when-done] [--force-stop] [--data-root <dir>]");
+                    Console.WriteLine("         [--max-ctx-cap <tokens>] [--max-tokens <n>] [--timeout <sec>] [--profile full|quick] [--repeats <n>]");
+                    Console.WriteLine("         [--resume] [--force-restart] [--no-reset] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "archive-list":
                     Console.WriteLine("Usage: pandabench archive-list [--group-by auto|model|reasoning|kv|backend|full] [--scope official|complete|all]");

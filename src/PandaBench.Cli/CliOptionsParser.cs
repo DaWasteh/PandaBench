@@ -215,7 +215,7 @@ internal static class CliArgsParser
         ["models"] = [],
         ["run"] = [],
         ["autotuner"] = [],
-        ["campaign"] = ["force-restart", "no-reset", "stop-when-done", "force-stop"],
+        ["campaign"] = ["force-restart", "no-reset", "stop-when-done", "force-stop", "resume"],
         ["archive-list"] = [],
         ["stats-compare"] = [],
         ["compare"] = ["no-materialize"],
@@ -235,7 +235,7 @@ internal static class CliArgsParser
         ["autotuner"] = ["url", "token"],
         ["campaign"] = [
             "autotuner-url", "token", "models", "runtimes", "kv-sweep", "reasoning-sweep",
-            "reasoning-budget", "max-ctx-cap", "profile", "repeats", "data-root", "asset-root"
+            "reasoning-budget", "max-ctx-cap", "max-tokens", "timeout", "profile", "repeats", "data-root", "asset-root"
         ],
         ["archive-list"] = ["group-by", "scope", "aggregate", "reasoning", "data-root"],
         ["stats-compare"] = ["a", "b", "data-root"],

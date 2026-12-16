@@ -2404,7 +2404,6 @@ public sealed partial class LlamaCppClient : IDisposable
         {
             private int _nextCheckAt = minimumChars;
             private int _consecutiveSuspicions;
-            private string _lastSignature = string.Empty;
 
             public bool TryDetect(StringBuilder builder, string label, out string diagnosticsSummary)
             {
@@ -2428,21 +2427,20 @@ public sealed partial class LlamaCppClient : IDisposable
                 if (!diagnostics.HasSuspectedLoop)
                 {
                     _consecutiveSuspicions = 0;
-                    _lastSignature = string.Empty;
                     diagnosticsSummary = string.Empty;
                     return false;
                 }
 
                 var top = diagnostics.Repetitions.FirstOrDefault();
-                var signature = top is null ? diagnostics.Summary : $"{top.Kind}\n{top.Snippet}";
-                _consecutiveSuspicions = string.Equals(signature, _lastSignature, StringComparison.Ordinal)
-                    ? _consecutiveSuspicions + 1
-                    : 1;
-                _lastSignature = signature;
+                // Count consecutive checks where a loop remains active instead of requiring
+                // identical tail snippets, because suffix cycles rotate phase every intervalChars.
+                _consecutiveSuspicions++;
 
-                var isSuffixCycle = top?.Kind == "consecutive suffix cycle";
-                var requiredChecks = conservativeReasoningMode && isSuffixCycle
-                    ? ReasoningSuffixCycleChecksRequired
+                var isSuffixOrDriftingCycle = top?.Kind is "consecutive suffix cycle"
+                    or "drifting numeric line loop"
+                    or "extreme drifting numeric thinking loop";
+                var requiredChecks = isSuffixOrDriftingCycle
+                    ? Math.Min(defaultRequiredChecks, ReasoningSuffixCycleChecksRequired)
                     : defaultRequiredChecks;
                 if (_consecutiveSuspicions < requiredChecks)
                 {
