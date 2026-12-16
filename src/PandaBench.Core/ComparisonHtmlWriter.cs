@@ -311,8 +311,10 @@ public static partial class ComparisonHtmlWriter
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
     .kpi-card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden; cursor: help;
+      padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden; cursor: zoom-in;
+      transition: border-color .16s, box-shadow .16s;
     }
+    .kpi-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
     .kpi-card::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--kpi-color, var(--accent)); }
     .kpi-label { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .kpi-label .chart-title-left { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -486,25 +488,29 @@ public static partial class ComparisonHtmlWriter
     .xy-zoom-stage {
       position: relative; overflow: hidden; border-radius: 8px;
       border: 1px solid transparent; transition: border-color .15s;
+      user-select: none; -webkit-user-select: none;
     }
-    .xy-zoom-stage svg { display: block; touch-action: none; }
+    .xy-zoom-stage svg { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
     .xy-zoom-stage svg line, .xy-zoom-stage svg path, .xy-zoom-stage svg polyline, .xy-zoom-stage svg circle { vector-effect: non-scaling-stroke; }
     .xy-zoom-stage[data-zoomed="1"] {
       border-color: var(--accent); cursor: grab;
       background: var(--bg-card);
     }
-    .xy-zoom-stage[data-zoomed="1"].dragging { cursor: grabbing; user-select: none; }
+    .xy-zoom-stage[data-zoomed="1"] [style*="cursor:help"] { cursor: grab !important; }
+    .xy-zoom-stage[data-zoomed="1"].dragging,
+    .xy-zoom-stage[data-zoomed="1"].dragging [style*="cursor:help"] { cursor: grabbing !important; user-select: none; }
     .xy-zoom-bar {
       position: absolute; top: 6px; right: 6px; z-index: 6;
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 5px; border-radius: 8px;
-      background: rgba(16, 21, 33, 0.84); border: 1px solid var(--border-strong);
+      padding: 3px 6px; border-radius: 8px;
+      background: rgba(15, 21, 34, 0.90); border: 1px solid var(--border-strong);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(4px);
     }
-    html[data-theme="light"] .xy-zoom-bar { background: rgba(255, 255, 255, 0.92); }
+    html[data-theme="light"] .xy-zoom-bar { background: rgba(255, 255, 255, 0.95); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12); }
     .xy-zbtn {
       cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text);
-      border-radius: 5px; min-width: 24px; height: 22px; padding: 0 6px; font-size: 0.74rem; font-weight: 700;
+      border-radius: 5px; min-width: 26px; height: 24px; padding: 0 7px; font-size: 0.76rem; font-weight: 700;
       display: inline-flex; align-items: center; justify-content: center; gap: 4px;
     }
     .xy-zbtn:hover { border-color: var(--accent); color: var(--accent); }
@@ -569,7 +575,7 @@ public static partial class ComparisonHtmlWriter
     }
     .os-preview {
       position: relative; aspect-ratio: 16 / 9; background: #070a10; border-bottom: 1px solid var(--border);
-      overflow: hidden; display: grid; place-items: center;
+      overflow: hidden; display: grid; place-items: center; cursor: zoom-in;
     }
     .os-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .os-preview-fallback {
@@ -2328,6 +2334,10 @@ public static partial class ComparisonHtmlWriter
         // 80%-100% effective zone
         svg += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yFor(8000) - padT).toFixed(1)}" fill="var(--green)" fill-opacity="0.05" />`;
 
+        [1000, 3000, 5000, 7000, 9000].forEach(v => {
+          const y = yFor(v);
+          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
+        });
         [0, 2000, 4000, 6000, 8000, 10000].forEach(v => {
           const y = yFor(v), is80 = v === 8000;
           svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="${is80 ? 'var(--amber)' : 'var(--grid-line)'}" ${is80 ? 'stroke-dasharray="5,4" stroke-width="1.5"' : ''} />`;
@@ -2549,6 +2559,14 @@ public static partial class ComparisonHtmlWriter
         const dense = speedPts.length > 16;
 
         let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
+        [1250, 3750, 6250, 8750].forEach(v => {
+          const y = yFor(v);
+          svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
+        });
+        [0.125, 0.375, 0.625, 0.875].forEach(f => {
+          const x = padL + f * pw;
+          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${h - padB}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
+        });
         [0, 2500, 5000, 7500, 10000].forEach(v => {
           const y = yFor(v);
           svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--grid-line)" />`;
@@ -2579,7 +2597,7 @@ public static partial class ComparisonHtmlWriter
             if (collides()) ly = cy - r - 3;
             if (!collides() || placedLabels.length < 6) {
               placedLabels.push({ x: lx, y: ly });
-              svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--text)" font-size="9.2" font-weight="600" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
+              svg += `<text data-zp-lbl="1" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--text)" font-size="9.2" font-weight="600" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
             }
           }
         });
@@ -2656,10 +2674,18 @@ public static partial class ComparisonHtmlWriter
         const xTok = tok => padL + (tok / maxTok) * plotW;
 
         let curveSvg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+        [1250, 3750, 6250, 8750].forEach(v => {
+          const y = yScale(v);
+          curveSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
+        });
         [0, 2500, 5000, 7500, 10000].forEach(v => {
           const y = yScale(v);
           curveSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
           curveSvg += `<text x="${padL - 6}" y="${y + 4}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${v / 100}%</text>`;
+        });
+        pts.forEach((_, i) => {
+          const x = xScale(i);
+          curveSvg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${height - padB}" stroke="var(--grid-line)" stroke-opacity="0.65" />`;
         });
         if (pts.length >= 2) {
           const upper = pts.map((p, i) => `${xScale(i).toFixed(1)},${yScale(p.wilsonUpperBps || p.compositeHarmonicBps).toFixed(1)}`);
@@ -2678,6 +2704,14 @@ public static partial class ComparisonHtmlWriter
         curveSvg += '</svg>';
 
         let paretoSvg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+        [1250, 3750, 6250, 8750].forEach(v => {
+          const y = yScale(v);
+          paretoSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
+        });
+        [0, 0.25, 0.5, 0.75, 1].forEach(f => {
+          const x = padL + f * plotW;
+          paretoSvg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${height - padB}" stroke="var(--grid-line)" stroke-opacity="0.7" />`;
+        });
         [0, 2500, 5000, 7500, 10000].forEach(v => {
           const y = yScale(v);
           paretoSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
@@ -2705,7 +2739,7 @@ public static partial class ComparisonHtmlWriter
           placedParetoLabels.push({ x: lblX, y: lblY });
           const tip = esc(`<strong>${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★ Sweet-Spot' : (p.isParetoOptimal ? ' (Pareto)' : '')}</strong><br/>${p.meanThinkingTokensPerItem} Think-Tok → <strong>${fmtPct(p.compositeHarmonicBps)}</strong>`);
           paretoSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.5 : 4.5}" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
-          paretoSvg += `<text x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" fill="var(--text)" font-size="10" text-anchor="${anchor}">${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★' : ''}</text>`;
+          paretoSvg += `<text data-zp-lbl="1" x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" fill="var(--text)" font-size="10" text-anchor="${anchor}">${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★' : ''}</text>`;
         });
         paretoSvg += `<text x="${padL + plotW / 2}" y="${height - 10}" fill="var(--text-muted)" font-size="10.2" text-anchor="middle">Mean Thinking Tokens / Item (max ${maxTok})</text>`;
         paretoSvg += '</svg>';
@@ -2727,7 +2761,10 @@ public static partial class ComparisonHtmlWriter
               <div class="chart-box expandable" data-help-topic="chart_reasoning_scale"><div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson CI Band ${helpBtn('chart_reasoning_scale')}</span><span class="chart-actions">${expandBtn('Scaling Curve vergrößern')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>${wrapXyZoom(curveSvg)}</div>
               <div class="chart-box expandable" data-help-topic="chart_pareto"><div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span><span class="chart-actions">${expandBtn('Pareto Frontier vergrößern')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung. ★ ist die schnellste Einstellung mit praktisch voller Qualität.</p>${wrapXyZoom(paretoSvg)}</div>
             </div>
-            <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="chart-box expandable" data-help-topic="pareto">
+              <div class="chart-title"><span class="chart-title-left">Reasoning-Stufen Detailtabelle (${esc(c.displayName)}) ${helpBtn('pareto')}</span><span class="chart-actions">${expandBtn('Reasoning-Tabelle vergrößern')}</span></div>
+              <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
+            </div>
           </div>`;
       };
 
@@ -3390,11 +3427,14 @@ public static partial class ComparisonHtmlWriter
           <div class="chart-box expandable" data-help-topic="chart_butterfly"><div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="chart-actions"><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span>${expandBtn('Butterfly vergrößern')}</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>${wrapXyZoom(bSvg)}</div>
           <div class="chart-box expandable" data-help-topic="chart_heatmap"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="chart-actions"><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span>${expandBtn('Heatmap vergrößern')}</span></div><p class="chart-sub">Jedes Kästchen ist 1 einzelne Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th data-tip="harmonic">Säule</th><th class="num" data-tip="shared_items">Shared (Skip)</th><th class="num" data-tip="delta_pp">Mean A</th><th class="num" data-tip="delta_pp">Mean B</th><th class="num" data-tip="delta_pp">Diff (A−B)</th><th class="num" data-tip="wlt">W / L / T</th><th class="num" data-tip="cliffs">Cliff's δ</th><th class="num" data-tip="sign_p">Sign p</th><th class="num" data-tip="holm_p">Holm p</th></tr></thead>
-            <tbody>${pRows}</tbody>
-          </table>
+        <div class="chart-box expandable" data-help-topic="verdict_explain">
+          <div class="chart-title"><span class="chart-title-left">Paarvergleich Statistik-Tabelle (A vs. B je Säule) ${helpBtn('verdict_explain')}</span><span class="chart-actions">${expandBtn('Paarvergleich-Tabelle vergrößern')}</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th data-tip="harmonic">Säule</th><th class="num" data-tip="shared_items">Shared (Skip)</th><th class="num" data-tip="delta_pp">Mean A</th><th class="num" data-tip="delta_pp">Mean B</th><th class="num" data-tip="delta_pp">Diff (A−B)</th><th class="num" data-tip="wlt">W / L / T</th><th class="num" data-tip="cliffs">Cliff's δ</th><th class="num" data-tip="sign_p">Sign p</th><th class="num" data-tip="holm_p">Holm p</th></tr></thead>
+              <tbody>${pRows}</tbody>
+            </table>
+          </div>
         </div>`;
       initZoomPanIn(document.getElementById('pair-detail'));
     }
@@ -3448,14 +3488,8 @@ public static partial class ComparisonHtmlWriter
         <div class="tt-hint">Tipp: Klick auf ? öffnet die große Leseansicht</div>`;
     }
 
-    function openHelpTopic(key) {
-      const g = GLOSSARY[key];
-      if (!g) { openFullGlossary(); return; }
-      tooltip.classList.remove('visible');
-      tooltip.setAttribute('aria-hidden', 'true');
-      currentTipTarget = null;
-      helpTitle.textContent = g.title;
-      helpBody.innerHTML = `
+    function buildGlossaryModalHtml(g) {
+      return `
         <div class="help-block">
           <div class="help-block-title">🔧 Wie entsteht der Wert / die Grafik?</div>
           <div>${esc(g.how)}</div>
@@ -3473,6 +3507,16 @@ public static partial class ComparisonHtmlWriter
           <div>${esc(g.good)}</div>
         </div>
         ${g.formula ? `<div style="font-size:0.78rem;color:var(--text-muted)"><strong>Technik / Formel:</strong> <code class="mono" style="background:var(--bg-subtle);padding:2px 6px;border-radius:4px;color:var(--accent)">${esc(g.formula)}</code></div>` : ''}`;
+    }
+
+    function openHelpTopic(key) {
+      const g = GLOSSARY[key];
+      if (!g) { openFullGlossary(); return; }
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+      currentTipTarget = null;
+      helpTitle.textContent = g.title;
+      helpBody.innerHTML = buildGlossaryModalHtml(g);
       helpModal.classList.add('open');
     }
 
@@ -3522,9 +3566,16 @@ public static partial class ComparisonHtmlWriter
     helpModal.addEventListener('click', e => { if (e.target === helpModal) closeHelpModal(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && helpModal.classList.contains('open')) closeHelpModal(); });
 
+    function asElement(node) {
+      if (!node) return null;
+      return node.nodeType === 1 ? node : (node.parentElement || null);
+    }
+
     // Click on any ? button, info-chip, or clickable badge with data-tip opens the pinned help modal
     document.addEventListener('click', e => {
-      const trigger = e.target.closest('.help-q[data-tip], .info-chip[data-tip], .pill-badge[data-tip], .badge[data-tip]');
+      const el = asElement(e.target);
+      if (!el) return;
+      const trigger = el.closest('.help-q[data-tip], .info-chip[data-tip], .pill-badge[data-tip], .badge[data-tip]');
       if (!trigger) return;
       e.preventDefault();
       e.stopPropagation();
@@ -3559,7 +3610,8 @@ public static partial class ComparisonHtmlWriter
     }
     document.addEventListener('pointerover', e => {
       if (helpModal.classList.contains('open')) return;
-      const t = e.target.closest('[data-tip], [data-tip-custom]');
+      const el = asElement(e.target);
+      const t = el && el.closest('[data-tip], [data-tip-custom]');
       if (t) { currentTipTarget = t; showTooltip(t, e); }
     });
     document.addEventListener('pointermove', e => {
@@ -3573,8 +3625,11 @@ public static partial class ComparisonHtmlWriter
       }
     });
 
-    // Interactive SVG X-Y Zoom & Pan Engine (with auto-appearing Reset button)
+    // Interactive SVG X-Y Zoom & Pan Engine (with direct wheel zoom, drag-pan & auto-appearing Reset button)
     let suppressNextEnlargeUntil = 0;
+    let lastWindowScrollAt = 0;
+    window.addEventListener('scroll', () => { lastWindowScrollAt = Date.now(); }, { passive: true });
+
     function initZoomPanIn(rootEl, opts = {}) {
       if (!rootEl) return;
       const wheelAlwaysZooms = Boolean(opts.wheelAlwaysZooms);
@@ -3592,6 +3647,16 @@ public static partial class ComparisonHtmlWriter
         const resetBtn = stage.querySelector('.xy-reset-btn');
         const MIN_SCALE = 1.0;
         const MAX_SCALE = 8.0;
+
+        // Remember original marker radii & point-label font sizes so zooming in separates dense clusters
+        const circles = [...svg.querySelectorAll('circle')];
+        circles.forEach(c => {
+          if (!c.dataset.origR) c.dataset.origR = c.getAttribute('r') || '4.5';
+        });
+        const pointLabels = [...svg.querySelectorAll('text[data-zp-lbl="1"]')];
+        pointLabels.forEach(t => {
+          if (!t.dataset.origFs) t.dataset.origFs = t.getAttribute('font-size') || '10';
+        });
 
         function currentScale() { return orig.w / cur.w; }
         function clientToFrac(clientX, clientY) {
@@ -3625,6 +3690,16 @@ public static partial class ComparisonHtmlWriter
           const sc = currentScale();
           const zoomed = sc > 1.015;
           stage.dataset.zoomed = zoomed ? '1' : '0';
+          const rFactor = zoomed ? (1 / Math.pow(sc, 0.58)) : 1;
+          const fsFactor = zoomed ? (1 / Math.pow(sc, 0.52)) : 1;
+          circles.forEach(c => {
+            const baseR = parseFloat(c.dataset.origR || '4.5');
+            if (Number.isFinite(baseR)) c.setAttribute('r', (baseR * rFactor).toFixed(2));
+          });
+          pointLabels.forEach(t => {
+            const baseFs = parseFloat(t.dataset.origFs || '10');
+            if (Number.isFinite(baseFs)) t.setAttribute('font-size', (baseFs * fsFactor).toFixed(2));
+          });
           if (resetBtn) {
             resetBtn.textContent = zoomed ? `↺ Reset (${Math.round(sc * 100)}%)` : '↺ Reset';
           }
@@ -3643,10 +3718,13 @@ public static partial class ComparisonHtmlWriter
           applyViewBox();
         }
 
+        stage.addEventListener('dragstart', ev => ev.preventDefault());
+
         stage.querySelectorAll('.xy-zbtn').forEach(btn => {
           btn.addEventListener('click', ev => {
             ev.preventDefault();
             ev.stopPropagation();
+            suppressNextEnlargeUntil = Date.now() + 250;
             const act = btn.dataset.zact;
             if (act === 'in') zoomAround(1.45, 0.5, 0.5);
             else if (act === 'out') zoomAround(1 / 1.45, 0.5, 0.5);
@@ -3656,15 +3734,22 @@ public static partial class ComparisonHtmlWriter
 
         stage.addEventListener('wheel', ev => {
           const isZoomed = currentScale() > 1.015;
-          if (!wheelAlwaysZooms && !isZoomed && !ev.ctrlKey && !ev.shiftKey) return;
+          const wantsZoomIn = ev.deltaY < 0;
+          const recentlyScrollingPage = (Date.now() - lastWindowScrollAt) < 220;
+          if (!wheelAlwaysZooms && !isZoomed && !ev.ctrlKey && !ev.shiftKey) {
+            // At 100%: wheel-down scrolls the page normally; wheel-up zooms directly into the X-Y diagram!
+            if (!wantsZoomIn || recentlyScrollingPage) return;
+          }
           ev.preventDefault();
+          ev.stopPropagation();
           const { fx, fy } = clientToFrac(ev.clientX, ev.clientY);
           const factor = ev.deltaY < 0 ? 1.28 : (1 / 1.28);
           zoomAround(factor, fx, fy);
         }, { passive: false });
 
         stage.addEventListener('dblclick', ev => {
-          if (ev.target.closest('.xy-zoom-bar')) return;
+          const el = asElement(ev.target);
+          if (el && el.closest('.xy-zoom-bar')) return;
           ev.preventDefault();
           ev.stopPropagation();
           suppressNextEnlargeUntil = Date.now() + 350;
@@ -3675,8 +3760,10 @@ public static partial class ComparisonHtmlWriter
 
         let dragging = false, moved = false, startClientX = 0, startClientY = 0, startVx = 0, startVy = 0, startPxPerUnitX = 1, startPxPerUnitY = 1;
         stage.addEventListener('pointerdown', ev => {
-          if (ev.button !== 0 || ev.target.closest('.xy-zoom-bar')) return;
+          const el = asElement(ev.target);
+          if (ev.button !== 0 || (el && el.closest('.xy-zoom-bar'))) return;
           if (currentScale() <= 1.015) return;
+          ev.preventDefault();
           dragging = true; moved = false;
           startClientX = ev.clientX; startClientY = ev.clientY;
           startVx = cur.x; startVy = cur.y;
@@ -3690,12 +3777,14 @@ public static partial class ComparisonHtmlWriter
             startPxPerUnitY = rect.height > 0 ? (rect.height / cur.h) : 1;
           }
           stage.classList.add('dragging');
+          tooltip.classList.remove('visible');
           try { stage.setPointerCapture(ev.pointerId); } catch {}
         });
         stage.addEventListener('pointermove', ev => {
           if (!dragging) return;
+          ev.preventDefault();
           const dxPx = ev.clientX - startClientX, dyPx = ev.clientY - startClientY;
-          if (Math.hypot(dxPx, dyPx) > 4) moved = true;
+          if (Math.hypot(dxPx, dyPx) > 3) moved = true;
           cur.x = startVx - dxPx / startPxPerUnitX;
           cur.y = startVy - dyPx / startPxPerUnitY;
           applyViewBox();
@@ -3705,7 +3794,7 @@ public static partial class ComparisonHtmlWriter
           dragging = false;
           stage.classList.remove('dragging');
           try { stage.releasePointerCapture(ev.pointerId); } catch {}
-          if (moved) suppressNextEnlargeUntil = Date.now() + 350;
+          suppressNextEnlargeUntil = Date.now() + 350;
         };
         stage.addEventListener('pointerup', endDrag);
         stage.addEventListener('pointercancel', endDrag);
@@ -3752,7 +3841,7 @@ public static partial class ComparisonHtmlWriter
         sel.disabled = true;
         sel.title = 'Auswahl im Hauptbereich umschalten';
       });
-      // Reset cloned SVG viewBox to original clean aspect even if user zoomed inline first
+      // Reset cloned SVG viewBox, marker radii & label font-sizes to clean 100% baseline
       const origSvgs = box.querySelectorAll('svg');
       const cloneSvgs = clone.querySelectorAll('svg');
       cloneSvgs.forEach((cs, idx) => {
@@ -3761,6 +3850,12 @@ public static partial class ComparisonHtmlWriter
         if (origVb) {
           cs.setAttribute('viewBox', origVb);
         }
+        cs.querySelectorAll('circle').forEach(c => {
+          if (c.dataset.origR) c.setAttribute('r', c.dataset.origR);
+        });
+        cs.querySelectorAll('text[data-zp-lbl="1"]').forEach(t => {
+          if (t.dataset.origFs) t.setAttribute('font-size', t.dataset.origFs);
+        });
       });
 
       enlargeBody.innerHTML = '';
@@ -3795,20 +3890,58 @@ public static partial class ComparisonHtmlWriter
     document.getElementById('enlarge-leaderboard-btn').addEventListener('click', openEnlargeLeaderboard);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && enlargeModal.classList.contains('open') && !helpModal.classList.contains('open')) closeEnlargeModal(); });
 
-    // Delegate click on expand button OR directly on any .chart-box.expandable field (ignoring controls & zoomed pan!)
+    function openEnlargeKpiCard(kpiCard) {
+      if (!kpiCard) return;
+      tooltip.classList.remove('visible');
+      const labelEl = kpiCard.querySelector('.kpi-label .chart-title-left') || kpiCard.querySelector('.kpi-label');
+      const rawTitle = labelEl ? labelEl.textContent.replace(/\?/g, '').trim() : 'Kennzahl-Detail';
+      const topic = kpiCard.getAttribute('data-tip') || '';
+      enlargeTitle.textContent = rawTitle;
+      enlargeSub.textContent = 'Vergrößerte Kennzahl-Übersicht & Einordnung';
+      activeEnlargeHelpTopic = topic;
+      enlargeHelpBtn.style.display = (topic && GLOSSARY[topic]) ? 'inline-flex' : 'none';
+      const clone = kpiCard.cloneNode(true);
+      clone.removeAttribute('data-tip');
+      clone.querySelectorAll('[data-tip], .help-q').forEach(n => {
+        if (n.classList.contains('help-q')) n.remove();
+        else n.removeAttribute('data-tip');
+      });
+      clone.style.cursor = 'default';
+      clone.style.marginBottom = '14px';
+      enlargeBody.innerHTML = '';
+      enlargeBody.appendChild(clone);
+      if (topic && GLOSSARY[topic]) {
+        const explainDiv = document.createElement('div');
+        explainDiv.innerHTML = buildGlossaryModalHtml(GLOSSARY[topic]);
+        enlargeBody.appendChild(explainDiv);
+      }
+      enlargeModal.classList.add('open');
+    }
+
+    // Delegate click on expand button OR directly on any field (.chart-box.expandable, .kpi-card, .os-preview)
     document.addEventListener('click', e => {
       if (Date.now() < suppressNextEnlargeUntil) return;
-      if (enlargeModal.contains(e.target)) return;
-      const expBtn = e.target.closest('.expand-btn');
+      const el = asElement(e.target);
+      if (!el || enlargeModal.contains(el)) return;
+      const expBtn = el.closest('.expand-btn');
       if (expBtn && expBtn.id !== 'enlarge-leaderboard-btn') {
         const box = expBtn.closest('.chart-box');
         if (box) { e.preventDefault(); e.stopPropagation(); openEnlargeModalFromBox(box); }
         return;
       }
-      if (e.target.closest('button, select, input, textarea, a, label, summary, .xy-zoom-bar, .help-q, .info-chip, .badge[data-tip]')) return;
-      const stage = e.target.closest('.xy-zoom-stage');
+      if (el.closest('button, select, input, textarea, a, label, summary, .xy-zoom-bar, .help-q, .info-chip, .badge[data-tip]')) return;
+      const kpi = el.closest('.kpi-card');
+      if (kpi) { openEnlargeKpiCard(kpi); return; }
+      const osPrev = el.closest('.os-preview');
+      if (osPrev) {
+        const card = osPrev.closest('.os-card');
+        const playBtn = card && card.querySelector('.os-play-btn');
+        if (playBtn) { playBtn.click(); return; }
+        if (card) { openEnlargeModalFromBox(card); return; }
+      }
+      const stage = el.closest('.xy-zoom-stage');
       if (stage && stage.dataset.zoomed === '1') return;
-      const box = e.target.closest('.chart-box.expandable');
+      const box = el.closest('.chart-box.expandable');
       if (box) openEnlargeModalFromBox(box);
     });
 
