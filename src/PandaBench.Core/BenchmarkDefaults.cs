@@ -5,7 +5,7 @@ namespace PandaBench.Core;
 /// </summary>
 public static class BenchmarkDefaults
 {
-    public const string ToolVersion = "0.1.3";
+    public const string ToolVersion = "0.1.4";
     public const string SuiteId = "pandabench-v1";
     public const int SchemaVersion = 1;
 

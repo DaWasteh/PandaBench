@@ -19,6 +19,7 @@ public static partial class ComparisonHtmlWriter
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() }
     };
 
@@ -289,10 +290,13 @@ public static partial class ComparisonHtmlWriter
     .btn-accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     .btn-sm { padding: 4px 10px; font-size: 0.76rem; border-radius: 6px; }
 
-    nav.jump-nav {
+    .sticky-dock {
       position: sticky; top: 8px; z-index: 50;
+      display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px;
+    }
+    nav.jump-nav {
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-      padding: 8px 12px; margin-bottom: 14px;
+      padding: 8px 12px;
       background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 12px;
       box-shadow: var(--shadow);
     }
@@ -345,13 +349,58 @@ public static partial class ComparisonHtmlWriter
       background: var(--bg-elev); color: var(--text); font-size: 0.84rem; font-family: var(--sans);
     }
     select:focus, input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .reason-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+    .reason-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
+    .facet-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--border); }
+    .facet-group:last-child { border-right: none; padding-right: 0; margin-right: 0; }
+    .facet-lbl { font-size: 0.71rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin-right: 2px; }
     .reason-pill {
-      cursor: pointer; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--bg-card); color: var(--text-muted); font-size: 0.78rem; font-weight: 600;
+      cursor: pointer; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-muted); font-size: 0.77rem; font-weight: 600;
+      transition: border-color .15s, background-color .15s, color .15s;
     }
+    .reason-pill:hover { border-color: var(--accent); color: var(--text); }
     .reason-pill.active { background: var(--accent); color: #051624; border-color: var(--accent); font-weight: 700; }
-    html[data-theme="light"] .reason-pill.active { color: #ffffff; }
+    .reason-pill.active-green { background: var(--green); color: #041d15; border-color: var(--green); font-weight: 700; }
+    html[data-theme="light"] .reason-pill.active, html[data-theme="light"] .reason-pill.active-green { color: #ffffff; }
+
+    /* Sticky Pinned Focus Bar (lives inside .sticky-dock so it never overlaps jump-nav) */
+    #pin-focus-bar {
+      display: none; flex-wrap: wrap; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 11px;
+      background: var(--bg-card); border: 1px solid var(--accent);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+      font-size: 0.78rem;
+    }
+    html[data-theme="light"] #pin-focus-bar { box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14); }
+    #pin-focus-bar.active { display: flex; }
+    .pin-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+      background: var(--bg-card); border: 1px solid var(--accent); color: var(--text); font-size: 0.75rem; font-weight: 600;
+    }
+    .pin-chip button {
+      border: none; background: transparent; color: var(--rose-text); cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 0.8rem;
+    }
+    .pin-row-btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-dim);
+      border-radius: 6px; padding: 2px 6px; font-size: 0.72rem; line-height: 1.2; transition: all .12s;
+    }
+    .pin-row-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .pin-row-btn.pinned { background: var(--accent); border-color: var(--accent); color: #051624; font-weight: 700; }
+    html[data-theme="light"] .pin-row-btn.pinned { color: #ffffff; }
+    tr.is-pinned td { background: var(--accent-soft); }
+
+    /* Pagination & Cohort Toolbar */
+    .pager-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; background: var(--bg-subtle); border-top: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--text-muted);
+    }
+    .pager-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cohort-picker-bar {
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px;
+      padding: 11px 13px; margin-bottom: 12px; border-radius: 10px;
+      background: var(--bg-elev); border: 1px solid var(--border-strong);
+    }
 
     /* Cards & Sections */
     section.card {
@@ -413,14 +462,85 @@ public static partial class ComparisonHtmlWriter
     .badge-warn { background: var(--amber-soft); border-color: var(--amber); color: var(--amber-text); }
     .badge-rose { background: var(--rose-soft); border-color: var(--rose); color: var(--rose-text); }
 
-    /* Charts */
+    /* Charts, Interactive X-Y Zoom/Pan & Click-to-Enlarge */
     .chart-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
-    .chart-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 11px; padding: 13px; overflow-x: auto; }
-    .chart-title { font-size: 0.87rem; font-weight: 700; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .chart-box {
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 11px; padding: 13px;
+      overflow-x: auto; position: relative; transition: border-color .16s, box-shadow .16s;
+    }
+    .chart-box.expandable { cursor: zoom-in; }
+    .chart-box.expandable:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+    .chart-title { font-size: 0.87rem; font-weight: 700; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chart-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .expand-btn {
+      cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-muted);
+      border-radius: 6px; padding: 2px 7px; font-size: 0.72rem; font-weight: 700; line-height: 1.3;
+      display: inline-flex; align-items: center; gap: 4px; transition: border-color .15s, color .15s, background-color .15s;
+    }
+    .expand-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     .chart-sub { font-size: 0.76rem; color: var(--text-muted); margin: 0 0 10px; }
     .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 9px; font-size: 0.76rem; color: var(--text-muted); align-items: center; }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+    .xy-zoom-stage {
+      position: relative; overflow: hidden; border-radius: 8px;
+      border: 1px solid transparent; transition: border-color .15s;
+    }
+    .xy-zoom-stage svg { display: block; touch-action: none; }
+    .xy-zoom-stage svg line, .xy-zoom-stage svg path, .xy-zoom-stage svg polyline, .xy-zoom-stage svg circle { vector-effect: non-scaling-stroke; }
+    .xy-zoom-stage[data-zoomed="1"] {
+      border-color: var(--accent); cursor: grab;
+      background: var(--bg-card);
+    }
+    .xy-zoom-stage[data-zoomed="1"].dragging { cursor: grabbing; user-select: none; }
+    .xy-zoom-bar {
+      position: absolute; top: 6px; right: 6px; z-index: 6;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 5px; border-radius: 8px;
+      background: rgba(16, 21, 33, 0.84); border: 1px solid var(--border-strong);
+      backdrop-filter: blur(4px);
+    }
+    html[data-theme="light"] .xy-zoom-bar { background: rgba(255, 255, 255, 0.92); }
+    .xy-zbtn {
+      cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text);
+      border-radius: 5px; min-width: 24px; height: 22px; padding: 0 6px; font-size: 0.74rem; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .xy-zbtn:hover { border-color: var(--accent); color: var(--accent); }
+    .xy-reset-btn {
+      display: none; background: var(--amber-soft); border-color: var(--amber); color: var(--amber-text);
+    }
+    .xy-reset-btn:hover { background: var(--amber); color: #0b0f17; border-color: var(--amber); }
+    .xy-zoom-stage[data-zoomed="1"] .xy-reset-btn { display: inline-flex; }
+    .xy-zoom-hint { font-size: 0.69rem; color: var(--text-dim); margin-top: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+    /* Enlarged Field Lightbox Modal (SuperCalc-style) */
+    #pb-enlarge-modal {
+      position: fixed; inset: 0; z-index: 9200; background: rgba(5, 8, 14, 0.86);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    #pb-enlarge-modal.open { display: flex; }
+    .enlarge-dialog {
+      width: min(1480px, 96vw); max-height: 92vh; display: flex; flex-direction: column;
+      background: var(--bg-card); border: 1px solid var(--accent); border-radius: 14px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.64); overflow: hidden;
+    }
+    .enlarge-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 18px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
+    }
+    .enlarge-head h3 { margin: 0; font-size: 1.05rem; display: inline-flex; align-items: center; gap: 6px; }
+    .enlarge-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .enlarge-body {
+      padding: 16px 20px; overflow: auto; flex: 1; min-height: 300px;
+      background: var(--bg-elev);
+    }
+    .enlarge-body svg { max-width: none !important; width: 100% !important; height: auto !important; }
+    .enlarge-body .xy-zoom-stage svg { max-height: 70vh; }
+    .enlarge-body .expand-btn { display: none !important; }
+    .enlarge-body > .chart-box > .chart-title { display: none !important; }
+    .enlarge-body .chart-box { border: none; padding: 0; background: transparent; box-shadow: none; cursor: default !important; }
 
     .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .subtab-btn {
@@ -587,16 +707,19 @@ public static partial class ComparisonHtmlWriter
       </div>
     </header>
 
-    <nav class="jump-nav" aria-label="Sektionen">
-      <a href="#sec-leaderboard">1. Rangliste</a>
-      <a href="#sec-profiles">2. Radar &amp; Säulen</a>
-      <a href="#sec-ruler">3. RULER Kurven (32k–512k)</a>
-      <a href="#sec-reasoning">4. Speed &amp; Reasoning</a>
-      <a href="#sec-pillars">5. Code · BFCL · BidiFlip</a>
-      <a href="#sec-oneshot">6. One-Shot Showcase &amp; Bewertung</a>
-      <a href="#sec-paired">7. Lean-4 Paarvergleich &amp; Heatmap</a>
-      <span class="nav-hint">Tipp: Über Werte/Spalten hovern oder auf ein ? klicken — alles in verständlicher Sprache erklärt</span>
-    </nav>
+    <div class="sticky-dock">
+      <nav class="jump-nav" aria-label="Sektionen">
+        <a href="#sec-leaderboard">1. Rangliste</a>
+        <a href="#sec-profiles">2. Radar &amp; Säulen</a>
+        <a href="#sec-ruler">3. RULER Kurven (32k–512k)</a>
+        <a href="#sec-reasoning">4. Speed &amp; Reasoning</a>
+        <a href="#sec-pillars">5. Code · BFCL · BidiFlip</a>
+        <a href="#sec-oneshot">6. One-Shot Showcase &amp; Bewertung</a>
+        <a href="#sec-paired">7. Lean-4 Paarvergleich &amp; Heatmap</a>
+        <span class="nav-hint">Klick = Großansicht · X-Y = Zoom/Pan · ? = Hilfe</span>
+      </nav>
+      <div id="pin-focus-bar" aria-live="polite"></div>
+    </div>
 
     <div class="kpi-grid" id="exec-kpi-grid"></div>
 
@@ -684,9 +807,12 @@ public static partial class ComparisonHtmlWriter
     <section class="card" id="sec-leaderboard">
       <div class="sec-head">
         <h2>1. Interaktive Rangliste</h2>
-        <button type="button" class="info-chip" data-tip="noise_guide">? Ab wann ist ein Unterschied echt (vs. Rauschen)?</button>
+        <div class="chart-actions">
+          <button type="button" class="expand-btn" id="enlarge-leaderboard-btn" title="Rangliste vergrößern">⤢ Großansicht</button>
+          <button type="button" class="info-chip" data-tip="noise_guide">? Ab wann ist ein Unterschied echt (vs. Rauschen)?</button>
+        </div>
       </div>
-      <p class="section-desc">Klick auf Spaltenköpfe sortiert die Tabelle. Hover über eine Spalte (oder Klick auf das ?) erklärt in Alltagssprache, wie der Wert entsteht und wann Unterschiede wirklich zählen.</p>
+      <p class="section-desc">Klick auf Spaltenköpfe sortiert die Tabelle. Mit 📌 pinnst du beliebige Modelle an — alle Diagramme unten fokussieren dann direkt auf deine Auswahl (ideal bei 60+ Modellen).</p>
       <div class="table-wrap" id="leaderboard-container"></div>
     </section>
 
@@ -780,6 +906,22 @@ public static partial class ComparisonHtmlWriter
         </div>
       </div>
       <div class="help-dialog-body" id="help-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="pb-enlarge-modal" role="dialog" aria-modal="true" aria-label="Vergrößerte Ansicht">
+    <div class="enlarge-dialog">
+      <div class="enlarge-head">
+        <div>
+          <h3 id="enlarge-modal-title">Vergrößerte Ansicht</h3>
+          <div class="enlarge-sub" id="enlarge-modal-sub">Mausrad zum Zoomen · Im gezoomten Modus Raster per Maus ziehen</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-accent" id="enlarge-help-btn" style="display:none">? Erklärung</button>
+          <button type="button" class="btn btn-sm btn-primary" id="enlarge-close-btn">✕ Schließen (Esc)</button>
+        </div>
+      </div>
+      <div class="enlarge-body" id="enlarge-modal-body"></div>
     </div>
   </div>
 
@@ -1361,23 +1503,77 @@ public static partial class ComparisonHtmlWriter
       const aria = esc(label || (GLOSSARY[key] ? `Erklärung zu ${GLOSSARY[key].title}` : 'Erklärung öffnen'));
       return `<button type="button" class="help-q" data-tip="${esc(key)}" aria-label="${aria}">?</button>`;
     }
+    function expandBtn(title = 'Vergrößern') {
+      return `<button type="button" class="expand-btn" title="${esc(title)}" aria-label="${esc(title)}">⤢</button>`;
+    }
+    function wrapXyZoom(svgHtml) {
+      return `<div class="xy-zoom-stage" data-zoomed="0"><div class="xy-zoom-bar"><button type="button" class="xy-zbtn xy-reset-btn" data-zact="reset" title="Zoom zurücksetzen">↺ Reset</button><button type="button" class="xy-zbtn" data-zact="out" title="Herauszoomen">−</button><button type="button" class="xy-zbtn" data-zact="in" title="Hineinzoomen">+</button></div>${svgHtml}</div>`;
+    }
 
     const state = {
       groupBy: DATA.requestedDefaultGroupBy || 'Auto',
       scope: DATA.defaultScope || 'CompleteRuns',
       aggregate: 'Mean',
       oneShotMode: 'human_preferred',
+      backendFilter: 'all',
       reasonFilter: 'all',
+      bestPerModelOnly: null,
+      pinnedKeys: new Set(),
+      lbPage: 1,
+      lbPageSize: 25,
       search: '',
       sortCol: 'compHarm',
       sortAsc: false,
       rulerView: 'all',
       rulerFamilyRunId: '',
+      selectedCohortKey: '',
+      cohortSearch: '',
+      showAllCohortsSummary: false,
+      bidiShowAll: false,
+      bidiQuartetRunId: '',
+      osRunSearch: '',
+      pairRunSearch: '',
       oneShotRunId: '',
       oneShotCompareId: '',
       pairRecordA: '',
       pairRecordB: ''
     };
+
+    function isBestPerModelActive(rawEntries) {
+      if (state.bestPerModelOnly !== null) return state.bestPerModelOnly;
+      const uniqModels = new Set(rawEntries.map(e => `${e.modelFamily}__${e.quant}`.toLowerCase())).size;
+      return rawEntries.length > 24 && uniqModels >= 6 && rawEntries.length > uniqModels;
+    }
+
+    function applyBestPerModel(rawEntries) {
+      if (!isBestPerModelActive(rawEntries)) return rawEntries;
+      const seen = new Set();
+      const collapsed = [];
+      for (const e of rawEntries) {
+        const mk = `${e.modelFamily}__${e.quant}`.toLowerCase();
+        if (seen.has(mk)) continue;
+        seen.add(mk);
+        collapsed.push(e);
+      }
+      collapsed.forEach((e, idx) => { e.rank = idx + 1; });
+      return collapsed;
+    }
+
+    function getFocusEntries(entries, defaultLimit) {
+      if (state.pinnedKeys.size > 0) {
+        const pinned = entries.filter(e => state.pinnedKeys.has(e.groupKey));
+        if (pinned.length > 0) return pinned.slice(0, Math.max(defaultLimit, 12));
+      }
+      return entries.slice(0, defaultLimit);
+    }
+
+    function focusBadgeText(entries, defaultLimit) {
+      if (state.pinnedKeys.size > 0) {
+        const cnt = entries.filter(e => state.pinnedKeys.has(e.groupKey)).length;
+        if (cnt > 0) return `📌 ${cnt} angepinnt`;
+      }
+      return `Top ${Math.min(defaultLimit, entries.length)}`;
+    }
 
     const DRAFT_KEY = 'pandabench_oneshot_drafts';
     const LEGACY_DRAFT_KEY = 'pandabench_oneshot_drafts_v011';
@@ -1406,6 +1602,24 @@ public static partial class ComparisonHtmlWriter
     elScope.value = state.scope;
     elAgg.value = state.aggregate;
     elOsMode.value = state.oneShotMode;
+
+    const PILLAR_IDS_BY_IDX = ['code_hybrid', 'ruler_ctx', 'bfcl_tools', 'oneshot_repo', 'bidi_perturb'];
+    function getRunItems(r) {
+      if (!r) return [];
+      if (r.items && r.items.length) return r.items;
+      if (r._hydratedItems) return r._hydratedItems;
+      const packed = DATA.compactItemsByRecordId && DATA.compactItemsByRecordId[r.recordId];
+      if (!packed || !packed.length) return [];
+      r._hydratedItems = packed.map(t => ({
+        pillarId: PILLAR_IDS_BY_IDX[t[0]] || String(t[0] || ''),
+        itemId: t[1],
+        scoreBps: t[2] || 0,
+        skippedDueToContextLimit: Boolean(t[3]),
+        estimatedThinkingTokens: t[4] || 0,
+        status: t[5] || (t[2] >= 10000 ? 'Passed' : 'Evaluated')
+      }));
+      return r._hydratedItems;
+    }
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1575,9 +1789,12 @@ public static partial class ComparisonHtmlWriter
 
     function getScopedAndSearchedRuns() {
       const scoped = filterScope(DATA.records || [], state.scope);
-      const filteredReason = state.reasonFilter === 'all'
+      const filteredBackend = state.backendFilter === 'all'
         ? scoped
-        : scoped.filter(r => normReason(r.effectiveReasoningLevel) === state.reasonFilter);
+        : scoped.filter(r => String(r.backend || '').trim().toLowerCase() === state.backendFilter);
+      const filteredReason = state.reasonFilter === 'all'
+        ? filteredBackend
+        : filteredBackend.filter(r => normReason(r.effectiveReasoningLevel) === state.reasonFilter);
       const q = state.search.trim().toLowerCase();
       return !q
         ? filteredReason
@@ -1794,22 +2011,65 @@ public static partial class ComparisonHtmlWriter
       `;
     }
 
-    function renderReasonPills() {
+    function renderReasonPills(rawEntries) {
       const container = document.getElementById('reason-pills');
       const scoped = filterScope(DATA.records || [], state.scope);
+      const backends = [...new Set(scoped.map(r => String(r.backend || '').trim().toLowerCase()).filter(Boolean))].sort();
       const levels = [...new Set(scoped.map(r => normReason(r.effectiveReasoningLevel)))].sort((a, b) => (REASON_RANK[a] ?? 20) - (REASON_RANK[b] ?? 20));
-      const allLevels = ['all', ...levels];
-      container.innerHTML = allLevels.map(lvl => {
+
+      const backendHtml = backends.length > 1
+        ? `<div class="facet-group"><span class="facet-lbl">Backend:</span>${['all', ...backends].map(b => {
+            const active = state.backendFilter === b ? 'active' : '';
+            const lbl = b === 'all' ? 'Alle' : b;
+            return `<button type="button" class="reason-pill ${active}" data-backend="${esc(b)}">${esc(lbl)}</button>`;
+          }).join('')}</div>`
+        : '';
+
+      const reasonHtml = `<div class="facet-group"><span class="facet-lbl">Reasoning:</span>${['all', ...levels].map(lvl => {
         const active = state.reasonFilter === lvl ? 'active' : '';
-        const label = lvl === 'all' ? 'Alle Reasoning-Levels' : lvl;
+        const label = lvl === 'all' ? 'Alle' : lvl;
         return `<button type="button" class="reason-pill ${active}" data-level="${esc(lvl)}">${esc(label)}</button>`;
-      }).join('');
-      container.querySelectorAll('button').forEach(btn => {
-        btn.addEventListener('click', () => { state.reasonFilter = btn.dataset.level; render(); });
+      }).join('')}</div>`;
+
+      const uniqModels = new Set(rawEntries.map(e => `${e.modelFamily}__${e.quant}`.toLowerCase())).size;
+      const bestActive = isBestPerModelActive(rawEntries);
+      const compactHtml = rawEntries.length > uniqModels
+        ? `<div class="facet-group"><button type="button" class="reason-pill ${bestActive ? 'active-green' : ''}" id="toggle-best-per-model" data-tip-custom="<strong>Kompakt-Modus (Best-of je Modell)</strong><br/>Zeigt pro Modell nur die beste Konfiguration (${uniqModels} Zeilen statt ${rawEntries.length}). Perfekt für den schnellen Überblick bei 60+ Modellen — jederzeit mit 1 Klick wieder auf alle Konfigurationen umschaltbar.">🏆 Nur Best-of je Modell (${uniqModels} / ${rawEntries.length})</button></div>`
+        : '';
+
+      container.innerHTML = backendHtml + reasonHtml + compactHtml;
+      container.querySelectorAll('[data-backend]').forEach(btn => {
+        btn.addEventListener('click', () => { state.backendFilter = btn.dataset.backend; state.lbPage = 1; render(); });
       });
+      container.querySelectorAll('[data-level]').forEach(btn => {
+        btn.addEventListener('click', () => { state.reasonFilter = btn.dataset.level; state.lbPage = 1; render(); });
+      });
+      const bestBtn = document.getElementById('toggle-best-per-model');
+      if (bestBtn) {
+        bestBtn.addEventListener('click', () => { state.bestPerModelOnly = !bestActive; state.lbPage = 1; render(); });
+      }
     }
 
-    function renderLeaderboard(entries) {
+    function renderPinFocusBar(entries) {
+      const bar = document.getElementById('pin-focus-bar');
+      const pinned = entries.filter(e => state.pinnedKeys.has(e.groupKey));
+      if (!pinned.length) {
+        bar.classList.remove('active');
+        bar.innerHTML = '';
+        return;
+      }
+      bar.classList.add('active');
+      bar.innerHTML = `
+        <strong>📌 Fokus-Vergleich (${pinned.length} angepinnt — alle Grafiken folgen dieser Auswahl):</strong>
+        ${pinned.map(e => `<span class="pin-chip">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] <button type="button" data-unpin="${esc(e.groupKey)}" title="Lösen">✕</button></span>`).join('')}
+        <button type="button" class="btn btn-sm" id="clear-all-pins-btn" style="margin-left:auto">Alle lösen</button>`;
+      bar.querySelectorAll('[data-unpin]').forEach(btn => {
+        btn.addEventListener('click', () => { state.pinnedKeys.delete(btn.dataset.unpin); render(); });
+      });
+      document.getElementById('clear-all-pins-btn').addEventListener('click', () => { state.pinnedKeys.clear(); render(); });
+    }
+
+    function renderLeaderboard(entries, totalUncollapsedCount) {
       const el = document.getElementById('leaderboard-container');
       if (!entries.length) {
         el.innerHTML = '<div class="empty-state">Keine Runs für die aktuelle Filter-/Scope-Auswahl gefunden.</div>';
@@ -1824,13 +2084,21 @@ public static partial class ComparisonHtmlWriter
         return dir * (av - bv) || (b.compHarm - a.compHarm);
       });
 
+      const pageSize = state.lbPageSize <= 0 ? sorted.length : state.lbPageSize;
+      const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+      if (state.lbPage > totalPages) state.lbPage = totalPages;
+      if (state.lbPage < 1) state.lbPage = 1;
+      const startIdx = (state.lbPage - 1) * pageSize;
+      const visible = sorted.slice(startIdx, startIdx + pageSize);
+
       const barCell = (bps, extraTip = '', labelOverride = null) => {
         const pct = Math.max(0, Math.min(100, (bps || 0) / 100));
         const lbl = labelOverride ?? fmtPct(bps);
         return `<td class="num"${extraTip}><div class="cell-bar-wrap"><span class="mono">${lbl}</span><div class="cell-bar-track"><div class="cell-bar-fill" style="width:${pct.toFixed(1)}%;background:${scoreColorCss(bps)}"></div></div></div></td>`;
       };
 
-      const rows = sorted.map(e => {
+      const rows = visible.map(e => {
+        const isPinned = state.pinnedKeys.has(e.groupKey);
         const osBadge = (state.oneShotMode !== 'auto' && e.osReviewedCount > 0)
           ? `<span class="badge badge-sweet" style="font-size:0.65rem;padding:1px 5px">★${e.osReviewedCount}</span>`
           : '';
@@ -1841,7 +2109,8 @@ public static partial class ComparisonHtmlWriter
         const gapPp = Math.max(0, (e.compArith - e.compHarm) / 100);
         const harmTip = ` data-tip-custom="${esc(`<strong>Harmonic Composite: ${fmtPct(e.compHarm)}</strong><br/>Normaler Durchschnitt (Arith.): ${fmtPct(e.compArith)} (Abstand: −${gapPp.toFixed(1)} pp).<br/><b>Einordnung:</b> ${gapPp < 2.5 ? 'Sehr ausgeglichen über alle 5 Disziplinen.' : (gapPp < 7 ? 'Eine schwächere Säule zieht den Gesamtscore etwas herunter.' : 'Deutliche Schwachstelle in mindestens einer Säule — siehe Radar-Chart!')} <br/><b>Rauschen:</b> Abstände unter 2 pp zu anderen Modellen sind praktisch Gleichstand.`)}"`;
         return `
-          <tr>
+          <tr class="${isPinned ? 'is-pinned' : ''}">
+            <td style="text-align:center"><button type="button" class="pin-row-btn ${isPinned ? 'pinned' : ''}" data-pin-key="${esc(e.groupKey)}" title="${isPinned ? 'Aus Fokus-Vergleich lösen' : 'Für Grafiken anpinnen'}">📌</button></td>
             <td class="num mono"><strong>#${e.rank}</strong></td>
             <td><strong>${esc(e.modelFamily)}</strong></td>
             <td><span class="badge">${esc(e.quant)}</span></td>
@@ -1869,10 +2138,25 @@ public static partial class ComparisonHtmlWriter
         return `<th class="${isNum ? 'num ' : ''}sortable" data-sort="${col}" data-tip="${tipKey}">${label}${arrow}</th>`;
       };
 
+      const pagerHtml = sorted.length > 20 || totalUncollapsedCount > sorted.length
+        ? `<div class="pager-bar">
+            <span>Zeige <strong>${startIdx + 1}–${Math.min(startIdx + pageSize, sorted.length)}</strong> von <strong>${sorted.length}</strong> Einträgen${totalUncollapsedCount > sorted.length ? ` (kompakt aus ${totalUncollapsedCount} Konfigurationen)` : ''}</span>
+            <div class="pager-controls">
+              <label style="font-size:0.75rem">Pro Seite:
+                <select id="lb-pagesize" style="width:auto;padding:3px 7px;font-size:0.76rem;margin-left:4px;">
+                  ${[20, 25, 50, 100, 0].map(n => `<option value="${n}"${state.lbPageSize === n ? ' selected' : ''}>${n === 0 ? 'Alle' : n}</option>`).join('')}
+                </select>
+              </label>
+              ${totalPages > 1 ? `<button type="button" class="btn btn-sm" id="lb-prev"${state.lbPage <= 1 ? ' disabled' : ''}>◀ Zurück</button><span class="mono">Seite ${state.lbPage} / ${totalPages}</span><button type="button" class="btn btn-sm" id="lb-next"${state.lbPage >= totalPages ? ' disabled' : ''}>Weiter ▶</button>` : ''}
+            </div>
+          </div>`
+        : '';
+
       el.innerHTML = `
         <table>
           <thead>
             <tr>
+              <th style="text-align:center" data-tip-custom="<strong>Fokus-Pin 📌</strong><br/>Klicke 📌 bei 2–8 beliebigen Modellen, um Radar, RULER, Speed-Scatter &amp; Detail-Charts exakt auf diese Modelle zu fokussieren.">📌</th>
               <th class="num" data-tip="rank">#</th>
               ${thSort('modelFamily', 'Modell', 'model_col', false)}
               <th data-tip="quant">Quant</th>
@@ -1895,27 +2179,49 @@ public static partial class ComparisonHtmlWriter
             </tr>
           </thead>
           <tbody>${rows}</tbody>
-        </table>`;
+        </table>${pagerHtml}`;
 
       el.querySelectorAll('th.sortable').forEach(th => {
         th.addEventListener('click', () => {
           const col = th.dataset.sort;
           if (state.sortCol === col) state.sortAsc = !state.sortAsc;
           else { state.sortCol = col; state.sortAsc = col === 'modelFamily' || col === 'meanThink'; }
-          renderLeaderboard(entries);
+          state.lbPage = 1;
+          renderLeaderboard(entries, totalUncollapsedCount);
         });
       });
+      el.querySelectorAll('[data-pin-key]').forEach(btn => {
+        btn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          const k = btn.dataset.pinKey;
+          if (state.pinnedKeys.has(k)) state.pinnedKeys.delete(k);
+          else state.pinnedKeys.add(k);
+          render();
+        });
+      });
+      const selSize = document.getElementById('lb-pagesize');
+      if (selSize) selSize.addEventListener('change', () => { state.lbPageSize = parseInt(selSize.value, 10) || 0; state.lbPage = 1; renderLeaderboard(entries, totalUncollapsedCount); });
+      const prevBtn = document.getElementById('lb-prev');
+      if (prevBtn) prevBtn.addEventListener('click', () => { state.lbPage = Math.max(1, state.lbPage - 1); renderLeaderboard(entries, totalUncollapsedCount); });
+      const nextBtn = document.getElementById('lb-next');
+      if (nextBtn) nextBtn.addEventListener('click', () => { state.lbPage = Math.min(totalPages, state.lbPage + 1); renderLeaderboard(entries, totalUncollapsedCount); });
     }
 
     function renderProfilesSection(entries) {
       const elRadar = document.getElementById('radar-container');
       const elBars = document.getElementById('pillar-bars-container');
-      const top = entries.slice(0, 5);
+      const top = getFocusEntries(entries, 5);
       if (!top.length) {
+        elRadar.classList.remove('expandable');
+        elBars.classList.remove('expandable');
         elRadar.innerHTML = '<div class="empty-state">Keine Daten für Radar-Profil.</div>';
         elBars.innerHTML = '<div class="empty-state">Keine Daten für Säulenvergleich.</div>';
         return;
       }
+      elRadar.classList.add('expandable');
+      elBars.classList.add('expandable');
+      elRadar.dataset.helpTopic = 'chart_radar';
+      elBars.dataset.helpTopic = 'chart_pillar_bars';
 
       // 5-Axis Radar Chart
       const rw = 460, rh = 340, cx = rw / 2, cy = 166, rMax = 112;
@@ -1959,10 +2265,10 @@ public static partial class ComparisonHtmlWriter
         radarLegend.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>#${e.rank} ${esc(e.displayName)} [${esc(e.reasoning)}]</span>`);
       });
       rSvg += '</svg>';
-      elRadar.innerHTML = `<div class="chart-title"><span class="chart-title-left">5-Säulen Stärken-/Schwächen-Radar (Top 5) ${helpBtn('chart_radar')}</span><span class="badge badge-pareto" data-tip="chart_radar" style="cursor:pointer">Polygon-Fläche</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen sofort Schwachstellen.</p>${rSvg}<div class="legend">${radarLegend.join('')}</div>`;
+      elRadar.innerHTML = `<div class="chart-title"><span class="chart-title-left">5-Säulen Stärken-/Schwächen-Radar (${focusBadgeText(entries, 5)}) ${helpBtn('chart_radar')}</span><span class="chart-actions"><span class="badge badge-pareto" data-tip="chart_radar" style="cursor:pointer">Polygon-Fläche</span>${expandBtn('Radar vergrößern')}</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen sofort Schwachstellen. Klick vergrößert.</p>${wrapXyZoom(rSvg)}<div class="legend">${radarLegend.join('')}</div>`;
 
       // Right Chart: 5-Pillar Bars + Harmonic vs Arithmetic Gap
-      const topBars = entries.slice(0, 8);
+      const topBars = getFocusEntries(entries, 8);
       const bw = 640, rowH = 54, padL = 215, padR = 52, padT = 22, padB = 26;
       const bh = padT + topBars.length * rowH + padB;
       const plotW = bw - padL - padR;
@@ -1990,12 +2296,13 @@ public static partial class ComparisonHtmlWriter
       });
       bSvg += '</svg>';
       const barLegend = axes.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-      elBars.innerHTML = `<div class="chart-title"><span class="chart-title-left">Säulenvergleich &amp; Harmonic-Strafe (Top 8) ${helpBtn('chart_pillar_bars')}</span><span class="badge" data-tip="arithmetic" style="cursor:pointer">Gap = Arithm. − Harm.</span></div><p class="chart-sub">Großer Gap (ab ~5 pp) verrät, dass mindestens eine schwache Disziplin den Gesamtscore drückt.</p>${bSvg}<div class="legend">${barLegend}</div>`;
+      elBars.innerHTML = `<div class="chart-title"><span class="chart-title-left">Säulenvergleich &amp; Harmonic-Strafe (${focusBadgeText(entries, 8)}) ${helpBtn('chart_pillar_bars')}</span><span class="chart-actions"><span class="badge" data-tip="arithmetic" style="cursor:pointer">Gap = Arithm. − Harm.</span>${expandBtn('Säulenvergleich vergrößern')}</span></div><p class="chart-sub">Großer Gap (ab ~5 pp) verrät, dass mindestens eine schwache Disziplin den Gesamtscore drückt. Klick vergrößert.</p>${wrapXyZoom(bSvg)}<div class="legend">${barLegend}</div>`;
     }
 
     function renderRulerSection(entries) {
       const container = document.getElementById('ruler-charts-grid');
-      const withRuler = entries.filter(e => e.rep && e.rep.rulerDiagnostics).slice(0, 8);
+      const allWithRuler = entries.filter(e => e.rep && e.rep.rulerDiagnostics);
+      const withRuler = getFocusEntries(allWithRuler, 8);
       if (!withRuler.length) {
         container.innerHTML = '<div class="empty-state">Keine RULER 32k–512k Daten in den gefilterten Runs vorhanden.</div>';
         return;
@@ -2074,7 +2381,7 @@ public static partial class ComparisonHtmlWriter
         });
         svg += '</svg>';
         const shapeKey = '<span class="legend-item" style="margin-left:auto">● Gemessen &nbsp; ◇ Modell-Limit (skipped_model) &nbsp; △ Server-Cap (skipped_server)</span>';
-        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">A. RULER Retention-Hauptkurve (32k → 512k) ${helpBtn('chart_ruler_main')}</span><span class="badge badge-warn" data-tip="effctx" style="cursor:pointer">80% Zielzone</span></div><p class="chart-sub">Bleibt die Kurve oberhalb von 80%, behält die KI den Überblick. Darunter fängt sie an zu vergessen.</p>${svg}<div class="legend">${legendItems.join('')}${shapeKey}</div></div>`;
+        return `<div class="chart-box expandable" data-help-topic="chart_ruler_main"><div class="chart-title"><span class="chart-title-left">A. RULER Retention-Hauptkurve (32k → 512k · ${focusBadgeText(allWithRuler, 8)}) ${helpBtn('chart_ruler_main')}</span><span class="chart-actions"><span class="badge badge-warn" data-tip="effctx" style="cursor:pointer">80% Zielzone</span>${expandBtn('RULER Hauptkurve vergrößern')}</span></div><p class="chart-sub">Bleibt die Kurve oberhalb von 80%, behält die KI den Überblick. Zoom mit +/− oder Mausrad · Klick vergrößert.</p>${wrapXyZoom(svg)}<div class="legend">${legendItems.join('')}${shapeKey}</div></div>`;
       }
 
       // Chart B: 4-Families Sub-Curves for selected run
@@ -2118,9 +2425,9 @@ public static partial class ComparisonHtmlWriter
         });
         svg += '</svg>';
 
-        const opts = withRuler.map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === selEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.kvCacheKey)} [${esc(e.reasoning)}]</option>`).join('');
+        const opts = allWithRuler.slice(0, 120).map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === selEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.backend)} · ${esc(e.kvCacheKey)} [${esc(e.reasoning)}]</option>`).join('');
         const leg = famDefs.map(f => `<span class="legend-item"><span class="legend-dot" style="background:${f.color}"></span>${f.label}</span>`).join('');
-        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">B. 4-Familien-Detailkurven ${helpBtn('chart_ruler_families')}</span><select id="ruler-fam-select" style="width:auto;max-width:260px;padding:4px 8px;font-size:0.76rem">${opts}</select></div><p class="chart-sub">Zeigt genau, woran das Gedächtnis zuerst scheitert: Fakten finden (MK), Ketten folgen (MV), Zählen (FREQ) oder Verknüpfen (QA).</p>${svg}<div class="legend">${leg}</div></div>`;
+        return `<div class="chart-box expandable" data-help-topic="chart_ruler_families"><div class="chart-title"><span class="chart-title-left">B. 4-Familien-Detailkurven ${helpBtn('chart_ruler_families')}</span><span class="chart-actions"><select id="ruler-fam-select" style="width:auto;max-width:240px;padding:3px 7px;font-size:0.75rem">${opts}</select>${expandBtn('4-Familien-Kurven vergrößern')}</span></div><p class="chart-sub">Zeigt genau, woran das Gedächtnis zuerst scheitert: Fakten finden (MK), Ketten folgen (MV), Zählen (FREQ) oder Verknüpfen (QA).</p>${wrapXyZoom(svg)}<div class="legend">${leg}</div></div>`;
       }
 
       // Chart C: Depth Quartiles Q1..Q4
@@ -2151,7 +2458,7 @@ public static partial class ComparisonHtmlWriter
           });
         });
         svg += '</svg>';
-        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">C. Lost-in-the-Middle Tiefenkurve (MK-NIAH Q1–Q4) ${helpBtn('chart_ruler_depth')}</span><span class="badge" data-tip="chart_ruler_depth" style="cursor:pointer">Kontextposition</span></div><p class="chart-sub">Hängt die Kurve bei Q2/Q3 durch („U-Form“), vergisst die KI Infos aus der Mitte langer Dokumente.</p>${svg}</div>`;
+        return `<div class="chart-box expandable" data-help-topic="chart_ruler_depth"><div class="chart-title"><span class="chart-title-left">C. Lost-in-the-Middle Tiefenkurve (MK-NIAH Q1–Q4) ${helpBtn('chart_ruler_depth')}</span><span class="chart-actions"><span class="badge" data-tip="chart_ruler_depth" style="cursor:pointer">Kontextposition</span>${expandBtn('Tiefenkurve vergrößern')}</span></div><p class="chart-sub">Hängt die Kurve bei Q2/Q3 durch („U-Form“), vergisst die KI Infos aus der Mitte langer Dokumente.</p>${wrapXyZoom(svg)}</div>`;
       }
 
       // Chart D: Prefill & Generation Speed Curves over 32k..512k
@@ -2195,7 +2502,7 @@ public static partial class ComparisonHtmlWriter
           prefPts.forEach(p => svg += `<rect x="${(p.x - 3).toFixed(1)}" y="${(p.y - 3).toFixed(1)}" width="6" height="6" fill="var(--bg-card)" stroke="${color}" stroke-width="1.8" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Prefill (Prompt): <strong>${p.v.toFixed(0)} tok/s</strong>`)}" style="cursor:help" />`);
         });
         svg += '</svg>';
-        return `<div class="chart-box"><div class="chart-title"><span class="chart-title-left">D. Durchsatz-Kurven über Kontext (Gen &amp; Prefill tok/s) ${helpBtn('chart_ruler_speed')}</span><span class="badge" data-tip="kv_cache" style="cursor:pointer">KV-Cache-Skalierung</span></div><p class="chart-sub">Durchgezogen (links) = Schreibtempo der Antwort · Gestrichelt (rechts) = Lesetempo beim Einlesen langer Texte.</p>${svg}</div>`;
+        return `<div class="chart-box expandable" data-help-topic="chart_ruler_speed"><div class="chart-title"><span class="chart-title-left">D. Durchsatz-Kurven über Kontext (Gen &amp; Prefill tok/s) ${helpBtn('chart_ruler_speed')}</span><span class="chart-actions"><span class="badge" data-tip="kv_cache" style="cursor:pointer">KV-Cache-Skalierung</span>${expandBtn('Durchsatz-Kurven vergrößern')}</span></div><p class="chart-sub">Durchgezogen (links) = Schreibtempo der Antwort · Gestrichelt (rechts) = Lesetempo beim Einlesen langer Texte.</p>${wrapXyZoom(svg)}</div>`;
       }
 
       const parts = [];
@@ -2209,23 +2516,38 @@ public static partial class ComparisonHtmlWriter
 
       const famSel = document.getElementById('ruler-fam-select');
       if (famSel) {
-        famSel.addEventListener('change', () => { state.rulerFamilyRunId = famSel.value; renderRulerSection(entries); });
+        famSel.addEventListener('change', () => { state.rulerFamilyRunId = famSel.value; renderRulerSection(entries); initZoomPanIn(container); });
       }
+      initZoomPanIn(container);
     }
 
     function renderReasoningSection(entries) {
-      // 4A. Speed vs Harmonic Scatter
+      // 4A. Speed vs Harmonic Scatter (60+ model collision-safe & zoomable)
       const elSpeed = document.getElementById('speed-frontier-container');
       const speedPts = entries.filter(e => e.meanGen > 0);
       if (!speedPts.length) {
+        elSpeed.classList.remove('expandable');
         elSpeed.innerHTML = '<div class="empty-state">Keine Geschwindigkeitsdaten (Gen tok/s) für Speed-vs-Score Scatter vorhanden.</div>';
       } else {
+        elSpeed.classList.add('expandable');
+        elSpeed.dataset.helpTopic = 'chart_speed_scatter';
         const w = 520, h = 250, padL = 52, padR = 24, padT = 20, padB = 38;
         const pw = w - padL - padR, ph = h - padT - padB;
         const maxGen = Math.max(20, Math.ceil(Math.max(...speedPts.map(e => e.meanGen)) * 1.15));
         const maxThink = Math.max(100, ...speedPts.map(e => e.meanThink || 0));
         const xFor = g => padL + (g / maxGen) * pw;
         const yFor = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * ph;
+
+        const hasPins = state.pinnedKeys.size > 0 && speedPts.some(e => state.pinnedKeys.has(e.groupKey));
+        const fastest = [...speedPts].sort((a, b) => b.meanGen - a.meanGen)[0];
+        const highlightSet = new Set(
+          hasPins
+            ? speedPts.filter(e => state.pinnedKeys.has(e.groupKey)).map(e => e.groupKey)
+            : speedPts.slice(0, 10).map(e => e.groupKey)
+        );
+        if (fastest) highlightSet.add(fastest.groupKey);
+        const dense = speedPts.length > 16;
+
         let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
         [0, 2500, 5000, 7500, 10000].forEach(v => {
           const y = yFor(v);
@@ -2237,27 +2559,44 @@ public static partial class ComparisonHtmlWriter
           svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${h - padB}" stroke="var(--grid-line)" />`;
           svg += `<text x="${x}" y="${h - 14}" fill="var(--text-muted)" font-size="10" text-anchor="middle">${Math.round(maxGen * f)} tok/s</text>`;
         });
-        speedPts.forEach((e, idx) => {
+
+        // Draw non-highlighted points first so highlighted/pinned points render crisply on top
+        const orderedPts = [...speedPts].sort((a, b) => (highlightSet.has(a.groupKey) ? 1 : 0) - (highlightSet.has(b.groupKey) ? 1 : 0));
+        const placedLabels = [];
+        orderedPts.forEach((e, idx) => {
+          const isHi = highlightSet.has(e.groupKey);
           const cx = xFor(e.meanGen), cy = yFor(e.compHarm);
-          const color = PALETTE[idx % PALETTE.length];
-          const r = 5.5 + Math.sqrt((e.meanThink || 0) / maxThink) * 8.5;
+          const color = isHi ? PALETTE[idx % PALETTE.length] : 'var(--text-dim)';
+          const baseR = dense && !isHi ? 3.2 : 5.2;
+          const r = baseR + Math.sqrt((e.meanThink || 0) / maxThink) * (dense && !isHi ? 3.5 : 7.5);
           const tip = esc(`<strong>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong><br/>Harmonic: <strong>${fmtPct(e.compHarm)}</strong><br/>Speed: <strong>${e.meanGen.toFixed(1)} tok/s</strong><br/>Think-Tok/Task: ${e.meanThink}`);
-          svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="0.72" stroke="${color}" stroke-width="1.8" data-tip-custom="${tip}" style="cursor:help" />`;
-          const anchor = cx > w - 120 ? 'end' : 'start';
-          const lx = anchor === 'end' ? cx - r - 4 : cx + r + 4;
-          svg += `<text x="${lx.toFixed(1)}" y="${(cy + 3).toFixed(1)}" fill="var(--text)" font-size="9.5" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
+          svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="${isHi ? '0.78' : '0.32'}" stroke="${color}" stroke-width="${isHi ? '1.8' : '1'}" data-tip-custom="${tip}" style="cursor:help" />`;
+          if (isHi) {
+            const anchor = cx > w - 125 ? 'end' : 'start';
+            const lx = anchor === 'end' ? cx - r - 4 : cx + r + 4;
+            let ly = cy + 3;
+            const collides = () => placedLabels.some(p => Math.abs(p.x - lx) < 76 && Math.abs(p.y - ly) < 11);
+            if (collides()) ly = cy - r - 3;
+            if (!collides() || placedLabels.length < 6) {
+              placedLabels.push({ x: lx, y: ly });
+              svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--text)" font-size="9.2" font-weight="600" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
+            }
+          }
         });
         svg += '</svg>';
-        elSpeed.innerHTML = `<div class="chart-title"><span class="chart-title-left">Speed vs. Qualität Effizienz-Scatter ${helpBtn('chart_speed_scatter')}</span><span class="badge" data-tip="thinktok" style="cursor:pointer">Blasengröße = Think-Tokens</span></div><p class="chart-sub">Oben rechts = schnell UND schlau. Größere Blasen bedeuten mehr interne Grübelzeit pro Antwort.</p>${svg}`;
+        elSpeed.innerHTML = `<div class="chart-title"><span class="chart-title-left">Speed vs. Qualität Effizienz-Scatter (${speedPts.length} Punkte) ${helpBtn('chart_speed_scatter')}</span><span class="chart-actions"><span class="badge" data-tip="thinktok" style="cursor:pointer">Blasengröße = Think-Tokens</span>${expandBtn('Speed-Scatter vergrößern')}</span></div><p class="chart-sub">Oben rechts = schnell UND schlau. Bei vielen Modellen einfach reinzoomen (+ / Mausrad) &amp; Raster verschieben.</p>${wrapXyZoom(svg)}`;
       }
 
       // 4B. Thinking Tokens per Pillar
       const elThinkP = document.getElementById('think-by-pillar-container');
-      const topT = entries.slice(0, 6);
+      const topT = getFocusEntries(entries, 6);
       const hasThinkPillar = topT.some(e => e.rep && e.rep.reasoningAnalytics && Object.keys(e.rep.reasoningAnalytics.meanThinkingTokensByPillar || {}).length > 0);
       if (!hasThinkPillar) {
+        elThinkP.classList.remove('expandable');
         elThinkP.innerHTML = '<div class="empty-state">Keine Thinking-Token-Aufschlüsselung pro Säule in den gewählten Läufen.</div>';
       } else {
+        elThinkP.classList.add('expandable');
+        elThinkP.dataset.helpTopic = 'chart_think_pillar';
         const w = 520, rowH = 34, padL = 175, padR = 54, padT = 16, padB = 26;
         const h = padT + topT.length * rowH + padB, pw = w - padL - padR;
         const sums = topT.map(e => Object.values((e.rep.reasoningAnalytics && e.rep.reasoningAnalytics.meanThinkingTokensByPillar) || {}).reduce((a, b) => a + b, 0));
@@ -2281,18 +2620,33 @@ public static partial class ComparisonHtmlWriter
         });
         svg += '</svg>';
         const leg = PILLAR_META.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-        elThinkP.innerHTML = `<div class="chart-title"><span class="chart-title-left">Thinking-Tokens je Säule (Mittel pro Task) ${helpBtn('chart_think_pillar')}</span><span class="badge" data-tip="thinktok" style="cursor:pointer">Rechenaufwand</span></div><p class="chart-sub">Zeigt auf einen Blick, bei welchen Aufgaben das Modell am längsten nachdenkt (und Zeit verbraucht).</p>${svg}<div class="legend">${leg}</div>`;
+        elThinkP.innerHTML = `<div class="chart-title"><span class="chart-title-left">Thinking-Tokens je Säule (${focusBadgeText(entries, 6)}) ${helpBtn('chart_think_pillar')}</span><span class="chart-actions"><span class="badge" data-tip="thinktok" style="cursor:pointer">Rechenaufwand</span>${expandBtn('Thinking-Tokens vergrößern')}</span></div><p class="chart-sub">Zeigt auf einen Blick, bei welchen Aufgaben das Modell am längsten nachdenkt (und Zeit verbraucht).</p>${wrapXyZoom(svg)}<div class="legend">${leg}</div>`;
       }
 
-      // 4C. Multi-Reasoning Cohorts (Scaling & Pareto)
+      // 4C. Multi-Reasoning Cohorts (Scalable Picker for 60+ models / 120+ cohorts!)
       const el = document.getElementById('reasoning-section-container');
-      const cohorts = (DATA.cohortsByScope && DATA.cohortsByScope[state.scope]) || [];
-      if (!cohorts.length) {
+      const allCohorts = (DATA.cohortsByScope && DATA.cohortsByScope[state.scope]) || [];
+      const cohorts = allCohorts.filter(c => {
+        if (state.backendFilter !== 'all' && !String(c.displayName || '').toLowerCase().includes(state.backendFilter)) return false;
+        const q = (state.cohortSearch || state.search || '').trim().toLowerCase();
+        return !q || String(c.displayName || '').toLowerCase().includes(q) || String(c.sweetSpotLevel || '').toLowerCase().includes(q);
+      });
+      if (!allCohorts.length) {
         el.innerHTML = '<div class="empty-state">Noch keine Multi-Reasoning-Sweep-Kohorten (&ge; 2 Reasoning-Levels für exakt dasselbe Modell + Backend + KV-Cache) in diesem Scope vorhanden. Tipp: Mit „Reasoning-Sweep starten“ in der Desktop-App Stufen wie <code>off → low → medium → high</code> vergleichen.</div>';
         return;
       }
+      if (!cohorts.length) {
+        el.innerHTML = '<div class="empty-state">Keine Reasoning-Kohorte passt zum aktuellen Filter/Backend.</div>';
+        return;
+      }
 
-      el.innerHTML = cohorts.map((c, cIdx) => {
+      const cohortKeyOf = (c, i) => c.cohortKey || c.displayName || String(i);
+      if (!state.selectedCohortKey || !cohorts.some((c, i) => cohortKeyOf(c, i) === state.selectedCohortKey)) {
+        state.selectedCohortKey = cohortKeyOf(cohorts[0], 0);
+      }
+      const activeCohort = cohorts.find((c, i) => cohortKeyOf(c, i) === state.selectedCohortKey) || cohorts[0];
+
+      const renderSingleCohort = c => {
         const pts = c.points || [];
         const maxTok = Math.max(100, ...pts.map(p => p.meanThinkingTokensPerItem || 0));
         const width = 500, height = 250, padL = 48, padR = 44, padT = 22, padB = 34;
@@ -2307,7 +2661,6 @@ public static partial class ComparisonHtmlWriter
           curveSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
           curveSvg += `<text x="${padL - 6}" y="${y + 4}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${v / 100}%</text>`;
         });
-        // Wilson CI Band
         if (pts.length >= 2) {
           const upper = pts.map((p, i) => `${xScale(i).toFixed(1)},${yScale(p.wilsonUpperBps || p.compositeHarmonicBps).toFixed(1)}`);
           const lower = [...pts].reverse().map((p, i) => `${xScale(pts.length - 1 - i).toFixed(1)},${yScale(p.wilsonLowerBps || p.compositeHarmonicBps).toFixed(1)}`);
@@ -2335,13 +2688,21 @@ public static partial class ComparisonHtmlWriter
           const pLine = paretoPts.map(p => `${xTok(p.meanThinkingTokensPerItem).toFixed(1)},${yScale(p.compositeHarmonicBps).toFixed(1)}`).join(' ');
           paretoSvg += `<polyline fill="none" stroke="var(--green)" stroke-width="2" stroke-dasharray="4,3" points="${pLine}" />`;
         }
+        const placedParetoLabels = [];
         pts.forEach(p => {
           const cx = xTok(p.meanThinkingTokensPerItem), cy = yScale(p.compositeHarmonicBps);
           const fill = p.isRecommendedSweetSpot ? 'var(--green)' : (p.isParetoOptimal ? 'var(--accent)' : 'var(--amber)');
           const nearRight = cx > width - 95;
           const lblX = nearRight ? cx - 8 : cx + 8;
           const anchor = nearRight ? 'end' : 'start';
-          const lblY = cy < padT + 14 ? cy + 13 : cy - 7;
+          let lblY = cy < padT + 14 ? cy + 13 : cy - 7;
+          for (let attempt = 0; attempt < 8; attempt++) {
+            const collides = placedParetoLabels.some(pl => Math.abs(pl.x - lblX) < 58 && Math.abs(pl.y - lblY) < 12);
+            if (!collides) break;
+            lblY = (attempt % 2 === 0) ? (lblY - 12) : (lblY + 13);
+            lblY = Math.max(padT + 10, Math.min(padT + plotH - 4, lblY));
+          }
+          placedParetoLabels.push({ x: lblX, y: lblY });
           const tip = esc(`<strong>${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★ Sweet-Spot' : (p.isParetoOptimal ? ' (Pareto)' : '')}</strong><br/>${p.meanThinkingTokensPerItem} Think-Tok → <strong>${fmtPct(p.compositeHarmonicBps)}</strong>`);
           paretoSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.5 : 4.5}" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
           paretoSvg += `<text x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" fill="var(--text)" font-size="10" text-anchor="${anchor}">${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★' : ''}</text>`;
@@ -2360,24 +2721,71 @@ public static partial class ComparisonHtmlWriter
         }).join('');
 
         return `
-          <div style="margin-top: 14px;">
-            <h3 style="margin: 0 0 10px; font-size: 0.96rem;">Kohorte ${cIdx + 1}: ${esc(c.displayName)} · Sweet-Spot: <span class="badge badge-sweet" data-tip="pareto" style="cursor:pointer">★ ${esc(c.sweetSpotLevel)}</span></h3>
+          <div>
+            <h3 style="margin: 0 0 10px; font-size: 0.96rem;">${esc(c.displayName)} · Empfehlung: <span class="badge badge-sweet" data-tip="pareto" style="cursor:pointer">★ ${esc(c.sweetSpotLevel)}</span></h3>
             <div class="chart-grid-2" style="margin-bottom: 12px;">
-              <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson CI Band ${helpBtn('chart_reasoning_scale')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>${curveSvg}</div>
-              <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung. ★ ist die schnellste Einstellung mit praktisch voller Qualität.</p>${paretoSvg}</div>
+              <div class="chart-box expandable" data-help-topic="chart_reasoning_scale"><div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson CI Band ${helpBtn('chart_reasoning_scale')}</span><span class="chart-actions">${expandBtn('Scaling Curve vergrößern')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>${wrapXyZoom(curveSvg)}</div>
+              <div class="chart-box expandable" data-help-topic="chart_pareto"><div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span><span class="chart-actions">${expandBtn('Pareto Frontier vergrößern')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung. ★ ist die schnellste Einstellung mit praktisch voller Qualität.</p>${wrapXyZoom(paretoSvg)}</div>
             </div>
             <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
           </div>`;
-      }).join('');
+      };
+
+      const pickerBar = cohorts.length > 1
+        ? `<div class="cohort-picker-bar">
+            <div class="control-field" style="flex:1.4;min-width:260px;">
+              <label for="cohort-select">Reasoning-Kohorte auswählen (${cohorts.length} von ${allCohorts.length})</label>
+              <select id="cohort-select">${cohorts.map((c, i) => {
+                const k = cohortKeyOf(c, i);
+                const peak = Math.max(0, ...(c.points || []).map(p => p.compositeHarmonicBps || 0));
+                return `<option value="${esc(k)}"${k === state.selectedCohortKey ? ' selected' : ''}>${esc(c.displayName)} — ★ ${esc(c.sweetSpotLevel)} (Peak ${fmtPct1(peak)})</option>`;
+              }).join('')}</select>
+            </div>
+            <div class="control-field" style="flex:0.7;min-width:170px;">
+              <label for="cohort-search">Kohorten filtern</label>
+              <input type="search" id="cohort-search" placeholder="Modell / Backend..." value="${esc(state.cohortSearch)}" />
+            </div>
+            <button type="button" class="btn btn-sm ${state.showAllCohortsSummary ? 'btn-accent' : ''}" id="toggle-cohorts-summary-btn">📋 Sweet-Spot-Übersicht (${cohorts.length})</button>
+          </div>`
+        : '';
+
+      const summaryTable = state.showAllCohortsSummary && cohorts.length > 1
+        ? `<div class="table-wrap" style="margin-bottom:14px;max-height:260px;overflow:auto;"><table><thead><tr><th>Kohorte (Klick zum Anzeigen)</th><th>★ Sweet-Spot</th><th>Peak Level</th><th class="num">Peak Harmonic</th><th class="num">Stufen</th></tr></thead><tbody>${cohorts.map((c, i) => {
+            const k = cohortKeyOf(c, i);
+            const peak = Math.max(0, ...(c.points || []).map(p => p.compositeHarmonicBps || 0));
+            return `<tr style="cursor:pointer" data-pick-cohort="${esc(k)}"><td><strong>${esc(c.displayName)}</strong></td><td><span class="badge badge-sweet">★ ${esc(c.sweetSpotLevel)}</span></td><td><span class="badge">${esc(c.peakScoreLevel)}</span></td><td class="num mono">${fmtPct(peak)}</td><td class="num mono">${(c.points || []).length}</td></tr>`;
+          }).join('')}</tbody></table></div>`
+        : '';
+
+      el.innerHTML = pickerBar + summaryTable + renderSingleCohort(activeCohort);
+
+      const cSel = document.getElementById('cohort-select');
+      if (cSel) cSel.addEventListener('change', () => { state.selectedCohortKey = cSel.value; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); });
+      const cSearch = document.getElementById('cohort-search');
+      if (cSearch) cSearch.addEventListener('input', () => {
+        const pos = cSearch.selectionStart ?? cSearch.value.length;
+        state.cohortSearch = cSearch.value;
+        renderReasoningSection(entries);
+        const nxt = document.getElementById('cohort-search');
+        if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
+      });
+      const cSumBtn = document.getElementById('toggle-cohorts-summary-btn');
+      if (cSumBtn) cSumBtn.addEventListener('click', () => { state.showAllCohortsSummary = !state.showAllCohortsSummary; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); });
+      el.querySelectorAll('[data-pick-cohort]').forEach(tr => tr.addEventListener('click', () => { state.selectedCohortKey = tr.dataset.pickCohort; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); }));
+      initZoomPanIn(document.getElementById('sec-reasoning'));
     }
 
     function renderPillarsDeepSection(entries) {
       // 5A. Code Hybrid Detail
       const elCode = document.getElementById('code-detail-container');
-      const withCode = entries.filter(e => e.rep && e.rep.codeDiagnostics).slice(0, 6);
+      const allCode = entries.filter(e => e.rep && e.rep.codeDiagnostics);
+      const withCode = getFocusEntries(allCode, 6);
       if (!withCode.length) {
+        elCode.classList.remove('expandable');
         elCode.innerHTML = '<div class="empty-state">Keine Code-Hybrid-Diagnosen vorhanden.</div>';
       } else {
+        elCode.classList.add('expandable');
+        elCode.dataset.helpTopic = 'chart_code_detail';
         const langSet = [...new Set(withCode.flatMap(e => Object.keys(e.rep.codeDiagnostics.byLanguageBps || {})))].sort();
         const rows = withCode.map(e => {
           const cd = e.rep.codeDiagnostics;
@@ -2388,7 +2796,7 @@ public static partial class ComparisonHtmlWriter
           return `
             <div style="padding:8px 0;border-bottom:1px solid var(--border)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong style="font-size:0.82rem">${esc(e.displayName)} [${esc(e.reasoning)}]</strong>
+                <strong style="font-size:0.82rem">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
                 <span class="mono" style="font-size:0.78rem">Pass@1 <strong>${fmtPct1(cd.passAt1Bps)}</strong> → Pass@2 <strong>${fmtPct1(cd.passAt2Bps)}</strong> (Rep. ${cd.selfRepairedCount})</span>
               </div>
               <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
@@ -2398,15 +2806,19 @@ public static partial class ComparisonHtmlWriter
               <div>${langBadges}</div>
             </div>`;
         }).join('');
-        elCode.innerHTML = `<div class="chart-title"><span class="chart-title-left">5A. Code Hybrid — Pass@1 vs. Pass@2 Self-Repair &amp; Sprachen ${helpBtn('chart_code_detail')}</span><span class="badge badge-pareto" data-tip="code" style="cursor:pointer">T1–T4</span></div><p class="chart-sub">Blau = klappt beim ersten Schuss (Pass@1), Grün = nach automatischer Fehlerkorrektur (Pass@2).</p>${rows}`;
+        elCode.innerHTML = `<div class="chart-title"><span class="chart-title-left">5A. Code Hybrid — Pass@1 vs. Pass@2 (${focusBadgeText(allCode, 6)}) ${helpBtn('chart_code_detail')}</span><span class="chart-actions"><span class="badge badge-pareto" data-tip="code" style="cursor:pointer">T1–T4</span>${expandBtn('Code-Details vergrößern')}</span></div><p class="chart-sub">Blau = klappt beim ersten Schuss (Pass@1), Grün = nach automatischer Fehlerkorrektur (Pass@2).</p>${rows}`;
       }
 
       // 5B. BFCL Tools Detail
       const elBfcl = document.getElementById('bfcl-detail-container');
-      const withBfcl = entries.filter(e => e.rep && e.rep.bfclDiagnostics).slice(0, 6);
+      const allBfcl = entries.filter(e => e.rep && e.rep.bfclDiagnostics);
+      const withBfcl = getFocusEntries(allBfcl, 6);
       if (!withBfcl.length) {
+        elBfcl.classList.remove('expandable');
         elBfcl.innerHTML = '<div class="empty-state">Keine BFCL Tool-Calling Diagnosen vorhanden.</div>';
       } else {
+        elBfcl.classList.add('expandable');
+        elBfcl.dataset.helpTopic = 'chart_bfcl_detail';
         const rows = withBfcl.map(e => {
           const bd = e.rep.bfclDiagnostics;
           const cats = Object.entries(bd.byCategoryBps || {}).sort((a, b) => a[0].localeCompare(b[0]));
@@ -2423,24 +2835,28 @@ public static partial class ComparisonHtmlWriter
           return `
             <div style="padding:8px 0;border-bottom:1px solid var(--border)">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong style="font-size:0.82rem">${esc(e.displayName)} [${esc(e.reasoning)}]</strong>
+                <strong style="font-size:0.82rem">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
                 <span style="font-size:0.74rem"><span class="badge" data-tip="chart_bfcl_detail" style="cursor:help">Nat ${bd.nativeToolCallItems} / Fallb ${bd.textFallbackToolCallItems}</span> <span class="badge badge-sweet" data-tip="bfcl" style="cursor:help">Abst ${bd.abstentionPassCount}/${bd.abstentionTotalCount}</span></span>
               </div>
               ${catBars}
             </div>`;
         }).join('');
-        elBfcl.innerHTML = `<div class="chart-title"><span class="chart-title-left">5B. BFCL Tool Calling — CAT-1..CAT-6 &amp; Abstention ${helpBtn('chart_bfcl_detail')}</span><span class="badge badge-sweet" data-tip="bfcl" style="cursor:pointer">Sandbox</span></div><p class="chart-sub">Hover über CAT-1..CAT-6 erklärt jede Kategorie. Abstention = ehrlich nachfragen statt halluzinieren.</p>${rows}`;
+        elBfcl.innerHTML = `<div class="chart-title"><span class="chart-title-left">5B. BFCL Tool Calling — CAT-1..CAT-6 (${focusBadgeText(allBfcl, 6)}) ${helpBtn('chart_bfcl_detail')}</span><span class="chart-actions"><span class="badge badge-sweet" data-tip="bfcl" style="cursor:pointer">Sandbox</span>${expandBtn('BFCL-Details vergrößern')}</span></div><p class="chart-sub">Hover über CAT-1..CAT-6 erklärt jede Kategorie. Abstention = ehrlich nachfragen statt halluzinieren.</p>${rows}`;
       }
 
-      // 5C. BidiFlip + Interactive Quartet Matrix
+      // 5C. BidiFlip + Interactive Quartet Matrix (capped table + selectable Quartet Run for 60+ models)
       const elBidi = document.getElementById('bidi-section-container');
-      const withBidi = entries.filter(e => e.rep && e.rep.bidiPerturbDiagnostics);
-      if (!withBidi.length) {
+      const allBidi = entries.filter(e => e.rep && e.rep.bidiPerturbDiagnostics);
+      if (!allBidi.length) {
+        elBidi.classList.remove('expandable');
         elBidi.innerHTML = '<div class="empty-state">Noch keine Bidirectional &amp; Perturbation Diagnosen vorhanden.</div>';
         return;
       }
+      elBidi.classList.add('expandable');
+      elBidi.dataset.helpTopic = 'chart_bidi_detail';
 
-      const bRows = withBidi.map(e => {
+      const bidiVisible = state.bidiShowAll ? allBidi : getFocusEntries(allBidi, 15);
+      const bRows = bidiVisible.map(e => {
         const b = e.rep.bidiPerturbDiagnostics;
         return `
           <tr>
@@ -2456,8 +2872,11 @@ public static partial class ComparisonHtmlWriter
           </tr>`;
       }).join('');
 
-      // Grouped 4-rate visual bar SVG + Quartet Matrix for top Bidi run
-      const topB = withBidi[0].rep.bidiPerturbDiagnostics;
+      if (!state.bidiQuartetRunId || !allBidi.some(e => e.rep.recordId === state.bidiQuartetRunId)) {
+        state.bidiQuartetRunId = bidiVisible[0].rep.recordId;
+      }
+      const qEntry = allBidi.find(e => e.rep.recordId === state.bidiQuartetRunId) || bidiVisible[0];
+      const topB = qEntry.rep.bidiPerturbDiagnostics;
       const qCards = (topB.quartets || []).map(q => {
         const leg = (name, ok, exp, act) => {
           const tip = esc(`<strong>${esc(q.quartetId)} · ${name}</strong><br/>Status: ${ok ? 'PASS' : 'FAIL'}<br/>Erwartet: <code>${esc(exp)}</code><br/>Modell: <code>${esc(act ?? '—')}</code>`);
@@ -2479,8 +2898,13 @@ public static partial class ComparisonHtmlWriter
           </div>`;
       }).join('');
 
+      const bidiMoreBtn = allBidi.length > 15
+        ? `<button type="button" class="btn btn-sm" id="bidi-toggle-all-btn">${state.bidiShowAll ? 'Nur Top 15 zeigen' : `Alle ${allBidi.length} Zeilen zeigen`}</button>`
+        : '';
+      const qSelectOpts = allBidi.slice(0, 120).map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === qEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] (${fmtPct1(e.rep.bidiPerturbDiagnostics.pillarScoreBps)})</option>`).join('');
+
       elBidi.innerHTML = `
-        <div class="chart-title"><span class="chart-title-left">5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip) ${helpBtn('chart_bidi_detail')}</span><span class="badge badge-rose" style="border-color:#f43f5e;cursor:pointer" data-tip="bidi">FWD-Gated</span></div>
+        <div class="chart-title"><span class="chart-title-left">5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip · ${bidiVisible.length}/${allBidi.length}) ${helpBtn('chart_bidi_detail')}</span><span class="chart-actions">${bidiMoreBtn}<span class="badge badge-rose" style="border-color:#f43f5e;cursor:pointer" data-tip="bidi">FWD-Gated</span>${expandBtn('BidiFlip vergrößern')}</span></div>
         <p class="chart-sub">Prüft echtes logisches Verstehen: vorwärts (FWD), rückwärts (INV), geänderte Ursache (True Flip) und Stabilität gegen Fülltext (False-Flip möglichst 0%).</p>
         <div class="table-wrap" style="margin-bottom:12px;">
           <table>
@@ -2500,44 +2924,68 @@ public static partial class ComparisonHtmlWriter
             <tbody>${bRows}</tbody>
           </table>
         </div>
-        <div style="font-size:0.80rem;font-weight:700;margin-bottom:4px;">Quartett-Detailmatrix für #1 (${esc(withBidi[0].displayName)} [${esc(withBidi[0].reasoning)}]) — Hovern für Erwartung vs. Antwort:</div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <span style="font-size:0.80rem;font-weight:700;">Quartett-Detailmatrix — Hovern für Erwartung vs. Antwort:</span>
+          <select id="bidi-quartet-select" style="width:auto;max-width:360px;padding:4px 8px;font-size:0.76rem">${qSelectOpts}</select>
+        </div>
         <div class="quartet-grid">${qCards}</div>`;
+
+      const bToggle = document.getElementById('bidi-toggle-all-btn');
+      if (bToggle) bToggle.addEventListener('click', ev => { ev.stopPropagation(); state.bidiShowAll = !state.bidiShowAll; renderPillarsDeepSection(entries); });
+      const qSel = document.getElementById('bidi-quartet-select');
+      if (qSel) qSel.addEventListener('change', () => { state.bidiQuartetRunId = qSel.value; renderPillarsDeepSection(entries); });
     }
 
     function renderOneShotShowcase(scopedRuns) {
       const elToolbar = document.getElementById('oneshot-toolbar');
       const elContainer = document.getElementById('oneshot-showcase-container');
-      const runs = scopedRuns.filter(r => (r.oneShotDiagnostics || (r.pillarScores && r.pillarScores.oneshot_repo)));
-      if (!runs.length) {
+      const allOsRuns = scopedRuns.filter(r => (r.oneShotDiagnostics || (r.pillarScores && r.pillarScores.oneshot_repo)));
+      if (!allOsRuns.length) {
         elToolbar.innerHTML = '';
         elContainer.innerHTML = '<div class="empty-state">Keine One-Shot Repo Ergebnisse im gewählten Scope vorhanden.</div>';
         return;
       }
 
-      if (!state.oneShotRunId || !runs.some(r => r.recordId === state.oneShotRunId)) {
-        state.oneShotRunId = runs[0].recordId;
+      const osQ = state.osRunSearch.trim().toLowerCase();
+      const runs = !osQ ? allOsRuns : allOsRuns.filter(r => `${r.modelFamily} ${r.quant} ${r.backend} ${r.effectiveReasoningLevel}`.toLowerCase().includes(osQ));
+      const list = runs.length ? runs : allOsRuns;
+      if (!state.oneShotRunId || !list.some(r => r.recordId === state.oneShotRunId)) {
+        state.oneShotRunId = list[0].recordId;
       }
-      const runA = runs.find(r => r.recordId === state.oneShotRunId) || runs[0];
-      const runB = state.oneShotCompareId ? runs.find(r => r.recordId === state.oneShotCompareId) : null;
+      const runA = list.find(r => r.recordId === state.oneShotRunId) || list[0];
+      const runB = state.oneShotCompareId ? allOsRuns.find(r => r.recordId === state.oneShotCompareId) : null;
 
-      const optA = runs.map(r => {
+      const optA = list.map(r => {
         const eff = effectiveOneShotForRun(r);
         return `<option value="${esc(r.recordId)}"${r.recordId === runA.recordId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} [${esc(r.effectiveReasoningLevel)}] — ${fmtPct(eff.score)} (${eff.reviewed}/${eff.total} ★)</option>`;
       }).join('');
-      const optB = `<option value="">Kein Side-by-Side Vergleich</option>` + runs.filter(r => r.recordId !== runA.recordId).map(r => `<option value="${esc(r.recordId)}"${runB && r.recordId === runB.recordId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) [${esc(r.effectiveReasoningLevel)}]</option>`).join('');
+      const optB = `<option value="">Kein Side-by-Side Vergleich</option>` + list.filter(r => r.recordId !== runA.recordId).map(r => `<option value="${esc(r.recordId)}"${runB && r.recordId === runB.recordId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} [${esc(r.effectiveReasoningLevel)}]</option>`).join('');
+
+      const osSearchField = allOsRuns.length > 10
+        ? `<div class="control-field" style="min-width:170px;flex:0.45;"><label for="os-run-search">Läufe filtern (${list.length}/${allOsRuns.length})</label><input type="search" id="os-run-search" placeholder="Modell / Backend..." value="${esc(state.osRunSearch)}" /></div>`
+        : '';
 
       elToolbar.innerHTML = `
-        <div class="control-field" style="min-width:300px;flex:1;">
+        ${osSearchField}
+        <div class="control-field" style="min-width:280px;flex:1;">
           <label for="os-run-a">Inspizierter Lauf (Run A)</label>
           <select id="os-run-a">${optA}</select>
         </div>
-        <div class="control-field" style="min-width:250px;flex:0.8;">
+        <div class="control-field" style="min-width:240px;flex:0.8;">
           <label for="os-run-b">Optional: Side-by-Side Vergleich (Run B)</label>
           <select id="os-run-b">${optB}</select>
         </div>
         <button type="button" class="btn btn-accent" id="export-draft-reviews-btn">⬇ Browser-Bewertungsentwurf exportieren (JSON)</button>
       `;
 
+      const osSearchEl = document.getElementById('os-run-search');
+      if (osSearchEl) osSearchEl.addEventListener('input', e => {
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        state.osRunSearch = e.target.value;
+        renderOneShotShowcase(scopedRuns);
+        const nxt = document.getElementById('os-run-search');
+        if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
+      });
       document.getElementById('os-run-a').addEventListener('change', e => { state.oneShotRunId = e.target.value; renderOneShotShowcase(scopedRuns); });
       document.getElementById('os-run-b').addEventListener('change', e => { state.oneShotCompareId = e.target.value; renderOneShotShowcase(scopedRuns); });
       document.getElementById('export-draft-reviews-btn').addEventListener('click', () => {
@@ -2567,7 +3015,7 @@ public static partial class ComparisonHtmlWriter
         const hasExecuted = autoBps !== undefined;
         const rev = draftsA[cat.id] || reviewsA[cat.id];
         const isDraft = Boolean(draftsA[cat.id]);
-        const item = (runA.items || []).find(i => i.pillarId === 'oneshot_repo' && i.itemId.toUpperCase() === cat.id.toUpperCase());
+        const item = getRunItems(runA).find(i => i.pillarId === 'oneshot_repo' && i.itemId.toUpperCase() === cat.id.toUpperCase());
 
         const previewUrl = (art && art.relativePreviewImagePath && relRootA) ? `${relRootA}/${art.relativePreviewImagePath}` : '';
         const entryUrlA = (art && art.relativeEntryPath && relRootA) ? `${relRootA}/${art.relativeEntryPath}` : '';
@@ -2685,12 +3133,12 @@ public static partial class ComparisonHtmlWriter
     function computeDynamicPair(recA, recB) {
       const pre = (DATA.pairedComparisons || []).find(p => p.recordIdA === recA.recordId && p.recordIdB === recB.recordId);
       const bMap = new Map();
-      (recB.items || []).forEach(it => bMap.set(`${it.pillarId.toLowerCase()}__${it.itemId.toLowerCase()}`, it));
+      getRunItems(recB).forEach(it => bMap.set(`${it.pillarId.toLowerCase()}__${it.itemId.toLowerCase()}`, it));
 
       const diffs = [], itemDiffs = [], buckets = new Map();
       let winsA = 0, winsB = 0, ties = 0, excluded = 0, sumThinkA = 0, sumThinkB = 0;
 
-      for (const itA of (recA.items || [])) {
+      for (const itA of getRunItems(recA)) {
         const itB = bMap.get(`${itA.pillarId.toLowerCase()}__${itA.itemId.toLowerCase()}`);
         if (!itB) continue;
         if (!buckets.has(itA.pillarId)) buckets.set(itA.pillarId, { skipped: 0, a: [], b: [] });
@@ -2804,24 +3252,57 @@ public static partial class ComparisonHtmlWriter
         return;
       }
 
-      if (!state.pairRecordA || !scopedRuns.some(r => r.recordId === state.pairRecordA)) state.pairRecordA = scopedRuns[0].recordId;
+      const pq = state.pairRunSearch.trim().toLowerCase();
+      const filteredRuns = !pq ? scopedRuns : scopedRuns.filter(r => `${r.modelFamily} ${r.quant} ${r.backend} ${r.kvCacheKey} ${r.effectiveReasoningLevel}`.toLowerCase().includes(pq));
+      const pool = filteredRuns.length >= 2 ? filteredRuns : scopedRuns;
+
+      if (!state.pairRecordA || !scopedRuns.some(r => r.recordId === state.pairRecordA)) state.pairRecordA = pool[0].recordId;
       if (!state.pairRecordB || !scopedRuns.some(r => r.recordId === state.pairRecordB) || state.pairRecordB === state.pairRecordA) {
-        state.pairRecordB = (scopedRuns.find(r => r.recordId !== state.pairRecordA) || scopedRuns[0]).recordId;
+        state.pairRecordB = (pool.find(r => r.recordId !== state.pairRecordA) || scopedRuns.find(r => r.recordId !== state.pairRecordA) || scopedRuns[0]).recordId;
       }
 
-      const optsFor = selId => scopedRuns.map(r => `<option value="${esc(r.recordId)}"${r.recordId === selId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} · ${esc(r.kvCacheKey)} [${esc(r.effectiveReasoningLevel)}] (${fmtPct(effectiveCompositesForRun(r).harmonic)})</option>`).join('');
+      const optsFor = selId => {
+        const hasSel = pool.some(r => r.recordId === selId);
+        const list = hasSel ? pool : [scopedRuns.find(r => r.recordId === selId), ...pool].filter(Boolean);
+        return list.map(r => `<option value="${esc(r.recordId)}"${r.recordId === selId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} · ${esc(r.kvCacheKey)} [${esc(r.effectiveReasoningLevel)}] (${fmtPct(effectiveCompositesForRun(r).harmonic)})</option>`).join('');
+      };
+
+      const curA = scopedRuns.find(r => r.recordId === state.pairRecordA) || scopedRuns[0];
+      const otherBackendMatch = scopedRuns.find(r =>
+        r.recordId !== curA.recordId
+        && String(r.modelGroupKey || r.modelFamily).toLowerCase() === String(curA.modelGroupKey || curA.modelFamily).toLowerCase()
+        && normReason(r.effectiveReasoningLevel) === normReason(curA.effectiveReasoningLevel)
+        && String(r.backend || '').toLowerCase() !== String(curA.backend || '').toLowerCase());
+
+      const pairSearchField = scopedRuns.length > 10
+        ? `<div class="control-field"><label for="pair-run-search">Läufe filtern (${pool.length}/${scopedRuns.length})</label><input type="search" id="pair-run-search" placeholder="Modell / Backend / Level..." value="${esc(state.pairRunSearch)}" /></div>`
+        : '';
 
       el.innerHTML = `
         <div class="pair-selectors">
+          ${pairSearchField}
           <div class="control-field"><label for="pair-run-a">Konfiguration A (Links/Rechts +)</label><select id="pair-run-a">${optsFor(state.pairRecordA)}</select></div>
           <div class="control-field"><label for="pair-run-b">Konfiguration B (Baseline −)</label><select id="pair-run-b">${optsFor(state.pairRecordB)}</select></div>
-          <button type="button" class="btn" id="pair-swap-btn">⇄ A ↔ B tauschen</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn" id="pair-swap-btn">⇄ A ↔ B</button>
+            ${otherBackendMatch ? `<button type="button" class="btn btn-accent" id="pair-backend-btn" title="Vergleicht Lauf A direkt mit demselben Modell auf dem anderen Backend">⚡ ${esc(curA.backend)} vs. ${esc(otherBackendMatch.backend)}</button>` : ''}
+          </div>
         </div>
         <div id="pair-detail"></div>`;
 
+      const pSearchEl = document.getElementById('pair-run-search');
+      if (pSearchEl) pSearchEl.addEventListener('input', e => {
+        const pos = e.target.selectionStart ?? e.target.value.length;
+        state.pairRunSearch = e.target.value;
+        renderPairedSection(scopedRuns);
+        const nxt = document.getElementById('pair-run-search');
+        if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
+      });
       document.getElementById('pair-run-a').addEventListener('change', e => { state.pairRecordA = e.target.value; renderPairedSection(scopedRuns); });
       document.getElementById('pair-run-b').addEventListener('change', e => { state.pairRecordB = e.target.value; renderPairedSection(scopedRuns); });
       document.getElementById('pair-swap-btn').addEventListener('click', () => { [state.pairRecordA, state.pairRecordB] = [state.pairRecordB, state.pairRecordA]; renderPairedSection(scopedRuns); });
+      const pBackBtn = document.getElementById('pair-backend-btn');
+      if (pBackBtn && otherBackendMatch) pBackBtn.addEventListener('click', () => { state.pairRecordB = otherBackendMatch.recordId; renderPairedSection(scopedRuns); });
 
       const recA = scopedRuns.find(r => r.recordId === state.pairRecordA) || scopedRuns[0];
       const recB = scopedRuns.find(r => r.recordId === state.pairRecordB) || scopedRuns[1];
@@ -2906,8 +3387,8 @@ public static partial class ComparisonHtmlWriter
           <div style="color:var(--text-muted);margin-top:6px;font-size:0.78rem;">Gemeinsame Aufgaben: ${p.sharedExecutedItems} · Ausgeschlossen (Ctx-Skip): ${p.excludedContextSkippedItems} · Bilanz A/B/Gleich: ${p.winsA}/${p.winsB}/${p.ties} · Think-Tok A vs B: ${p.meanThinkingTokensA} vs ${p.meanThinkingTokensB} (${p.meanThinkingTokensDiff >= 0 ? '+' : ''}${p.meanThinkingTokensDiff})</div>
         </div>
         <div class="chart-grid-2" style="margin-bottom:12px;">
-          <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>${bSvg}</div>
-          <div class="chart-box"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span></div><p class="chart-sub">Jedes Kästchen ist 1 einzelne Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
+          <div class="chart-box expandable" data-help-topic="chart_butterfly"><div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="chart-actions"><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span>${expandBtn('Butterfly vergrößern')}</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>${wrapXyZoom(bSvg)}</div>
+          <div class="chart-box expandable" data-help-topic="chart_heatmap"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="chart-actions"><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span>${expandBtn('Heatmap vergrößern')}</span></div><p class="chart-sub">Jedes Kästchen ist 1 einzelne Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
         </div>
         <div class="table-wrap">
           <table>
@@ -2915,6 +3396,7 @@ public static partial class ComparisonHtmlWriter
             <tbody>${pRows}</tbody>
           </table>
         </div>`;
+      initZoomPanIn(document.getElementById('pair-detail'));
     }
 
     // Preview Modal Logic
@@ -3069,7 +3551,7 @@ public static partial class ComparisonHtmlWriter
     function positionTooltip(ev) {
       const pad = 14;
       const rect = tooltip.getBoundingClientRect();
-      let x = ev.clientX + 16, y = ev.clientY + 16;
+      let x = Math.max(pad, ev.clientX + 16), y = Math.max(pad, ev.clientY + 16);
       if (x + rect.width + pad > window.innerWidth) x = Math.max(pad, ev.clientX - rect.width - 14);
       if (y + rect.height + pad > window.innerHeight) y = Math.max(pad, ev.clientY - rect.height - 14);
       tooltip.style.left = x + 'px';
@@ -3091,13 +3573,253 @@ public static partial class ComparisonHtmlWriter
       }
     });
 
+    // Interactive SVG X-Y Zoom & Pan Engine (with auto-appearing Reset button)
+    let suppressNextEnlargeUntil = 0;
+    function initZoomPanIn(rootEl, opts = {}) {
+      if (!rootEl) return;
+      const wheelAlwaysZooms = Boolean(opts.wheelAlwaysZooms);
+      rootEl.querySelectorAll('.xy-zoom-stage').forEach(stage => {
+        if (stage.dataset.zpBound === '1') return;
+        const svg = stage.querySelector('svg');
+        if (!svg) return;
+        const vbAttr = (svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
+        if (vbAttr.length !== 4 || vbAttr.some(n => !Number.isFinite(n))) return;
+        stage.dataset.zpBound = '1';
+
+        const orig = { x: vbAttr[0], y: vbAttr[1], w: vbAttr[2], h: vbAttr[3] };
+        svg.dataset.origViewBox = `${orig.x} ${orig.y} ${orig.w} ${orig.h}`;
+        const cur = { x: orig.x, y: orig.y, w: orig.w, h: orig.h };
+        const resetBtn = stage.querySelector('.xy-reset-btn');
+        const MIN_SCALE = 1.0;
+        const MAX_SCALE = 8.0;
+
+        function currentScale() { return orig.w / cur.w; }
+        function clientToFrac(clientX, clientY) {
+          const ctm = svg.getScreenCTM && svg.getScreenCTM();
+          if (ctm && ctm.a > 0 && ctm.d > 0) {
+            const pt = svg.createSVGPoint();
+            pt.x = clientX; pt.y = clientY;
+            const p = pt.matrixTransform(ctm.inverse());
+            return {
+              fx: Math.max(0, Math.min(1, (p.x - cur.x) / cur.w)),
+              fy: Math.max(0, Math.min(1, (p.y - cur.y) / cur.h))
+            };
+          }
+          const rect = svg.getBoundingClientRect();
+          return {
+            fx: rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0.5,
+            fy: rect.height > 0 ? Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)) : 0.5
+          };
+        }
+        function clampViewBox() {
+          cur.w = Math.max(orig.w / MAX_SCALE, Math.min(orig.w / MIN_SCALE, cur.w));
+          cur.h = Math.max(orig.h / MAX_SCALE, Math.min(orig.h / MIN_SCALE, cur.h));
+          const maxX = orig.x + orig.w - cur.w;
+          const maxY = orig.y + orig.h - cur.h;
+          cur.x = Math.max(orig.x, Math.min(maxX, cur.x));
+          cur.y = Math.max(orig.y, Math.min(maxY, cur.y));
+        }
+        function applyViewBox() {
+          clampViewBox();
+          svg.setAttribute('viewBox', `${cur.x.toFixed(2)} ${cur.y.toFixed(2)} ${cur.w.toFixed(2)} ${cur.h.toFixed(2)}`);
+          const sc = currentScale();
+          const zoomed = sc > 1.015;
+          stage.dataset.zoomed = zoomed ? '1' : '0';
+          if (resetBtn) {
+            resetBtn.textContent = zoomed ? `↺ Reset (${Math.round(sc * 100)}%)` : '↺ Reset';
+          }
+        }
+        function zoomAround(factor, fracX = 0.5, fracY = 0.5) {
+          const oldW = cur.w, oldH = cur.h;
+          const targetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, currentScale() * factor));
+          cur.w = orig.w / targetScale;
+          cur.h = orig.h / targetScale;
+          cur.x += (oldW - cur.w) * fracX;
+          cur.y += (oldH - cur.h) * fracY;
+          applyViewBox();
+        }
+        function resetZoom() {
+          cur.x = orig.x; cur.y = orig.y; cur.w = orig.w; cur.h = orig.h;
+          applyViewBox();
+        }
+
+        stage.querySelectorAll('.xy-zbtn').forEach(btn => {
+          btn.addEventListener('click', ev => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const act = btn.dataset.zact;
+            if (act === 'in') zoomAround(1.45, 0.5, 0.5);
+            else if (act === 'out') zoomAround(1 / 1.45, 0.5, 0.5);
+            else if (act === 'reset') resetZoom();
+          });
+        });
+
+        stage.addEventListener('wheel', ev => {
+          const isZoomed = currentScale() > 1.015;
+          if (!wheelAlwaysZooms && !isZoomed && !ev.ctrlKey && !ev.shiftKey) return;
+          ev.preventDefault();
+          const { fx, fy } = clientToFrac(ev.clientX, ev.clientY);
+          const factor = ev.deltaY < 0 ? 1.28 : (1 / 1.28);
+          zoomAround(factor, fx, fy);
+        }, { passive: false });
+
+        stage.addEventListener('dblclick', ev => {
+          if (ev.target.closest('.xy-zoom-bar')) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          suppressNextEnlargeUntil = Date.now() + 350;
+          const { fx, fy } = clientToFrac(ev.clientX, ev.clientY);
+          if (currentScale() > 1.015) resetZoom();
+          else zoomAround(2.0, fx, fy);
+        });
+
+        let dragging = false, moved = false, startClientX = 0, startClientY = 0, startVx = 0, startVy = 0, startPxPerUnitX = 1, startPxPerUnitY = 1;
+        stage.addEventListener('pointerdown', ev => {
+          if (ev.button !== 0 || ev.target.closest('.xy-zoom-bar')) return;
+          if (currentScale() <= 1.015) return;
+          dragging = true; moved = false;
+          startClientX = ev.clientX; startClientY = ev.clientY;
+          startVx = cur.x; startVy = cur.y;
+          const ctm0 = svg.getScreenCTM && svg.getScreenCTM();
+          if (ctm0 && ctm0.a > 0 && ctm0.d > 0) {
+            startPxPerUnitX = ctm0.a;
+            startPxPerUnitY = ctm0.d;
+          } else {
+            const rect = svg.getBoundingClientRect();
+            startPxPerUnitX = rect.width > 0 ? (rect.width / cur.w) : 1;
+            startPxPerUnitY = rect.height > 0 ? (rect.height / cur.h) : 1;
+          }
+          stage.classList.add('dragging');
+          try { stage.setPointerCapture(ev.pointerId); } catch {}
+        });
+        stage.addEventListener('pointermove', ev => {
+          if (!dragging) return;
+          const dxPx = ev.clientX - startClientX, dyPx = ev.clientY - startClientY;
+          if (Math.hypot(dxPx, dyPx) > 4) moved = true;
+          cur.x = startVx - dxPx / startPxPerUnitX;
+          cur.y = startVy - dyPx / startPxPerUnitY;
+          applyViewBox();
+        });
+        const endDrag = ev => {
+          if (!dragging) return;
+          dragging = false;
+          stage.classList.remove('dragging');
+          try { stage.releasePointerCapture(ev.pointerId); } catch {}
+          if (moved) suppressNextEnlargeUntil = Date.now() + 350;
+        };
+        stage.addEventListener('pointerup', endDrag);
+        stage.addEventListener('pointercancel', endDrag);
+      });
+    }
+
+    // SuperCalc-Style Click-to-Enlarge Field Modal
+    const enlargeModal = document.getElementById('pb-enlarge-modal');
+    const enlargeTitle = document.getElementById('enlarge-modal-title');
+    const enlargeSub = document.getElementById('enlarge-modal-sub');
+    const enlargeBody = document.getElementById('enlarge-modal-body');
+    const enlargeHelpBtn = document.getElementById('enlarge-help-btn');
+    let activeEnlargeHelpTopic = '';
+
+    function openEnlargeModalFromBox(box) {
+      if (!box) return;
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+      currentTipTarget = null;
+
+      const titleEl = box.querySelector('.chart-title-left') || box.querySelector('.chart-title') || box.querySelector('h2, h3');
+      const subEl = box.querySelector('.chart-sub');
+      const rawTitle = titleEl ? titleEl.textContent.replace(/\?/g, '').trim() : 'Vergrößerte Ansicht';
+      const hasXy = Boolean(box.querySelector('.xy-zoom-stage'));
+      enlargeTitle.textContent = rawTitle;
+      enlargeSub.textContent = hasXy
+        ? 'Mausrad oder +/− zum Zoomen · Im gezoomten Modus Raster per Maus ziehen · Reset erscheint automatisch beim Zoomen'
+        : (subEl ? subEl.textContent.trim() : 'Vergrößerte Detailansicht · Hover für Werte & Erklärungen');
+
+      activeEnlargeHelpTopic = box.dataset.helpTopic || '';
+      enlargeHelpBtn.style.display = (activeEnlargeHelpTopic && GLOSSARY[activeEnlargeHelpTopic]) ? 'inline-flex' : 'none';
+
+      const clone = box.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.classList.remove('expandable');
+      clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+      clone.querySelectorAll('.xy-zoom-stage').forEach(st => {
+        delete st.dataset.zpBound;
+        st.dataset.zoomed = '0';
+        const rb = st.querySelector('.xy-reset-btn');
+        if (rb) rb.textContent = '↺ Reset';
+      });
+      clone.querySelectorAll('select').forEach(sel => {
+        sel.disabled = true;
+        sel.title = 'Auswahl im Hauptbereich umschalten';
+      });
+      // Reset cloned SVG viewBox to original clean aspect even if user zoomed inline first
+      const origSvgs = box.querySelectorAll('svg');
+      const cloneSvgs = clone.querySelectorAll('svg');
+      cloneSvgs.forEach((cs, idx) => {
+        const os = origSvgs[idx];
+        const origVb = os && (os.dataset.origViewBox || os.getAttribute('viewBox'));
+        if (origVb) {
+          cs.setAttribute('viewBox', origVb);
+        }
+      });
+
+      enlargeBody.innerHTML = '';
+      enlargeBody.appendChild(clone);
+      enlargeModal.classList.add('open');
+      initZoomPanIn(enlargeBody, { wheelAlwaysZooms: true });
+    }
+
+    function openEnlargeLeaderboard() {
+      const lb = document.getElementById('leaderboard-container');
+      if (!lb) return;
+      enlargeTitle.textContent = '1. Interaktive Rangliste (Großansicht)';
+      enlargeSub.textContent = 'Volle Breite für alle 20 Spalten · Hover über Werte und Spaltenköpfe erklärt jede Kennzahl';
+      activeEnlargeHelpTopic = 'noise_guide';
+      enlargeHelpBtn.style.display = 'inline-flex';
+      const clone = lb.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+      clone.querySelectorAll('.pager-bar').forEach(p => p.remove());
+      enlargeBody.innerHTML = '';
+      enlargeBody.appendChild(clone);
+      enlargeModal.classList.add('open');
+    }
+
+    function closeEnlargeModal() {
+      enlargeModal.classList.remove('open');
+      enlargeBody.innerHTML = '';
+    }
+    document.getElementById('enlarge-close-btn').addEventListener('click', closeEnlargeModal);
+    enlargeHelpBtn.addEventListener('click', () => { if (activeEnlargeHelpTopic) openHelpTopic(activeEnlargeHelpTopic); });
+    enlargeModal.addEventListener('click', e => { if (e.target === enlargeModal) closeEnlargeModal(); });
+    document.getElementById('enlarge-leaderboard-btn').addEventListener('click', openEnlargeLeaderboard);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && enlargeModal.classList.contains('open') && !helpModal.classList.contains('open')) closeEnlargeModal(); });
+
+    // Delegate click on expand button OR directly on any .chart-box.expandable field (ignoring controls & zoomed pan!)
+    document.addEventListener('click', e => {
+      if (Date.now() < suppressNextEnlargeUntil) return;
+      if (enlargeModal.contains(e.target)) return;
+      const expBtn = e.target.closest('.expand-btn');
+      if (expBtn && expBtn.id !== 'enlarge-leaderboard-btn') {
+        const box = expBtn.closest('.chart-box');
+        if (box) { e.preventDefault(); e.stopPropagation(); openEnlargeModalFromBox(box); }
+        return;
+      }
+      if (e.target.closest('button, select, input, textarea, a, label, summary, .xy-zoom-bar, .help-q, .info-chip, .badge[data-tip]')) return;
+      const stage = e.target.closest('.xy-zoom-stage');
+      if (stage && stage.dataset.zoomed === '1') return;
+      const box = e.target.closest('.chart-box.expandable');
+      if (box) openEnlargeModalFromBox(box);
+    });
+
     // RULER subtab buttons
     document.getElementById('ruler-view-tabs').querySelectorAll('button').forEach(btn => {
       btn.addEventListener('click', () => {
         document.getElementById('ruler-view-tabs').querySelectorAll('button').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.rulerView = btn.dataset.rview;
-        renderRulerSection(buildEntries());
+        const rawEntries = buildEntries();
+        renderRulerSection(applyBestPerModel(rawEntries));
       });
     });
 
@@ -3113,24 +3835,27 @@ public static partial class ComparisonHtmlWriter
     function render() {
       updateModeBadge();
       document.getElementById('record-count-badge').textContent = `${(DATA.records || []).length} Archived Runs`;
-      renderReasonPills();
       const scopedRuns = getScopedAndSearchedRuns();
-      const entries = buildEntries();
+      const rawEntries = buildEntries();
+      renderReasonPills(rawEntries);
+      const entries = applyBestPerModel(rawEntries);
+      renderPinFocusBar(entries);
       renderExecKpis(entries, scopedRuns);
-      renderLeaderboard(entries);
+      renderLeaderboard(entries, rawEntries.length);
       renderProfilesSection(entries);
       renderRulerSection(entries);
       renderReasoningSection(entries);
       renderPillarsDeepSection(entries);
       renderOneShotShowcase(scopedRuns);
       renderPairedSection(scopedRuns);
+      initZoomPanIn(document);
     }
 
-    elGroup.addEventListener('change', () => { state.groupBy = elGroup.value; render(); });
-    elScope.addEventListener('change', () => { state.scope = elScope.value; state.reasonFilter = 'all'; render(); });
+    elGroup.addEventListener('change', () => { state.groupBy = elGroup.value; state.lbPage = 1; render(); });
+    elScope.addEventListener('change', () => { state.scope = elScope.value; state.reasonFilter = 'all'; state.backendFilter = 'all'; state.lbPage = 1; render(); });
     elAgg.addEventListener('change', () => { state.aggregate = elAgg.value; render(); });
     elOsMode.addEventListener('change', () => { state.oneShotMode = elOsMode.value; render(); });
-    elSearch.addEventListener('input', () => { state.search = elSearch.value; render(); });
+    elSearch.addEventListener('input', () => { state.search = elSearch.value; state.lbPage = 1; render(); });
     elThemeBtn.addEventListener('click', () => {
       const root = document.documentElement;
       const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
@@ -3156,8 +3881,19 @@ public static partial class ComparisonHtmlWriter
         ComparisonScope defaultScope)
     {
         var runRelPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var compactItemsByRecordId = new Dictionary<string, List<object[]>>(StringComparer.OrdinalIgnoreCase);
         var fullReportsDir = Path.GetFullPath(reportsDir);
         var inferredDataRoot = Path.GetDirectoryName(Path.GetDirectoryName(fullReportsDir));
+
+        static int PillarIndexOf(string? pillarId) => (pillarId ?? string.Empty).ToLowerInvariant() switch
+        {
+            "code_hybrid" => 0,
+            "ruler_ctx" => 1,
+            "bfcl_tools" => 2,
+            "oneshot_repo" => 3,
+            "bidi_perturb" => 4,
+            _ => -1
+        };
 
         var compactRecords = records
             .Select(r =>
@@ -3191,8 +3927,30 @@ public static partial class ComparisonHtmlWriter
                     }
                 }
 
+                if (r.Items is { Count: > 0 })
+                {
+                    var packed = new List<object[]>(r.Items.Count);
+                    foreach (var it in r.Items)
+                    {
+                        var pIdx = PillarIndexOf(it.PillarId);
+                        object pKey = pIdx >= 0 ? pIdx : it.PillarId;
+                        var skip = it.SkippedDueToContextLimit ? 1 : 0;
+                        if (pIdx == 3 && !string.IsNullOrWhiteSpace(it.Status))
+                        {
+                            packed.Add([pKey, it.ItemId, it.ScoreBps, skip, it.EstimatedThinkingTokens, it.Status]);
+                        }
+                        else
+                        {
+                            packed.Add([pKey, it.ItemId, it.ScoreBps, skip, it.EstimatedThinkingTokens]);
+                        }
+                    }
+
+                    compactItemsByRecordId[r.RecordId] = packed;
+                }
+
                 return r with
                 {
+                    Items = [],
                     OneShotDiagnostics = r.OneShotDiagnostics?.WithRecalculatedScores()
                 };
             })
@@ -3218,6 +3976,7 @@ public static partial class ComparisonHtmlWriter
             DefaultScope = defaultScope,
             Records = compactRecords,
             RunRelPathsByRecordId = runRelPaths,
+            CompactItemsByRecordId = compactItemsByRecordId,
             OneShotCatalog = BuildOneShotCatalog(),
             CohortsByScope = cohortsByScope,
             PairedComparisons = pairedComparisons
@@ -3423,6 +4182,7 @@ public static partial class ComparisonHtmlWriter
         public ComparisonScope DefaultScope { get; init; }
         public List<ArchivedRunRecord> Records { get; init; } = [];
         public Dictionary<string, string> RunRelPathsByRecordId { get; init; } = new();
+        public Dictionary<string, List<object[]>> CompactItemsByRecordId { get; init; } = new();
         public List<OneShotCatalogItem> OneShotCatalog { get; init; } = [];
         public Dictionary<string, IReadOnlyList<ReasoningScalingCohort>> CohortsByScope { get; init; } = new();
         public List<PairedComparisonResult> PairedComparisons { get; init; } = [];
