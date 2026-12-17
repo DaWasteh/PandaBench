@@ -19,7 +19,7 @@
 
 ## Überblick
 
-**PandaBench v0.1.6** misst die reale Engineering-, Langkontext-, Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **laienfreundlichen Hover- &amp; `?`-Erklärungen, Klick-Großansicht (Lightbox), X-Y-Zoom/Pan und 60+-Modelle-Skalierung im HTML-Dashboard**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
+**PandaBench v0.1.7** misst die reale Engineering-, Langkontext-, Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **laienfreundlichen Hover- &amp; `?`-Erklärungen, Klick-Großansicht (Lightbox), X-Y-Zoom/Pan und 60+-Modelle-Skalierung im HTML-Dashboard**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
 
 ### Orthogonalität zum `SuperCalc Sicherheitsbenchmark`
 

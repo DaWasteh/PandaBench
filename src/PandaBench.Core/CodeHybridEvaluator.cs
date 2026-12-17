@@ -52,7 +52,7 @@ internal static class EvaluatorChatSupport
             {
                 try
                 {
-                    return await activeClient.CreateChatCompletionAsync(
+                    var response = await activeClient.CreateChatCompletionAsync(
                         endpoint.ServerUrl,
                         endpoint.Model,
                         messages,
@@ -61,6 +61,12 @@ internal static class EvaluatorChatSupport
                         cancellationToken,
                         manualAbortToken,
                         streamSink).ConfigureAwait(false);
+                    if (response.ManuallyStopped || manualAbortToken.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(manualAbortToken);
+                    }
+
+                    return response;
                 }
                 catch (LlamaServerCrashException crashEx)
                     when (benchmarkOptions.ServerCrashRecoveryHandler is not null

@@ -25,7 +25,8 @@ internal static class Program
             ("ReasoningLevels_WireProtocol_Sweep_AutoTunerCampaign_Pareto_And_Html", TestReasoningSweepCampaignParetoHtmlAsync),
             ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
             ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync),
-            ("LoopDetector_PhaseShift_DriftingNumeric_And_CampaignResume", TestLoopHardeningAndCampaignResumeAsync)
+            ("LoopDetector_PhaseShift_DriftingNumeric_And_CampaignResume", TestLoopHardeningAndCampaignResumeAsync),
+            ("Incremental_Checkpoint_And_Universal_5Pillar_Augment", TestIncrementalCheckpointAndUniversal5PillarAugmentAsync)
         };
 
         var passed = 0;
@@ -1562,12 +1563,451 @@ internal static class Program
         TestAssert.Equal(1, pass2.CompletedRuns.Count, "Resume pass 2 must run only 1 remaining item");
         TestAssert.Equal(switchesBeforePass2 + 1, mockAt.SwitchCalls.Count, "Skipped resume item must not trigger an AutoTuner switch");
     }
+
+    private static async Task TestIncrementalCheckpointAndUniversal5PillarAugmentAsync(string tempDir)
+    {
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true).ConfigureAwait(false);
+
+        const string validOs06Bundle = """
+            === FILE: README.md ===
+            # PandaLight RPG Test Bundle
+            Offline modular Canvas RPG over static HTTP server.
+
+            === FILE: styles.css ===
+            body { margin: 0; background: #0f172a; color: #f8fafc; font-family: sans-serif; display: grid; place-items: center; min-height: 100vh; }
+            canvas { width: 960px; height: 540px; border: 2px solid #38bdf8; display: block; }
+
+            === FILE: index.html ===
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="utf-8" /><title>PandaLight</title><link rel="stylesheet" href="styles.css" /></head>
+            <body>
+              <button id="start-btn" type="button">New Game</button>
+              <canvas id="game" width="960" height="540"></canvas>
+              <script type="module" src="src/main.js"></script>
+            </body>
+            </html>
+
+            === FILE: src/world.js ===
+            export function generateFloor(seed, floor) {
+              const minimap = [seed, floor, 'boss', 'chest', 'merchant', 'quest', 'portal'];
+              return { seed, floor, minimap, reachable: true };
+            }
+
+            === FILE: src/state.js ===
+            export function createEquipState() {
+              return { weapon: 'Bamboo Staff', armor: 'Jade Vest', accessory: 'Lantern Charm' };
+            }
+            export function saveState(state) {
+              if (typeof localStorage !== 'undefined') localStorage.setItem('pandalight_save', JSON.stringify(state));
+            }
+
+            === FILE: src/main.js ===
+            import { generateFloor } from './world.js';
+            import { createEquipState, saveState } from './state.js';
+            const canvas = document.getElementById('game');
+            const ctx = canvas.getContext('2d');
+            canvas.addEventListener('contextmenu', e => e.preventDefault());
+            function render() {
+              const g = ctx.createRadialGradient(480, 270, 12, 480, 270, 260);
+              g.addColorStop(0, '#38bdf8');
+              g.addColorStop(1, '#0f172a');
+              ctx.fillStyle = g;
+              ctx.fillRect(0, 0, 960, 540);
+              ctx.fillStyle = '#fbbf24';
+              ctx.fillRect(420, 220, 120, 100);
+            }
+            document.getElementById('start-btn').addEventListener('click', () => {
+              const world = generateFloor(42, 1);
+              const eq = createEquipState();
+              saveState({ world, eq });
+              requestAnimationFrame(() => render());
+            });
+            render();
+
+            === FILE: src/world.test.js ===
+            import assert from 'node:assert/strict';
+            import { generateFloor } from './world.js';
+            const f = generateFloor(123, 5);
+            assert.equal(f.reachable, true);
+            """;
+
+        var bfclByPrompt = suite.BfclTools.Scenarios.ToDictionary(s => s.Prompt.Trim(), StringComparer.Ordinal);
+        var bfclResponder = TestFixtures.CreateBfclResponder(suite.BfclTools);
+        var bidiResponder = TestFixtures.CreateBidiPerturbResponder(suite.BidiPerturb);
+        var oneShotByPrompt = suite.OneShotRepo.Tasks.ToDictionary(t => t.PromptText.Trim(), StringComparer.Ordinal);
+        var bidiPrompts = suite.BidiPerturb.Quartets
+            .SelectMany(q => new[] { q.FwdPrompt.Trim(), q.InvPrompt.Trim(), q.CfPrompt.Trim(), q.IsoPrompt.Trim() })
+            .ToHashSet(StringComparer.Ordinal);
+
+        await using var mockLlama = new MockLlamaServer
+        {
+            ModelId = "Checkpoint-Augment-Test-Q8_0",
+            ModelFtype = "Q8_0",
+            SystemInfo = "Vulkan : Radeon AI PRO | CPU : AVX2",
+            ContextSize = 65_536,
+            ModelTrainContextSize = 131_072
+        };
+
+        mockLlama.ChatResponder = (req, root) =>
+        {
+            var trimmed = req.UserPrompt.Trim();
+            foreach (var codeTask in suite.CodeHybrid.Tasks)
+            {
+                if (trimmed.Contains($"Task ID: {codeTask.Id} ", StringComparison.Ordinal))
+                {
+                    var fence = codeTask.Language.ToLowerInvariant() switch
+                    {
+                        "python" => "python",
+                        "javascript" or "js" => "javascript",
+                        "csharp" or "c#" or "cs" => "csharp",
+                        "rust" or "rs" => "rust",
+                        _ => "cpp"
+                    };
+                    return new MockChatReply(AssistantContent: $"```{fence}\n{codeTask.ReferenceSolution}\n```");
+                }
+            }
+
+            if (bfclByPrompt.ContainsKey(trimmed))
+            {
+                return bfclResponder(req, root);
+            }
+
+            if (oneShotByPrompt.TryGetValue(trimmed, out var osTask))
+            {
+                var content = osTask.Id switch
+                {
+                    "OS-01" => TestFixtures.BuildValidOs01Html(),
+                    "OS-02" => TestFixtures.BuildOs02TimerFakeHtml(),
+                    "OS-03" => TestFixtures.BuildOs03KeynoteHtml(),
+                    "OS-04" => "<!DOCTYPE html><html><body><canvas id=\"c\" width=\"640\" height=\"360\"></canvas><script>const c=document.getElementById('c').getContext('2d');c.fillRect(0,0,640,360);</script></body></html>",
+                    "OS-05" => $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```",
+                    "OS-06" => validOs06Bundle,
+                    _ => "<html></html>"
+                };
+                return new MockChatReply(AssistantContent: content);
+            }
+
+            if (bidiPrompts.Contains(trimmed))
+            {
+                return bidiResponder(req, root);
+            }
+
+            return new MockChatReply(AssistantContent: MockLlamaServer.SolveRulerPromptOrFallback(req.UserPrompt));
+        };
+
+        // Part A: Incremental per-pillar checkpoint + .stop_after_pillar sentinel during RunSingleAsync.
+        var chkPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = Path.Combine(tempDir, "chk_root")
+        });
+        var runDir = Path.Combine(chkPaths.RunsRoot, "chk_run");
+        Directory.CreateDirectory(runDir);
+        var bidiSeenDuringPausedRun = false;
+
+        var pausedRun = await BenchmarkRunner.RunSingleAsync(
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools, PillarId.BidiPerturb],
+                OutputDirectory = runDir,
+                ArchiveDirectory = chkPaths.ArchiveRoot,
+                AssetDirectory = chkPaths.AssetRoot,
+                ToolchainOverride = toolchain
+            },
+            itemCompleted: item =>
+            {
+                if (item.PillarId == PillarId.BfclTools)
+                {
+                    File.WriteAllText(Path.Combine(runDir, ".stop_after_pillar"), "pause");
+                }
+                else if (item.PillarId == PillarId.BidiPerturb)
+                {
+                    bidiSeenDuringPausedRun = true;
+                }
+            }).ConfigureAwait(false);
+
+        TestAssert.False(pausedRun.IsComplete, "Paused run after .stop_after_pillar must have IsComplete == false");
+        TestAssert.False(bidiSeenDuringPausedRun, "BidiPerturb must not run after .stop_after_pillar sentinel was created during BfclTools");
+        TestAssert.True(pausedRun.Pillars.ContainsKey(PillarId.BfclTools), "Paused run must contain BfclTools checkpoint");
+        TestAssert.False(pausedRun.Pillars.ContainsKey(PillarId.BidiPerturb), "Paused run must NOT contain BidiPerturb");
+        TestAssert.True(pausedRun.RunNotes.Any(n => n.Contains(".stop_after_pillar", StringComparison.Ordinal)), "RunNotes must record .stop_after_pillar pause");
+        TestAssert.True(File.Exists(Path.Combine(runDir, "run_result.json")), "Paused run must persist run_result.json");
+        var chkArchives = ArchiveStore.LoadFromDirectory(chkPaths.ArchiveRoot);
+        TestAssert.Equal(1, chkArchives.Count, "Paused checkpoint run must yield exactly 1 archive record");
+        TestAssert.False(chkArchives[0].IsComplete, "Archived paused checkpoint record must have IsComplete == false");
+
+        // Part B: Universal 5-pillar AugmentArchivedRunWithPillarAsync + Error placeholder replacement + OfficialFull promotion.
+        var fullPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = Path.Combine(tempDir, "full_aug_root")
+        });
+        var fullRunDir = Path.Combine(fullPaths.RunsRoot, "partial_official_run");
+        Directory.CreateDirectory(fullRunDir);
+
+        var errRulerItem = new PillarItemResult
+        {
+            ItemId = "RUL-ERR-PLACEHOLDER",
+            PillarId = PillarId.RulerCtx,
+            Category = "MK-NIAH",
+            SubCategory = "32k",
+            Tier = "32768",
+            ScoreBps = 0L,
+            Passed = false,
+            Status = "Error",
+            VerificationLog = "Connection refused after AutoTuner stop"
+        };
+        var errBfclItem = new PillarItemResult
+        {
+            ItemId = "BFCL-ERR-PLACEHOLDER",
+            PillarId = PillarId.BfclTools,
+            Category = "CAT-1",
+            SubCategory = "cloud",
+            Tier = "Simple",
+            ScoreBps = 0L,
+            Passed = false,
+            Status = "Error",
+            VerificationLog = "Connection refused after AutoTuner stop"
+        };
+
+        var errOsItem = new PillarItemResult
+        {
+            ItemId = "OS-01",
+            PillarId = PillarId.OneShotRepo,
+            Category = "single_file_html",
+            SubCategory = "interdimensional_cat_agency",
+            Tier = "OS-01",
+            ScoreBps = 0L,
+            Passed = false,
+            Status = "Error",
+            VerificationLog = "Connection refused after AutoTuner stop"
+        };
+
+        var seedPartial = new BenchmarkRunResult
+        {
+            RecordId = "aug5pillar0123456789abcdef01234567",
+            RunId = "partial_official_run",
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = BenchmarkDefaults.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = SuiteProfileKind.OfficialFull,
+            IsComplete = false,
+            IsOfficialComparable = false,
+            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-15),
+            CompletedAt = DateTimeOffset.UtcNow.AddMinutes(-10),
+            ModelId = mockLlama.ModelId,
+            ModelIdentity = ModelIdentity.Parse(mockLlama.ModelId, "Q8_0"),
+            ServerMetadata = new ServerRuntimeInfo
+            {
+                Engine = "llama.cpp",
+                EngineVersion = "b13331",
+                Backend = "hip",
+                KvTypeK = "q4_0",
+                KvTypeV = "q4_0",
+                ContextSize = 65_536,
+                ModelTrainContextSize = 131_072
+            },
+            Seed = 12345,
+            OptionsSnapshot = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.OfficialFull,
+                Model = mockLlama.ModelId
+            },
+            Pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase)
+            {
+                [PillarId.RulerCtx] = new PillarSummaryResult
+                {
+                    PillarId = PillarId.RulerCtx,
+                    DisplayName = PillarId.DisplayName(PillarId.RulerCtx),
+                    ScoreBps = 0L,
+                    ExecutedItems = 1,
+                    PassedItems = 0,
+                    TotalItems = 1,
+                    Items = [errRulerItem]
+                },
+                [PillarId.BfclTools] = new PillarSummaryResult
+                {
+                    PillarId = PillarId.BfclTools,
+                    DisplayName = PillarId.DisplayName(PillarId.BfclTools),
+                    ScoreBps = 0L,
+                    ExecutedItems = 1,
+                    PassedItems = 0,
+                    TotalItems = 1,
+                    Items = [errBfclItem]
+                },
+                [PillarId.OneShotRepo] = new PillarSummaryResult
+                {
+                    PillarId = PillarId.OneShotRepo,
+                    DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+                    ScoreBps = 0L,
+                    ExecutedItems = 1,
+                    PassedItems = 0,
+                    TotalItems = 1,
+                    Items = [errOsItem]
+                }
+            },
+            AllItemsSorted = [errRulerItem, errBfclItem, errOsItem],
+            RunDirectory = fullRunDir,
+            EffectiveReasoningLevel = "medium"
+        };
+
+        ReasoningAnalyticsCalculator.EnrichAndSummarize(seedPartial);
+        ReportWriter.WriteRunArtifacts(seedPartial, fullRunDir);
+        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(seedPartial), fullPaths.ArchiveRoot);
+
+        var currentRec = ArchiveStore.LoadFromDirectory(fullPaths.ArchiveRoot).Single();
+        var updatedRt = new ServerRuntimeInfo
+        {
+            Engine = "llama.cpp",
+            EngineVersion = "b13400",
+            Backend = "hip",
+            KvTypeK = "q4_0",
+            KvTypeV = "q4_0",
+            ContextSize = 65_536,
+            ModelTrainContextSize = 131_072
+        };
+        var augEndpointOpts = new BenchmarkOptions
+        {
+            ServerUrl = mockLlama.BaseUrl,
+            Model = mockLlama.ModelId,
+            PresetRuntime = updatedRt,
+            AssetDirectory = fullPaths.AssetRoot,
+            ArchiveDirectory = fullPaths.ArchiveRoot,
+            ToolchainOverride = toolchain
+        };
+
+        var ordered5 = new[]
+        {
+            PillarId.CodeHybrid,
+            PillarId.RulerCtx,
+            PillarId.BfclTools,
+            PillarId.OneShotRepo,
+            PillarId.BidiPerturb
+        };
+
+        for (var idx = 0; idx < ordered5.Length; idx++)
+        {
+            currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                currentRec,
+                ordered5[idx],
+                augEndpointOpts,
+                fullPaths).ConfigureAwait(false);
+
+            if (idx < ordered5.Length - 1)
+            {
+                TestAssert.False(currentRec.IsComplete, $"Before pillar 5 ({ordered5[idx]}), IsComplete must remain false");
+                TestAssert.False(currentRec.IsOfficialComparable, $"Before pillar 5 ({ordered5[idx]}), IsOfficialComparable must remain false");
+            }
+        }
+
+        var fullArchives = ArchiveStore.LoadFromDirectory(fullPaths.ArchiveRoot);
+        TestAssert.Equal(1, fullArchives.Count, "5-pillar augmentation must keep 1 archive record without duplicates");
+        TestAssert.Equal(seedPartial.RecordId, fullArchives[0].RecordId, "5-pillar augmentation must preserve original RecordId");
+        TestAssert.True(currentRec.IsComplete, "After all 5 pillars succeed, IsComplete must promote to true");
+        TestAssert.True(currentRec.IsOfficialComparable, "After all 5 OfficialFull pillars succeed, IsOfficialComparable must promote to true");
+
+        foreach (var pid in PillarId.All)
+        {
+            TestAssert.True(currentRec.PillarScores.ContainsKey(pid), $"Final augmented archive must contain pillar '{pid}'");
+            var pItems = currentRec.Items.Where(i => i.PillarId == pid).ToList();
+            TestAssert.True(pItems.Count > 0, $"Final augmented archive must contain items for pillar '{pid}'");
+            TestAssert.False(pItems.Any(i => string.Equals(i.Status, "Error", StringComparison.OrdinalIgnoreCase)),
+                $"All Error placeholder items in '{pid}' must be replaced");
+        }
+
+        var finalRunJson = await File.ReadAllTextAsync(Path.Combine(fullRunDir, "run_result.json")).ConfigureAwait(false);
+        var finalRunDeser = JsonSerializer.Deserialize<BenchmarkRunResult>(finalRunJson, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        })!;
+        TestAssert.True(finalRunDeser.RunNotes.Any(n => n.Contains("on runtime 'b13400'", StringComparison.Ordinal)),
+            "run_result.json RunNotes must log runtime version change b13400");
+
+        // Part C: finish_reason == "length" single-shot guard (must NOT retry 3x across wire fallback modes).
+        var lenSseChunk1 = JsonSerializer.Serialize(new
+        {
+            choices = new[] { new { delta = new { reasoning_content = "Long reasoning chain that exhausts max_tokens." }, finish_reason = (string?)null } }
+        });
+        var lenSseChunk2 = JsonSerializer.Serialize(new
+        {
+            choices = new[] { new { delta = new { }, finish_reason = "length" } }
+        });
+        var lenSseBody = $"data: {lenSseChunk1}\n\ndata: {lenSseChunk2}\n\ndata: [DONE]\n\n";
+        using var lenHandler = new InlineSseHandler(lenSseBody);
+        using var lenClient = new LlamaCppClient(TimeSpan.FromSeconds(30), handler: lenHandler);
+        var lenResult = await lenClient.CreateChatCompletionAsync(
+            "http://127.0.0.1:9999",
+            "len-test-model",
+            "sys",
+            "Hard synthesis prompt",
+            new LlamaRequestOptions
+            {
+                ReasoningEffort = "medium",
+                MaxTokens = 16_384,
+                AbortOnLoop = true,
+                AbortOnReasoningLoop = true
+            }).ConfigureAwait(false);
+        TestAssert.Equal(1, lenHandler.CallCount, "finish_reason=length must stop after 1 HTTP attempt instead of 3x retries");
+        TestAssert.Equal("length", lenResult.FinishReason, "finish_reason=length preserved");
+        TestAssert.Equal(0, lenResult.DiscardedEmptyAttempts, "Single-shot length truncation must have 0 discarded attempts");
+
+        // Part D: CampaignRunner --resume seamlessly resumes partial checkpoint in chkPaths.ArchiveRoot without re-running BfclTools.
+        var sentinelFile = Path.Combine(runDir, ".stop_after_pillar");
+        if (File.Exists(sentinelFile)) File.Delete(sentinelFile);
+        mockLlama.ClearRecordedRequests();
+        await using var mockAtResume = new MockAutoTunerServer(
+            mockLlama,
+            [new MockAutoTunerModelDef(mockLlama.ModelId, "Q8_0", 4.0, DefaultContextWindow: 65_536, NCtxTrain: 131_072)]);
+
+        var resumeCampaign = await CampaignRunner.RunAsync(new CampaignPlan
+        {
+            AutoTunerUrl = mockAtResume.BaseUrl,
+            AutoTunerSidecarPath = Path.Combine(tempDir, "nonexistent_control_api.json"),
+            SelectedModelIds = [mockLlama.ModelId],
+            SelectedRuntimeIds = ["llama-vulkan"],
+            KvSweepModes = ["default"],
+            ReasoningSweepLevels = ["default"],
+            ResumeCompletedFromArchive = true,
+            BaseOptions = new BenchmarkOptions
+            {
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools, PillarId.BidiPerturb],
+                AssetDirectory = chkPaths.AssetRoot,
+                ArchiveDirectory = chkPaths.ArchiveRoot,
+                ToolchainOverride = toolchain
+            }
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(1, resumeCampaign.Items.Count, "Partial resume campaign item count");
+        TestAssert.Equal(CampaignItemStatus.Completed, resumeCampaign.Items[0].Status, "Partial resume item must promote to Completed");
+        TestAssert.Equal(pausedRun.RecordId, resumeCampaign.Items[0].RecordId, "Partial resume must preserve checkpoint RecordId");
+        var bfclRequestsDuringResume = mockLlama.ChatRequests.Count(r => bfclByPrompt.ContainsKey(r.UserPrompt.Trim()));
+        TestAssert.Equal(0, bfclRequestsDuringResume, "Partial resume must NOT re-execute already completed BfclTools pillar");
+        var resumedArchives = ArchiveStore.LoadFromDirectory(chkPaths.ArchiveRoot);
+        TestAssert.Equal(1, resumedArchives.Count, "Partial resume must keep exactly 1 archive file");
+        TestAssert.True(resumedArchives[0].IsComplete, "Resumed partial archive must now have IsComplete == true");
+        TestAssert.True(resumedArchives[0].PillarScores.ContainsKey(PillarId.BfclTools)
+                        && resumedArchives[0].PillarScores.ContainsKey(PillarId.BidiPerturb),
+            "Resumed partial archive must contain both BfclTools and BidiPerturb");
+    }
 }
 
 internal sealed class InlineSseHandler(string sseBody) : HttpMessageHandler
 {
+    private int _callCount;
+    public int CallCount => Volatile.Read(ref _callCount);
+
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        Interlocked.Increment(ref _callCount);
         var msg = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
             Content = new StringContent(sseBody, System.Text.Encoding.UTF8, "text/event-stream")

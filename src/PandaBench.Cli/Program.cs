@@ -13,10 +13,22 @@ internal static class Program
         Console.OutputEncoding = Encoding.UTF8;
 
         using var cts = new CancellationTokenSource();
+        using var manualAbortCts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
         {
             e.Cancel = true;
-            cts.Cancel();
+            if (!manualAbortCts.IsCancellationRequested)
+            {
+                manualAbortCts.Cancel();
+                Console.Error.WriteLine();
+                Console.Error.WriteLine("[Ctrl+C] Graceful stop requested — saving completed pillars cleanly (press Ctrl+C again to force abort)...");
+            }
+            else
+            {
+                cts.Cancel();
+                Console.Error.WriteLine();
+                Console.Error.WriteLine("[Ctrl+C x2] Force abort requested.");
+            }
         };
 
         ParsedCliArgs parsed;
@@ -55,13 +67,13 @@ internal static class Program
             {
                 "validate" => await RunValidateAsync(parsed, cts.Token).ConfigureAwait(false),
                 "models" => await RunModelsAsync(parsed, cts.Token).ConfigureAwait(false),
-                "run" => await RunBenchmarkAsync(parsed, cts.Token).ConfigureAwait(false),
+                "run" => await RunBenchmarkAsync(parsed, cts.Token, manualAbortCts.Token).ConfigureAwait(false),
                 "autotuner" => await RunAutoTunerAsync(parsed, cts.Token).ConfigureAwait(false),
-                "campaign" => await RunCampaignAsync(parsed, cts.Token).ConfigureAwait(false),
+                "campaign" => await RunCampaignAsync(parsed, cts.Token, manualAbortCts.Token).ConfigureAwait(false),
                 "archive-list" => RunArchiveList(parsed),
                 "stats-compare" => RunStatsCompare(parsed),
                 "compare" => await RunCompareAsync(parsed, cts.Token).ConfigureAwait(false),
-                "augment-pillar" => await RunAugmentPillarAsync(parsed, cts.Token).ConfigureAwait(false),
+                "augment-pillar" => await RunAugmentPillarAsync(parsed, cts.Token, manualAbortCts.Token).ConfigureAwait(false),
                 "export-verification-suite" => RunExportVerificationSuite(parsed),
                 "seed-demo-archive" => RunSeedDemoArchive(parsed),
                 _ => throw new CliUsageException($"Unknown subcommand '{parsed.Command}'.")
@@ -168,7 +180,7 @@ internal static class Program
             var withinBudget = gen.EstimatedPromptTokens > 0 && gen.EstimatedPromptTokens <= gen.SafeTierBudgetTokens;
             var hasTruth = entry.Family.ToUpperInvariant() switch
             {
-                "MK-NIAH" => gen.MkNiahExpectedMap is { Count: 4 },
+                "MK-NIAH" => gen.MkNiahExpectedMap is { Count: >= 4 },
                 "MV-HOP" => !string.IsNullOrWhiteSpace(gen.MvHopExpectedTerminal),
                 "FREQ-AGG" => gen.FreqAggExpectedTop3 is { Count: 3 },
                 "QA-SYNTH" => gen.QaScenario is not null,
@@ -324,7 +336,7 @@ internal static class Program
         return 0;
     }
 
-    private static async Task<int> RunBenchmarkAsync(ParsedCliArgs args, CancellationToken ct)
+    private static async Task<int> RunBenchmarkAsync(ParsedCliArgs args, CancellationToken ct, CancellationToken manualAbortToken)
     {
         var model = args.RequireString("model");
         var serverUrl = (args.GetString("server") ?? BenchmarkDefaults.DefaultServerUrl).Trim();
@@ -336,6 +348,11 @@ internal static class Program
         var profile = args.HasOption("profile")
             ? ParsedCliArgs.ParseProfile(args.RequireString("profile"), allowPillarOnly: true)
             : SuiteProfileKind.OfficialFull;
+
+        var defaultOpts = new BenchmarkOptions();
+        var enabledPillars = args.HasOption("pillars")
+            ? ParsedCliArgs.ParsePillarsCsv(args.RequireString("pillars"))
+            : defaultOpts.EnabledPillars;
 
         var reasoningEffort = args.HasOption("reasoning-effort")
             ? ParsedCliArgs.ParseSingleReasoningEffort(args.RequireString("reasoning-effort"))
@@ -380,13 +397,13 @@ internal static class Program
             archiveDir = Path.Combine(Path.GetFullPath(dataRoot), BenchmarkDefaults.DefaultArchiveFolderName);
         }
 
-        var defaultOpts = new BenchmarkOptions();
         var options = new BenchmarkOptions
         {
             ServerUrl = serverUrl,
             ServerApiKey = apiKey,
             Model = model,
             SuiteProfile = profile,
+            EnabledPillars = enabledPillars,
             RulerTiers = customTiers ?? defaultOpts.RulerTiers,
             QuickRulerTiers = customTiers ?? defaultOpts.QuickRulerTiers,
             ReasoningEffort = reasoningEffort,
@@ -405,8 +422,8 @@ internal static class Program
         void Progress(string msg) => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}");
 
         IReadOnlyList<BenchmarkRunResult> results = reasoningSweep is { Count: > 0 }
-            ? await BenchmarkRunner.RunReasoningSweepAsync(options, reasoningSweep, progress: Progress, cancellationToken: ct).ConfigureAwait(false)
-            : await BenchmarkRunner.RunWithRepeatsAsync(options, progress: Progress, cancellationToken: ct).ConfigureAwait(false);
+            ? await BenchmarkRunner.RunReasoningSweepAsync(options, reasoningSweep, progress: Progress, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false)
+            : await BenchmarkRunner.RunWithRepeatsAsync(options, progress: Progress, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false);
 
         Console.WriteLine();
         PrintRunResultsTable(results);
@@ -492,7 +509,7 @@ internal static class Program
         return 0;
     }
 
-    private static async Task<int> RunCampaignAsync(ParsedCliArgs args, CancellationToken ct)
+    private static async Task<int> RunCampaignAsync(ParsedCliArgs args, CancellationToken ct, CancellationToken manualAbortToken)
     {
         var atUrl = args.GetString("autotuner-url");
         var atToken = args.GetString("token");
@@ -553,6 +570,9 @@ internal static class Program
         var profile = args.HasOption("profile")
             ? ParsedCliArgs.ParseProfile(args.RequireString("profile"), allowPillarOnly: true)
             : SuiteProfileKind.OfficialFull;
+        var enabledPillars = args.HasOption("pillars")
+            ? ParsedCliArgs.ParsePillarsCsv(args.RequireString("pillars"))
+            : PillarId.All;
 
         var repeats = args.GetInt("repeats") ?? 1;
         if (repeats < 1)
@@ -585,6 +605,7 @@ internal static class Program
             BaseOptions = new BenchmarkOptions
             {
                 SuiteProfile = profile,
+                EnabledPillars = enabledPillars,
                 MaxTokens = maxTokens,
                 TimeoutSeconds = timeoutSeconds,
                 AssetDirectory = assetRoot,
@@ -595,7 +616,8 @@ internal static class Program
         var result = await CampaignRunner.RunAsync(
             plan,
             progress: msg => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}"),
-            cancellationToken: ct).ConfigureAwait(false);
+            cancellationToken: ct,
+            manualAbortToken: manualAbortToken).ConfigureAwait(false);
 
         Console.WriteLine();
         Console.WriteLine($"Campaign ID : {result.CampaignId}");
@@ -830,15 +852,61 @@ internal static class Program
         return 0;
     }
 
-    private static async Task<int> RunAugmentPillarAsync(ParsedCliArgs args, CancellationToken ct)
+    private static List<string> ParseRequestedAugmentPillars(string? rawPillar, out bool isMissingMode)
     {
-        var rawPillar = (args.GetString("pillar") ?? PillarId.BidiPerturb).Trim().ToLowerInvariant();
-        var pillarId = rawPillar switch
+        var raw = string.IsNullOrWhiteSpace(rawPillar) ? "missing" : rawPillar.Trim();
+        var tokens = raw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
         {
-            "bidi" or "bidi_perturb" or "bidiperturb" or "perturb" => PillarId.BidiPerturb,
-            "oneshot" or "oneshot_repo" or "oneshotrepo" or "one-shot" => PillarId.OneShotRepo,
-            _ => throw new CliUsageException($"Only '--pillar bidi_perturb' or '--pillar oneshot_repo' is supported for augment-pillar (got '{rawPillar}').")
-        };
+            isMissingMode = true;
+            return PillarId.All.ToList();
+        }
+
+        isMissingMode = false;
+        var resolved = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var tok in tokens)
+        {
+            var lower = tok.Trim().ToLowerInvariant();
+            if (lower is "missing" or "all-missing" or "allmissing")
+            {
+                isMissingMode = true;
+                foreach (var p in PillarId.All)
+                {
+                    if (seen.Add(p)) resolved.Add(p);
+                }
+                continue;
+            }
+
+            if (lower == "all")
+            {
+                foreach (var p in PillarId.All)
+                {
+                    if (seen.Add(p)) resolved.Add(p);
+                }
+                continue;
+            }
+
+            try
+            {
+                var canonical = BenchmarkRunner.NormalizePillarIdOrThrow(tok);
+                if (seen.Add(canonical)) resolved.Add(canonical);
+            }
+            catch (NotSupportedException ex)
+            {
+                throw new CliUsageException(ex.Message);
+            }
+        }
+
+        return resolved;
+    }
+
+    private static async Task<int> RunAugmentPillarAsync(ParsedCliArgs args, CancellationToken ct, CancellationToken manualAbortToken)
+    {
+        var requestedPillars = ParseRequestedAugmentPillars(args.GetString("pillar"), out _);
+        var overwrite = args.HasOption("overwrite");
+        var explicitRuntime = args.GetString("runtime");
 
         var recordPrefix = args.GetString("record");
         var allMissing = args.HasOption("all-missing");
@@ -855,6 +923,7 @@ internal static class Program
             ExplicitDataRoot = dataRoot
         });
 
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
         var warnings = new List<string>();
         var allRecords = !string.IsNullOrWhiteSpace(dataRoot)
             ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot, warnings)
@@ -864,26 +933,36 @@ internal static class Program
             Console.Error.WriteLine($"Warning: {w}");
         }
 
-        List<ArchivedRunRecord> targets;
+        List<string> ResolvePillarsForRecord(ArchivedRunRecord r)
+        {
+            if (overwrite)
+            {
+                return requestedPillars.ToList();
+            }
+
+            var expCounts = BenchmarkRunner.GetExpectedPillarCounts(suite, r.SuiteProfile);
+            return requestedPillars.Where(pid => BenchmarkRunner.IsPillarMissingOrErrored(r, pid, expCounts)).ToList();
+        }
+
+        List<(ArchivedRunRecord Record, List<string> Pillars)> targets;
         if (!string.IsNullOrWhiteSpace(recordPrefix))
         {
-            targets = [ResolveUniqueRecord(allRecords, recordPrefix, "--record")];
+            var rec = ResolveUniqueRecord(allRecords, recordPrefix, "--record");
+            targets = [(rec, ResolvePillarsForRecord(rec))];
         }
         else
         {
             targets = allRecords
-                .Where(r => r.IsComplete
-                            && !r.IsHistoricalImport
-                            && (pillarId == PillarId.BidiPerturb
-                                ? (!r.PillarScores.ContainsKey(pillarId) && r.BidiPerturbDiagnostics is null)
-                                : r.Items.Count(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)) < 6))
-                .OrderBy(r => r.StartedAt)
+                .Where(r => !r.IsHistoricalImport)
+                .Select(r => (Record: r, Pillars: ResolvePillarsForRecord(r)))
+                .Where(x => x.Pillars.Count > 0)
+                .OrderBy(x => x.Record.StartedAt)
                 .ToList();
         }
 
-        if (targets.Count == 0)
+        if (targets.Count == 0 || targets.All(t => t.Pillars.Count == 0))
         {
-            Console.WriteLine($"No matching archived runs require '{pillarId}' augmentation.");
+            Console.WriteLine($"No matching archived runs require augmentation for [{string.Join(", ", requestedPillars)}].");
             return 0;
         }
 
@@ -892,7 +971,7 @@ internal static class Program
         var directServer = args.GetString("server");
         var directApiKey = args.GetString("api-key");
 
-        Console.WriteLine($"Augmenting {targets.Count} archived run(s) with pillar '{pillarId}'...");
+        Console.WriteLine($"Augmenting {targets.Count} archived run(s) across pillar selection [{string.Join(", ", requestedPillars)}] (overwrite={overwrite})...");
         var updatedCount = 0;
 
         if (!string.IsNullOrWhiteSpace(directServer))
@@ -901,15 +980,17 @@ internal static class Program
             using var probe = new ServerRuntimeProbe(apiKey: directApiKey);
             var runtime = await probe.ProbeAsync(endpointUrl, inspectLocalProcess: true, cancellationToken: ct).ConfigureAwait(false);
 
-            foreach (var rec in targets)
+            foreach (var (rec0, pillarsForRec) in targets)
             {
                 ct.ThrowIfCancellationRequested();
-                Console.WriteLine($"=== Augmenting {rec.RecordId[..Math.Min(8, rec.RecordId.Length)]}: {rec.ModelId} ({rec.Backend}, {rec.EffectiveReasoningLevel}) ===");
+                if (manualAbortToken.IsCancellationRequested) break;
+                var currentRec = rec0;
+                Console.WriteLine($"=== Augmenting {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]}: {currentRec.ModelId} ({currentRec.Backend}, {currentRec.EffectiveReasoningLevel}) -> [{string.Join(", ", pillarsForRec)}] ===");
                 var opts = new BenchmarkOptions
                 {
                     ServerUrl = endpointUrl,
                     ServerApiKey = directApiKey,
-                    Model = rec.ModelId,
+                    Model = currentRec.ModelId,
                     PresetRuntime = runtime,
                     MaxTokens = maxTokens,
                     TimeoutSeconds = timeoutSeconds,
@@ -917,25 +998,32 @@ internal static class Program
                     ArchiveDirectory = paths.ArchiveRoot
                 };
 
-                var updated = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
-                    rec,
-                    pillarId,
-                    opts,
-                    paths,
-                    progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
-                    cancellationToken: ct).ConfigureAwait(false);
+                foreach (var pid in pillarsForRec)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (manualAbortToken.IsCancellationRequested) break;
+                    currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                        currentRec,
+                        pid,
+                        opts,
+                        paths,
+                        progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                        cancellationToken: ct,
+                        manualAbortToken: manualAbortToken,
+                        overwriteAll: overwrite).ConfigureAwait(false);
+
+                    Console.WriteLine($"  => Saved {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]}: {PillarId.DisplayName(pid)}={FmtPct(currentRec.PillarScores[pid].ScoreBps)} | Harmonic={FmtPct(currentRec.CompositeHarmonicBps)} | Complete={currentRec.IsComplete}");
+                }
 
                 updatedCount++;
-                var scoreLabel = pillarId == PillarId.OneShotRepo ? "OneShot" : "BidiFlip";
-                Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: {scoreLabel}={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
             }
 
             Console.WriteLine($"Augmented {updatedCount}/{targets.Count} archived run(s).");
             return 0;
         }
 
-        // AutoTuner orchestration mode: resolve retired build IDs via generic Backend shorthand,
-        // apply requested reasoning/kv overrides, restore dirty profiles, and stop if requested.
+        // AutoTuner orchestration mode: resolve runtime (explicit --runtime or generic Backend shorthand),
+        // apply requested reasoning/kv overrides, run all requested pillars in one model session, and restore cleanly.
         var atUrl = args.GetString("autotuner-url");
         var atToken = args.GetString("token");
         var conn = AutoTunerDiscovery.Discover(atUrl, atToken)
@@ -950,19 +1038,28 @@ internal static class Program
         var modelById = models.ToDictionary(m => m.Id, m => m, StringComparer.OrdinalIgnoreCase);
 
         var groups = targets
-            .Select(r =>
+            .Select(x =>
             {
+                var r = x.Record;
                 var atModelId = BenchmarkRunner.TryReadAutoTunerModelIdFromRunDirectory(r.RunDirectory);
                 if (string.IsNullOrWhiteSpace(atModelId) || !modelById.ContainsKey(atModelId))
                 {
                     atModelId = CampaignRunner.ResolveCatalogModel(r.ModelId, models);
                 }
 
-                return (Record: r, AutoTunerModelId: atModelId, Backend: RuntimeKeys.NormalizeBackend(r.Backend), Reason: ReasoningLevel.Normalize(r.EffectiveReasoningLevel));
+                var runtimeKey = !string.IsNullOrWhiteSpace(explicitRuntime)
+                    ? explicitRuntime.Trim()
+                    : RuntimeKeys.NormalizeBackend(r.Backend);
+                if (runtimeKey == ServerRuntimeInfo.UnknownValue)
+                {
+                    runtimeKey = r.Backend;
+                }
+
+                return (Record: r, Pillars: x.Pillars, AutoTunerModelId: atModelId, RuntimeKey: runtimeKey, Reason: ReasoningLevel.Normalize(r.EffectiveReasoningLevel));
             })
-            .GroupBy(x => (x.AutoTunerModelId, x.Backend, x.Reason))
+            .GroupBy(x => (x.AutoTunerModelId, x.RuntimeKey, x.Reason))
             .OrderBy(g => g.Key.AutoTunerModelId, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(g => g.Key.Backend, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(g => g.Key.RuntimeKey, StringComparer.OrdinalIgnoreCase)
             .ThenBy(g => string.Equals(g.Key.Reason, "default", StringComparison.Ordinal) ? 0 : 1)
             .ThenBy(g => ReasoningLevel.Rank(g.Key.Reason))
             .ToList();
@@ -973,10 +1070,11 @@ internal static class Program
             foreach (var grp in groups)
             {
                 ct.ThrowIfCancellationRequested();
+                if (manualAbortToken.IsCancellationRequested) break;
                 var rep = grp.First().Record;
                 modelById.TryGetValue(grp.Key.AutoTunerModelId, out var catalogModel);
                 var targetRuntimeId = CampaignRunner.ResolveRuntimeId(
-                    grp.Key.Backend == ServerRuntimeInfo.UnknownValue ? rep.Backend : grp.Key.Backend,
+                    grp.Key.RuntimeKey,
                     catalogModel,
                     runtimes);
 
@@ -1099,9 +1197,10 @@ internal static class Program
 
                 foreach (var entry in grp)
                 {
-                    var rec = entry.Record;
+                    var currentRec = entry.Record;
                     ct.ThrowIfCancellationRequested();
-                    Console.WriteLine($"  Augmenting {rec.RecordId[..Math.Min(8, rec.RecordId.Length)]} ({rec.ModelFamily} {rec.Quant} · {rec.Backend} · {rec.EffectiveReasoningLevel})...");
+                    if (manualAbortToken.IsCancellationRequested) break;
+                    Console.WriteLine($"  Augmenting {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]} ({currentRec.ModelFamily} {currentRec.Quant} · {currentRec.Backend} · {currentRec.EffectiveReasoningLevel}) -> [{string.Join(", ", entry.Pillars)}]...");
                     var opts = new BenchmarkOptions
                     {
                         ServerUrl = endpointUrl,
@@ -1115,17 +1214,24 @@ internal static class Program
                         ArchiveDirectory = paths.ArchiveRoot
                     };
 
-                    var updated = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
-                        rec,
-                        pillarId,
-                        opts,
-                        paths,
-                        progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
-                        cancellationToken: ct).ConfigureAwait(false);
+                    foreach (var pid in entry.Pillars)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (manualAbortToken.IsCancellationRequested) break;
+                        currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                            currentRec,
+                            pid,
+                            opts,
+                            paths,
+                            progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            cancellationToken: ct,
+                            manualAbortToken: manualAbortToken,
+                            overwriteAll: overwrite).ConfigureAwait(false);
+
+                        Console.WriteLine($"  => Saved {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]}: {PillarId.DisplayName(pid)}={FmtPct(currentRec.PillarScores[pid].ScoreBps)} | Harmonic={FmtPct(currentRec.CompositeHarmonicBps)} | Complete={currentRec.IsComplete}");
+                    }
 
                     updatedCount++;
-                    var scoreLabel = pillarId == PillarId.OneShotRepo ? "OneShot" : "BidiFlip";
-                    Console.WriteLine($"  => Updated {updated.RecordId[..Math.Min(8, updated.RecordId.Length)]}: {scoreLabel}={FmtPct(updated.PillarScores[pillarId].ScoreBps)} | Harmonic={FmtPct(updated.CompositeHarmonicBps)}");
                 }
             }
         }
@@ -1382,7 +1488,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
-                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar bidi_perturb|oneshot_repo] (--record <id> | --all-missing) [--server <url> | --autotuner-url <url>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb|missing|all] (--record <id> | --all-missing) [--overwrite] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "export-verification-suite":
                     Console.WriteLine("Usage: pandabench export-verification-suite --out <dir>");
@@ -1402,7 +1508,7 @@ internal static class Program
         Console.WriteLine("  archive-list [opts]                       Display leaderboard from archived runs");
         Console.WriteLine("  stats-compare --a <id> --b <id> [opts]    Lean-4 paired statistical comparison between two runs");
         Console.WriteLine("  compare [opts]                            Generate offline self-contained comparison.html and comparison.csv");
-        Console.WriteLine("  augment-pillar [opts]                     Backfill missing bidi_perturb or oneshot_repo tasks onto archived runs");
+        Console.WriteLine("  augment-pillar [opts]                     Backfill missing/errored pillars (code, ruler, bfcl, oneshot, bidi) onto archived runs");
         Console.WriteLine("  export-verification-suite --out <dir>     Export Lean 4 differential verification vectors");
         Console.WriteLine("  seed-demo-archive --data-root <dir>       Seed isolated deterministic demo archive for UI/report inspection");
         Console.WriteLine();

@@ -469,7 +469,8 @@ public sealed partial class LlamaCppClient : IDisposable
             if (result.LoopDetected
                 || result.ManuallyStopped
                 || result.SafetyCapReached
-                || string.Equals(result.FinishReason, "stream_error", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(result.FinishReason, "stream_error", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(result.FinishReason, "length", StringComparison.OrdinalIgnoreCase))
             {
                 return result;
             }

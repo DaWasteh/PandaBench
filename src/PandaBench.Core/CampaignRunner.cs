@@ -162,15 +162,29 @@ public static class CampaignRunner
             ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         IReadOnlyList<ArchivedRunRecord> existingArchiveRecords = Array.Empty<ArchivedRunRecord>();
+        BenchmarkPathSet? resumePaths = null;
+        IReadOnlyList<string> resumeEnabledPillars = Array.Empty<string>();
+        Dictionary<string, int>? resumeExpectedCounts = null;
         if (plan.ResumeCompletedFromArchive)
         {
+            resumePaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+            {
+                ExplicitAssetRoot = plan.BaseOptions.AssetDirectory,
+                ExplicitDataRoot = BenchmarkRunner.ResolveExplicitDataRoot(plan.BaseOptions)
+            });
             var resolvedArchiveRoot = !string.IsNullOrWhiteSpace(plan.BaseOptions.ArchiveDirectory)
                 ? Path.GetFullPath(plan.BaseOptions.ArchiveDirectory)
-                : Path.Combine(BenchmarkPathResolver.ResolveDataRoot(null), BenchmarkDefaults.DefaultArchiveFolderName);
+                : resumePaths.ArchiveRoot;
             existingArchiveRecords = ArchiveStore.LoadFromDirectory(resolvedArchiveRoot);
             if (existingArchiveRecords.Count > 0)
             {
                 progress?.Invoke($"Resume mode enabled: loaded {existingArchiveRecords.Count} archived run(s) from '{resolvedArchiveRoot}'.");
+                if (existingArchiveRecords.Any(r => !r.IsComplete && !r.IsHistoricalImport))
+                {
+                    var resumeSuite = SuiteManifestLoader.LoadOrThrow(resumePaths.AssetRoot);
+                    resumeEnabledPillars = BenchmarkRunner.GetResolvedEnabledPillars(plan.BaseOptions);
+                    resumeExpectedCounts = BenchmarkRunner.GetExpectedPillarCounts(resumeSuite, plan.BaseOptions.SuiteProfile, plan.BaseOptions);
+                }
             }
         }
 
@@ -212,24 +226,39 @@ public static class CampaignRunner
                     runtimeMap.TryGetValue(item.RuntimeId, out resumeCatalogRuntime);
                 }
 
-                if (plan.ResumeCompletedFromArchive
-                    && FindExistingCompletedArchiveMatch(
-                        existingArchiveRecords,
-                        item,
-                        plan.BaseOptions.SuiteProfile,
-                        resumeCatalogModel,
-                        resumeCatalogRuntime) is { } matchedRecord)
+                ArchivedRunRecord? partialArchiveMatch = null;
+                if (plan.ResumeCompletedFromArchive)
                 {
-                    item.Status = CampaignItemStatus.Skipped;
-                    item.CompositeHarmonicBps = matchedRecord.CompositeHarmonicBps;
-                    item.ReasoningTokensPerItem = matchedRecord.ReasoningAnalytics.MeanThinkingTokensPerItem;
-                    item.EffectiveContextK = matchedRecord.RulerDiagnostics?.EffectiveContextK ?? 0;
-                    item.DurationMs = matchedRecord.TotalDurationMs;
-                    item.RecordId = matchedRecord.RecordId;
-                    item.Message = $"Resumed: already completed in archive ({matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})";
-                    itemUpdated?.Invoke(item);
-                    progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] SKIPPED (resume hit: {matchedRecord.ModelFamily} {matchedRecord.Backend} [{matchedRecord.EffectiveReasoningLevel}] = {matchedRecord.CompositeHarmonicBps / 100.0:0.00}%, id={matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})");
-                    continue;
+                    if (FindExistingCompletedArchiveMatch(
+                            existingArchiveRecords,
+                            item,
+                            plan.BaseOptions.SuiteProfile,
+                            resumeCatalogModel,
+                            resumeCatalogRuntime) is { } matchedRecord)
+                    {
+                        item.Status = CampaignItemStatus.Skipped;
+                        item.CompositeHarmonicBps = matchedRecord.CompositeHarmonicBps;
+                        item.ReasoningTokensPerItem = matchedRecord.ReasoningAnalytics.MeanThinkingTokensPerItem;
+                        item.EffectiveContextK = matchedRecord.RulerDiagnostics?.EffectiveContextK ?? 0;
+                        item.DurationMs = matchedRecord.TotalDurationMs;
+                        item.RecordId = matchedRecord.RecordId;
+                        item.Message = $"Resumed: already completed in archive ({matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})";
+                        itemUpdated?.Invoke(item);
+                        progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] SKIPPED (resume hit: {matchedRecord.ModelFamily} {matchedRecord.Backend} [{matchedRecord.EffectiveReasoningLevel}] = {matchedRecord.CompositeHarmonicBps / 100.0:0.00}%, id={matchedRecord.RecordId[..Math.Min(8, matchedRecord.RecordId.Length)]})");
+                        continue;
+                    }
+
+                    if (resumeEnabledPillars.Count > 0 && resumeExpectedCounts is not null)
+                    {
+                        partialArchiveMatch = FindExistingPartialArchiveMatch(
+                            existingArchiveRecords,
+                            item,
+                            plan.BaseOptions.SuiteProfile,
+                            resumeCatalogModel,
+                            resumeCatalogRuntime,
+                            resumeEnabledPillars,
+                            resumeExpectedCounts);
+                    }
                 }
 
                 var currentScope = PatchedScopeKey.Create(item.ModelId, runtimeIdParam);
@@ -520,16 +549,75 @@ public static class CampaignRunner
                     };
 
                     item.Status = CampaignItemStatus.Running;
-                    item.Message = $"Running {resolvedModel} on {backendUrl}...";
+                    item.Message = partialArchiveMatch is not null
+                        ? $"Resuming partial checkpoint {partialArchiveMatch.RecordId[..Math.Min(8, partialArchiveMatch.RecordId.Length)]} on {backendUrl}..."
+                        : $"Running {resolvedModel} on {backendUrl}...";
                     itemUpdated?.Invoke(item);
 
-                    var runResult = await BenchmarkRunner.RunSingleAsync(
-                        runOptions,
-                        progress,
-                        streamProgress,
-                        itemCompleted,
-                        cancellationToken,
-                        manualAbortToken).ConfigureAwait(false);
+                    BenchmarkRunResult runResult;
+                    if (partialArchiveMatch is not null && resumePaths is not null && resumeExpectedCounts is not null)
+                    {
+                        var remainingPillars = resumeEnabledPillars
+                            .Where(pid => BenchmarkRunner.IsPillarMissingOrErrored(partialArchiveMatch, pid, resumeExpectedCounts))
+                            .ToList();
+                        progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Resuming partial checkpoint {partialArchiveMatch.RecordId[..Math.Min(8, partialArchiveMatch.RecordId.Length)]} -> remaining pillars [{string.Join(", ", remainingPillars)}]");
+
+                        var currentPartial = partialArchiveMatch;
+                        foreach (var pid in remainingPillars)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (manualAbortToken.IsCancellationRequested)
+                            {
+                                break;
+                            }
+
+                            currentPartial = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                                currentPartial,
+                                pid,
+                                runOptions,
+                                resumePaths,
+                                progress,
+                                streamProgress,
+                                itemCompleted,
+                                cancellationToken,
+                                manualAbortToken).ConfigureAwait(false);
+                        }
+
+                        runResult = BenchmarkRunner.TryLoadRunResult(currentPartial.RunDirectory, out var reloaded) && reloaded is not null
+                            ? reloaded
+                            : new BenchmarkRunResult
+                            {
+                                RecordId = currentPartial.RecordId,
+                                RunId = currentPartial.RunId,
+                                SuiteProfile = currentPartial.SuiteProfile,
+                                IsComplete = currentPartial.IsComplete,
+                                IsOfficialComparable = currentPartial.IsOfficialComparable,
+                                ModelId = currentPartial.ModelId,
+                                ServerMetadata = runOptions.PresetRuntime ?? new ServerRuntimeInfo(),
+                                CompositeArithmeticBps = currentPartial.CompositeArithmeticBps,
+                                CompositeHarmonicBps = currentPartial.CompositeHarmonicBps,
+                                CompositeWilsonLowerBps = currentPartial.CompositeWilsonLowerBps,
+                                CompositeWilsonUpperBps = currentPartial.CompositeWilsonUpperBps,
+                                RulerDiagnostics = currentPartial.RulerDiagnostics,
+                                CodeDiagnostics = currentPartial.CodeDiagnostics,
+                                BfclDiagnostics = currentPartial.BfclDiagnostics,
+                                OneShotDiagnostics = currentPartial.OneShotDiagnostics,
+                                BidiPerturbDiagnostics = currentPartial.BidiPerturbDiagnostics,
+                                RunDirectory = currentPartial.RunDirectory,
+                                EffectiveReasoningLevel = currentPartial.EffectiveReasoningLevel,
+                                ReasoningAnalytics = currentPartial.ReasoningAnalytics
+                            };
+                    }
+                    else
+                    {
+                        runResult = await BenchmarkRunner.RunSingleAsync(
+                            runOptions,
+                            progress,
+                            streamProgress,
+                            itemCompleted,
+                            cancellationToken,
+                            manualAbortToken).ConfigureAwait(false);
+                    }
 
                     itemSw.Stop();
                     completedRuns.Add(runResult);
@@ -1785,17 +1873,59 @@ public static class CampaignRunner
         SuiteProfileKind profile,
         AutoTunerModel? catalogModel,
         AutoTunerRuntime? catalogRuntime)
+        => FindExistingArchiveMatch(
+            archiveRecords,
+            item,
+            profile,
+            catalogModel,
+            catalogRuntime,
+            requireComplete: true,
+            extraFilter: null);
+
+    internal static ArchivedRunRecord? FindExistingPartialArchiveMatch(
+        IReadOnlyList<ArchivedRunRecord> archiveRecords,
+        CampaignMatrixItem item,
+        SuiteProfileKind profile,
+        AutoTunerModel? catalogModel,
+        AutoTunerRuntime? catalogRuntime,
+        IReadOnlyList<string> enabledPillars,
+        IReadOnlyDictionary<string, int> expectedCounts)
+        => FindExistingArchiveMatch(
+            archiveRecords,
+            item,
+            profile,
+            catalogModel,
+            catalogRuntime,
+            requireComplete: false,
+            extraFilter: r =>
+                !r.IsComplete
+                && r.PillarScores.Count > 0
+                && enabledPillars.Any(pid => !BenchmarkRunner.IsPillarMissingOrErrored(r, pid, expectedCounts))
+                && enabledPillars.Any(pid => BenchmarkRunner.IsPillarMissingOrErrored(r, pid, expectedCounts)));
+
+    private static ArchivedRunRecord? FindExistingArchiveMatch(
+        IReadOnlyList<ArchivedRunRecord> archiveRecords,
+        CampaignMatrixItem item,
+        SuiteProfileKind profile,
+        AutoTunerModel? catalogModel,
+        AutoTunerRuntime? catalogRuntime,
+        bool requireComplete,
+        Func<ArchivedRunRecord, bool>? extraFilter)
     {
         if (archiveRecords.Count == 0)
         {
             return null;
         }
 
+        bool MatchesFilter(ArchivedRunRecord r)
+            => !r.IsHistoricalImport
+               && r.SuiteProfile == profile
+               && (!requireComplete || r.IsComplete)
+               && (extraFilter is null || extraFilter(r));
+
         var expectedLabel = $"{item.ModelId} | {FormatRuntimeLabel(item.RuntimeId)} | kv={item.KvMode} | reason={item.ReasoningLevel} | #{item.RepeatIndex}";
         var exactLabelMatch = archiveRecords.FirstOrDefault(r =>
-            r.IsComplete
-            && !r.IsHistoricalImport
-            && r.SuiteProfile == profile
+            MatchesFilter(r)
             && string.Equals(r.CampaignItemLabel, expectedLabel, StringComparison.OrdinalIgnoreCase));
         if (exactLabelMatch is not null)
         {
@@ -1806,9 +1936,7 @@ public static class CampaignRunner
         var expectedBackend = NormalizeBackendForResume(catalogRuntime?.Backend ?? InferBackendFromRuntimeId(item.RuntimeId));
         var expectedIdentity = ModelIdentity.Parse(catalogModel?.Name ?? item.ModelId, catalogModel?.Quant);
         var matches = archiveRecords
-            .Where(r => r.IsComplete
-                && !r.IsHistoricalImport
-                && r.SuiteProfile == profile
+            .Where(r => MatchesFilter(r)
                 && (string.Equals(r.ModelGroupKey, expectedIdentity.GroupKey, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(r.ModelId, item.ModelId, StringComparison.OrdinalIgnoreCase)
                     || (!string.IsNullOrWhiteSpace(catalogModel?.Name)

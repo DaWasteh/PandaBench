@@ -178,6 +178,35 @@ internal sealed class ParsedCliArgs
         };
     }
 
+    public static IReadOnlyList<string> ParsePillarsCsv(string csv)
+    {
+        var tokens = csv.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
+        {
+            throw new CliUsageException("Option '--pillars' requires one or more pillars (e.g. code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb).");
+        }
+
+        var list = new List<string>(tokens.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tok in tokens)
+        {
+            try
+            {
+                var canonical = BenchmarkRunner.NormalizePillarIdOrThrow(tok);
+                if (seen.Add(canonical))
+                {
+                    list.Add(canonical);
+                }
+            }
+            catch (NotSupportedException ex)
+            {
+                throw new CliUsageException(ex.Message);
+            }
+        }
+
+        return list;
+    }
+
     public static ComparisonGroupBy ParseGroupBy(string raw) => raw.Trim().ToLowerInvariant() switch
     {
         "auto" => ComparisonGroupBy.Auto,
@@ -219,7 +248,7 @@ internal static class CliArgsParser
         ["archive-list"] = [],
         ["stats-compare"] = [],
         ["compare"] = ["no-materialize"],
-        ["augment-pillar"] = ["all-missing", "stop-when-done", "force-stop"],
+        ["augment-pillar"] = ["all-missing", "stop-when-done", "force-stop", "overwrite"],
         ["export-verification-suite"] = [],
         ["seed-demo-archive"] = []
     };
@@ -229,19 +258,19 @@ internal static class CliArgsParser
         ["validate"] = ["asset-root", "data-root"],
         ["models"] = ["server", "api-key"],
         ["run"] = [
-            "server", "model", "profile", "reasoning-effort", "reasoning-sweep", "reasoning-budget",
+            "server", "model", "profile", "pillars", "reasoning-effort", "reasoning-sweep", "reasoning-budget",
             "ruler-tiers", "repeats", "seed", "max-tokens", "timeout", "api-key", "quant", "data-root", "asset-root"
         ],
         ["autotuner"] = ["url", "token"],
         ["campaign"] = [
             "autotuner-url", "token", "models", "runtimes", "kv-sweep", "reasoning-sweep",
-            "reasoning-budget", "max-ctx-cap", "max-tokens", "timeout", "profile", "repeats", "data-root", "asset-root"
+            "reasoning-budget", "max-ctx-cap", "max-tokens", "timeout", "profile", "pillars", "repeats", "data-root", "asset-root"
         ],
         ["archive-list"] = ["group-by", "scope", "aggregate", "reasoning", "data-root"],
         ["stats-compare"] = ["a", "b", "data-root"],
         ["compare"] = ["group-by", "data-root"],
         ["augment-pillar"] = [
-            "pillar", "record", "server", "api-key", "autotuner-url", "token",
+            "pillar", "record", "server", "api-key", "autotuner-url", "token", "runtime",
             "max-tokens", "timeout", "data-root", "asset-root"
         ],
         ["export-verification-suite"] = ["out"],
