@@ -872,9 +872,39 @@ public sealed partial class LlamaCppClient : IDisposable
             await using var stream = await response.Content.ReadAsStreamAsync(operationToken).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
 
-            string? line;
-            while ((line = await reader.ReadLineAsync(operationToken).ConfigureAwait(false)) is not null)
+            while (true)
             {
+                string? line;
+                if (!sawSseData)
+                {
+                    line = await reader.ReadLineAsync(operationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    using var chunkIdleCts = CancellationTokenSource.CreateLinkedTokenSource(operationToken);
+                    chunkIdleCts.CancelAfter(TimeSpan.FromSeconds(BenchmarkDefaults.StreamInterChunkIdleTimeoutSeconds));
+                    try
+                    {
+                        line = await reader.ReadLineAsync(chunkIdleCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!operationToken.IsCancellationRequested && chunkIdleCts.IsCancellationRequested)
+                    {
+                        response.Dispose();
+                        var emittedChars = contentBuilder.Length + reasoningBuilder.Length;
+                        return new ChatPostOutcome(
+                            false,
+                            null,
+                            $"SSE token stream stalled for >{BenchmarkDefaults.StreamInterChunkIdleTimeoutSeconds}s mid-generation after emitting {emittedChars} chars (backend deadlock).",
+                            IsServerCrash: true,
+                            FailureKind: "stream_stall");
+                    }
+                }
+
+                if (line is null)
+                {
+                    break;
+                }
+
                 operationToken.ThrowIfCancellationRequested();
 
                 if (line.Length == 0 || line[0] == ':')

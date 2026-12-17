@@ -15,6 +15,7 @@ public static class BenchmarkDefaults
     public const int SlowModelOutputBudgetCharacters = 30_000;
     public const int EstimatedCharactersPerGeneratedToken = 4;
     public const int PromptReadSafetySeconds = 1_200;
+    public const int StreamInterChunkIdleTimeoutSeconds = 150;
     public const int OfficialRequestTimeoutSeconds = 14_400;
     public const int ModelListTimeoutSeconds = 30;
 
@@ -22,7 +23,7 @@ public static class BenchmarkDefaults
     public const int DefaultStructuredTaskMaxTokens = 16_384;
     public const int DefaultSeed = 12345;
     public const string DefaultServerUrl = "http://127.0.0.1:1234";
-    public const int DefaultServerCrashRetries = 3;
+    public const int DefaultServerCrashRetries = 5;
     public const int DefaultRulerHeadroomTokens = 4096;
     public const string DefaultArchiveFolderName = "BenchmarkArchive";
 

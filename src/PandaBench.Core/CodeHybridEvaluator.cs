@@ -116,6 +116,16 @@ internal static class EvaluatorChatSupport
                     }
 
                     streamSink?.ResetForNewAttempt();
+
+                    if (string.Equals(crashEx.FailureKind, "stream_stall", StringComparison.OrdinalIgnoreCase))
+                    {
+                        statusProgress?.Invoke($"{stageName}: backend deadlocked mid-stream; server restarted cleanly, skipping deterministic stalled prompt.");
+                        throw new LlamaServerCrashException(
+                            $"Backend deadlocked mid-stream during {stageName}; server was automatically restarted for subsequent tasks.",
+                            "stream_stall",
+                            crashEx.HttpStatusCode,
+                            crashEx);
+                    }
                 }
             }
         }
