@@ -409,7 +409,7 @@ internal static class Program
             <meta charset="utf-8" />
             <style>
             :root { --bg: #0f172a; }
-            body { background: var(--bg); color: #f8fafc; font-family: sans-serif; }
+            body { background: var(--bg); color: #f8fafc; font-family: sans-serif; overflow-x: hidden; }
             .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
             @keyframes pulse { 0% { opacity: 0.7; } 100% { opacity: 1; } }
             .modal-overlay { display: none; position: fixed; inset: 0; padding: 40px; }
@@ -422,9 +422,21 @@ internal static class Program
             <p>Alles 100% flauschig, mit frischen Leckerlis.</p>
             <svg width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>
             <section id="kitten" class="grid">
-              <button class="adopt-btn" title="Adoptiere A" onclick="openAdopt('A')">Kätzchen holen</button>
-              <button class="adopt-btn" title="Adoptiere B" onclick="openAdopt('B')">Kätzchen holen</button>
-              <button class="adopt-btn" title="Adoptiere C" onclick="openAdopt('C')">Kätzchen holen</button>
+              <article class="card">
+                <svg width="28" height="28"><circle cx="14" cy="14" r="10"/><polygon points="4,8 8,2 12,8"/></svg>
+                <h2>Kätzchen A</h2>
+                <button class="adopt-btn" title="Adoptiere A" onclick="openAdopt('A')">Kätzchen holen</button>
+              </article>
+              <article class="card">
+                <svg width="28" height="28"><circle cx="14" cy="14" r="10"/><rect x="8" y="8" width="12" height="12"/></svg>
+                <h2>Kätzchen B</h2>
+                <button class="adopt-btn" title="Adoptiere B" onclick="openAdopt('B')">Kätzchen holen</button>
+              </article>
+              <article class="card">
+                <svg width="28" height="28"><circle cx="14" cy="14" r="10"/><polygon points="14,4 24,24 4,24"/></svg>
+                <h2>Kätzchen C</h2>
+                <button class="adopt-btn" title="Adoptiere C" onclick="openAdopt('C')">Kätzchen holen</button>
+              </article>
             </section>
             <div class="modal-overlay" id="modal">
               <div class="modal-success" id="statusText">Wird vorbereitet...</div>
@@ -540,7 +552,7 @@ internal static class Program
               const world = generateFloor(42, 1);
               const eq = createEquipState();
               saveState({ world, eq });
-              render();
+              requestAnimationFrame(() => render());
             });
             render();
 

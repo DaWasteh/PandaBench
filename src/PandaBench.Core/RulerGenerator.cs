@@ -338,10 +338,49 @@ public static class RulerGenerator
             expected[key] = val;
         }
 
-        var rawRecords = new List<(double Depth, bool IsTarget, string Key, string Value)>(targetCount + decoyCount);
+        var rawRecords = new List<(double Depth, int Kind, string Key, string Value)>(targetCount + decoyCount + 4);
+        var targetDepthArr = new double[targetCount];
         for (var i = 0; i < targetCount; i++)
         {
-            rawRecords.Add((depths[i % depths.Count], true, targetKeys[i], targetValues[i]));
+            var depthVal = depths[i % depths.Count];
+            targetDepthArr[i] = depthVal;
+            rawRecords.Add((depthVal, 0, targetKeys[i], targetValues[i]));
+        }
+
+        // Inject COMMITTED amendments on indices 1 and 5 (when present) and ROLLED_BACK traps on 2 and 6.
+        Span<int> commitIndices = [1, Math.Min(targetCount - 2, 5)];
+        var committedSet = new HashSet<int>();
+        foreach (var ci in commitIndices)
+        {
+            if (ci >= 0 && ci < targetCount && committedSet.Add(ci))
+            {
+                var updatedVal = $"VAL-{rng.NextToken(alphabet, 4)}-{rng.NextToken(alphabet, 4)}";
+                while (string.Equals(updatedVal, targetValues[ci], StringComparison.Ordinal))
+                {
+                    updatedVal = $"VAL-{rng.NextToken(alphabet, 4)}-{rng.NextToken(alphabet, 4)}";
+                }
+
+                expected[targetKeys[ci]] = updatedVal;
+                var amendDepth = Math.Min(0.97, targetDepthArr[ci] + rng.NextUnitDouble(0.06, 0.14));
+                rawRecords.Add((amendDepth, 2, targetKeys[ci], updatedVal));
+            }
+        }
+
+        Span<int> rollbackIndices = [2, Math.Min(targetCount - 1, 6)];
+        var rollbackSet = new HashSet<int>();
+        foreach (var ri in rollbackIndices)
+        {
+            if (ri >= 0 && ri < targetCount && !committedSet.Contains(ri) && rollbackSet.Add(ri))
+            {
+                var rolledVal = $"VAL-{rng.NextToken(alphabet, 4)}-{rng.NextToken(alphabet, 4)}";
+                while (string.Equals(rolledVal, expected[targetKeys[ri]], StringComparison.Ordinal))
+                {
+                    rolledVal = $"VAL-{rng.NextToken(alphabet, 4)}-{rng.NextToken(alphabet, 4)}";
+                }
+
+                var rbDepth = Math.Min(0.98, targetDepthArr[ri] + rng.NextUnitDouble(0.05, 0.12));
+                rawRecords.Add((rbDepth, 3, targetKeys[ri], rolledVal));
+            }
         }
 
         for (var dIdx = 0; dIdx < decoyCount; dIdx++)
@@ -354,7 +393,7 @@ public static class RulerGenerator
                 decoyValue = $"VAL-{rng.NextToken(alphabet, 4)}-{rng.NextToken(alphabet, 4)}";
             }
 
-            rawRecords.Add((rng.NextUnitDouble(0.01, 0.99), false, decoyKey, decoyValue));
+            rawRecords.Add((rng.NextUnitDouble(0.01, 0.99), 1, decoyKey, decoyValue));
         }
 
         rawRecords.Sort(static (a, b) => a.Depth.CompareTo(b.Depth));
@@ -362,15 +401,19 @@ public static class RulerGenerator
         {
             var rec = rawRecords[idx];
             var recordNumber = (idx + 1).ToString("D4", CultureInfo.InvariantCulture);
-            var line = rec.IsTarget
-                ? needleTemplate
+            var line = rec.Kind switch
+            {
+                0 => needleTemplate
                     .Replace("{index}", recordNumber, StringComparison.Ordinal)
                     .Replace("{key}", rec.Key, StringComparison.Ordinal)
-                    .Replace("{value}", rec.Value, StringComparison.Ordinal)
-                : decoyTemplate
+                    .Replace("{value}", rec.Value, StringComparison.Ordinal),
+                2 => $"[AUDIT-AMENDMENT {recordNumber}] Key `{rec.Key}` supersedes prior token with status=COMMITTED verification token `{rec.Value}`.",
+                3 => $"[AUDIT-AMENDMENT {recordNumber}] Key `{rec.Key}` proposed token `{rec.Value}` has status=ROLLED_BACK (retain prior token).",
+                _ => decoyTemplate
                     .Replace("{index}", recordNumber, StringComparison.Ordinal)
                     .Replace("{decoyKey}", rec.Key, StringComparison.Ordinal)
-                    .Replace("{decoyValue}", rec.Value, StringComparison.Ordinal);
+                    .Replace("{decoyValue}", rec.Value, StringComparison.Ordinal)
+            };
 
             planted.Add(new PlantedLine(rec.Depth, line));
         }
@@ -483,6 +526,20 @@ public static class RulerGenerator
             planted.Add(new PlantedLine(depthOrder[i % depthOrder.Count], line));
         }
 
+        // Plant REVERTED branch distractors on intermediate hops (1, 3, 5) leading to bogus terminals.
+        foreach (var revertIdx in new[] { 1, 3, 5 })
+        {
+            if (revertIdx >= hops - 1) continue;
+            var fakeNext = NextSymbol(ref rng, usedSymbols, varPrefix, varAlphabet, 6);
+            var fakeTerm = NextSymbol(ref rng, usedSymbols, termPrefix, varAlphabet, 8);
+            planted.Add(new PlantedLine(
+                rng.NextUnitDouble(0.04, 0.96),
+                $"[BINDING-LOG] Rebind `{chainVars[revertIdx]}` <- `{fakeNext}` under epoch checkpoint status=REVERTED."));
+            planted.Add(new PlantedLine(
+                rng.NextUnitDouble(0.04, 0.96),
+                $"[BINDING-LOG] Register `{fakeNext}` is initialized to literal constant `{fakeTerm}`."));
+        }
+
         for (var dc = 0; dc < decoyChains; dc++)
         {
             var decoyVars = new List<string>(decoyHops);
@@ -535,26 +592,55 @@ public static class RulerGenerator
 
         var counts = ComputeStrictTopZipfCounts(codes.Count, totalMentions, zipfExp);
         var expectedCounts = new Dictionary<string, int>(codes.Count, StringComparer.OrdinalIgnoreCase);
-        var mentions = new List<string>(totalMentions);
+        var items = new List<(string Line, int Rank)>(totalMentions + 64);
+        var retractScale = tierTokens >= 262_144 ? 5 : tierTokens >= 131_072 ? 3 : 2;
 
         for (var rank = 0; rank < codes.Count; rank++)
         {
             var code = codes[rank];
-            var cnt = counts[rank];
-            expectedCounts[code] = cnt;
-            for (var k = 0; k < cnt; k++)
+            var netCnt = counts[rank];
+            expectedCounts[code] = netCnt;
+
+            var retracts = rank < 6 ? retractScale + (rank % 2) : 0;
+            for (var k = 0; k < netCnt + retracts; k++)
             {
                 var tpl = templates[rng.NextInt(templates.Count)];
-                mentions.Add(tpl.Replace("{code}", code, StringComparison.Ordinal));
+                items.Add((tpl.Replace("{code}", code, StringComparison.Ordinal), rank));
+            }
+
+            for (var r = 0; r < retracts; r++)
+            {
+                items.Add(($"\n[TELEMETRY-RETRACT] Voided spurious frame `{code}` from duplicate sensor buffer.".TrimStart(), rank));
             }
         }
 
-        rng.Shuffle(mentions);
-        for (var i = 0; i < mentions.Count; i++)
+        // Group items with positional regime shift:
+        // - Top-3 ranks (0..2): 75% in early/mid context [0.02..0.72), 25% in tail [0.72..0.985].
+        // - Runner-ups (3..6): 35% in [0.02..0.72), 65% concentrated in tail [0.72..0.985] to punish recency bias.
+        // - Ranks >= 7: uniform across [0.02..0.985].
+        rng.Shuffle(items);
+        for (var i = 0; i < items.Count; i++)
         {
-            // Spread uniformly across [0.02, 0.98] with slight jitter so mentions cover the full document.
-            var depth = Math.Clamp((i + 0.5) / mentions.Count + (rng.NextUnitDouble(-0.004, 0.004)), 0.005, 0.995);
-            planted.Add(new PlantedLine(depth, mentions[i]));
+            var (line, rank) = items[i];
+            double depth;
+            if (rank <= 2)
+            {
+                depth = rng.NextUnitDouble(0.0, 1.0) < 0.75
+                    ? rng.NextUnitDouble(0.015, 0.715)
+                    : rng.NextUnitDouble(0.725, 0.985);
+            }
+            else if (rank is >= 3 and <= 6)
+            {
+                depth = rng.NextUnitDouble(0.0, 1.0) < 0.65
+                    ? rng.NextUnitDouble(0.725, 0.985)
+                    : rng.NextUnitDouble(0.015, 0.715);
+            }
+            else
+            {
+                depth = rng.NextUnitDouble(0.015, 0.985);
+            }
+
+            planted.Add(new PlantedLine(depth, line));
         }
 
         var expectedTop3 = codes.Take(topK).ToList();

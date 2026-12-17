@@ -538,7 +538,7 @@ public static partial class RulerEvaluator
         var keys = generated.MkNiahOrderedKeys ?? [];
         var expectedMap = generated.MkNiahExpectedMap ?? new Dictionary<string, string>();
         var total = Math.Max(1, keys.Count);
-        var quartiles = new long[keys.Count];
+        var keyScores = new long[keys.Count];
         var matched = 0;
 
         for (var i = 0; i < keys.Count; i++)
@@ -553,8 +553,30 @@ public static partial class RulerEvaluator
                 if (string.Equals(actual, expVal, StringComparison.OrdinalIgnoreCase))
                 {
                     matched++;
-                    quartiles[i] = 10_000L;
+                    keyScores[i] = 10_000L;
                 }
+            }
+        }
+
+        // Collapse N key hits (8 -> 4) into DepthQuartiles[4] so summary DepthQuartilesBps stays aligned.
+        var quartiles = new long[4];
+        for (var q = 0; q < 4; q++)
+        {
+            var start = (q * keys.Count) / 4;
+            var end = ((q + 1) * keys.Count) / 4;
+            if (end <= start)
+            {
+                quartiles[q] = start < keyScores.Length ? keyScores[start] : 0L;
+            }
+            else
+            {
+                var sum = 0L;
+                for (var k = start; k < end; k++)
+                {
+                    sum += keyScores[k];
+                }
+
+                quartiles[q] = FixedPointStats.RoundDivToEven(sum, end - start);
             }
         }
 
@@ -611,7 +633,7 @@ public static partial class RulerEvaluator
         }
 
         var denom = Math.Max(1, expectedChain.Count);
-        var partialBps = FixedPointStats.RoundDivToEven(5_000L * prefixMatched, denom);
+        var partialBps = FixedPointStats.RoundDivToEven(2_000L * prefixMatched, denom);
         metadata["terminalMatched"] = "false";
         metadata["hopPrefixMatched"] = $"{prefixMatched}/{denom}";
         return new RulerScoreOutcome(
@@ -670,17 +692,8 @@ public static partial class RulerEvaluator
             && string.Equals(actualTop3[1], expTop3[1], StringComparison.OrdinalIgnoreCase)
             && string.Equals(actualTop3[2], expTop3[2], StringComparison.OrdinalIgnoreCase);
 
-        if (exactOrdered)
-        {
-            metadata["top3OrderedMatch"] = "true";
-            return new RulerScoreOutcome(10_000L, true, 3, 3, null, $"FREQ-AGG exact ordered top3 [{string.Join(", ", expTop3)}].", metadata);
-        }
-
-        var expSet = new HashSet<string>(expTop3, StringComparer.OrdinalIgnoreCase);
-        var actTop3Unique = actualTop3.Take(3).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var setOverlap = actTop3Unique.Count(c => expSet.Contains(c));
-
         var countPoints = 0L;
+        var accurateCountMatches = 0;
         if (TryGetPropertyCaseInsensitive(root, "counts", out var countsEl) && countsEl.ValueKind == JsonValueKind.Object)
         {
             foreach (var code in expTop3)
@@ -691,20 +704,40 @@ public static partial class RulerEvaluator
                 {
                     var diff = Math.Abs(predCnt - expCnt);
                     if (diff == 0) countPoints += 100;
-                    else if (diff <= 2) countPoints += 50;
+                    else if (diff <= 1) countPoints += 75;
+                    else if (diff <= 2) countPoints += 40;
+
+                    if (diff <= 1)
+                    {
+                        accurateCountMatches++;
+                    }
                 }
             }
         }
 
-        var partialBps = setOverlap switch
+        if (exactOrdered && accurateCountMatches >= 3)
         {
-            3 => 5_000L + FixedPointStats.RoundDivToEven(2_500L * countPoints, 300L),
-            2 => 3_500L + FixedPointStats.RoundDivToEven(1_500L * countPoints, 300L),
-            1 => 2_500L,
-            _ => 0L
-        };
+            metadata["top3OrderedMatch"] = "true";
+            metadata["top3CountsMatch"] = "true";
+            return new RulerScoreOutcome(10_000L, true, 3, 3, null, $"FREQ-AGG exact ordered top3 [{string.Join(", ", expTop3)}] with net counts ({accurateCountMatches}/3).", metadata);
+        }
 
-        metadata["top3OrderedMatch"] = "false";
+        var expSet = new HashSet<string>(expTop3, StringComparer.OrdinalIgnoreCase);
+        var actTop3Unique = actualTop3.Take(3).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var setOverlap = actTop3Unique.Count(c => expSet.Contains(c));
+
+        var partialBps = exactOrdered
+            ? 5_000L + FixedPointStats.RoundDivToEven(2_000L * countPoints, 300L)
+            : setOverlap switch
+            {
+                3 => 3_500L + FixedPointStats.RoundDivToEven(2_000L * countPoints, 300L),
+                2 => 2_000L + FixedPointStats.RoundDivToEven(1_500L * countPoints, 300L),
+                1 => 1_000L + FixedPointStats.RoundDivToEven(500L * countPoints, 300L),
+                _ => 0L
+            };
+
+        metadata["top3OrderedMatch"] = exactOrdered ? "true" : "false";
+        metadata["top3CountsMatch"] = accurateCountMatches >= 3 ? "true" : "false";
         metadata["top3SetOverlap"] = $"{setOverlap}/3";
         return new RulerScoreOutcome(
             partialBps,
@@ -712,7 +745,7 @@ public static partial class RulerEvaluator
             setOverlap,
             3,
             null,
-            $"FREQ-AGG partial: setOverlap={setOverlap}/3, countPoints={countPoints}/300 -> {partialBps} bps.",
+            $"FREQ-AGG partial: ordered={exactOrdered}, countsAcc={accurateCountMatches}/3, setOverlap={setOverlap}/3, countPoints={countPoints}/300 -> {partialBps} bps.",
             metadata);
     }
 
@@ -732,6 +765,16 @@ public static partial class RulerEvaluator
         var answerMatched = hasAnswer && predAnswer == scenario.ExpectedAnswer;
 
         var expectedDocIds = scenario.Documents.Select(d => d.DocId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var decoyDocIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var note in scenario.DecoyNotes)
+        {
+            var dm = Regex.Match(note, @"^\s*\[([A-Za-z0-9\-_]+)\]");
+            if (dm.Success)
+            {
+                decoyDocIds.Add(dm.Groups[1].Value);
+            }
+        }
+
         var citedMatched = 0;
         var citedObsolete = false;
 
@@ -741,7 +784,9 @@ public static partial class RulerEvaluator
             foreach (var d in docsEl.EnumerateArray())
             {
                 var id = (d.ValueKind == JsonValueKind.String ? d.GetString() ?? string.Empty : d.GetRawText()).Trim();
-                if (id.Contains("OBSOLETE", StringComparison.OrdinalIgnoreCase) || id.Contains("DRAFT", StringComparison.OrdinalIgnoreCase))
+                if (id.Contains("OBSOLETE", StringComparison.OrdinalIgnoreCase)
+                    || id.Contains("DRAFT", StringComparison.OrdinalIgnoreCase)
+                    || decoyDocIds.Contains(id))
                 {
                     citedObsolete = true;
                 }
@@ -753,16 +798,33 @@ public static partial class RulerEvaluator
             }
         }
 
+        var allDocsCited = expectedDocIds.Count > 0 && citedMatched == expectedDocIds.Count;
+        var fullPass = answerMatched && allDocsCited && !citedObsolete;
+
         metadata["scenarioId"] = scenario.ScenarioId;
         metadata["docIdsMatched"] = $"{citedMatched}/{expectedDocIds.Count}";
         metadata["citedObsolete"] = citedObsolete ? "true" : "false";
 
-        var scoreBps = answerMatched ? 10_000L : 0L;
-        var diag = answerMatched
-            ? $"QA-SYNTH {scenario.ScenarioId} exact answer={scenario.ExpectedAnswer} (docIds={citedMatched}/{expectedDocIds.Count}, obsolete={citedObsolete})."
-            : $"QA-SYNTH {scenario.ScenarioId} answer mismatch (got {(hasAnswer ? predAnswer.ToString(CultureInfo.InvariantCulture) : "invalid")}, expected {scenario.ExpectedAnswer}; docIds={citedMatched}/{expectedDocIds.Count}).";
+        long scoreBps;
+        if (fullPass)
+        {
+            scoreBps = 10_000L;
+        }
+        else if (answerMatched)
+        {
+            var citBps = FixedPointStats.RoundDivToEven(4_000L * citedMatched, Math.Max(1, expectedDocIds.Count));
+            scoreBps = citedObsolete ? Math.Min(4_000L, 2_000L + citBps) : (5_000L + citBps);
+        }
+        else
+        {
+            scoreBps = 0L;
+        }
 
-        return new RulerScoreOutcome(scoreBps, answerMatched, answerMatched ? 1 : 0, 1, null, diag, metadata);
+        var diag = fullPass
+            ? $"QA-SYNTH {scenario.ScenarioId} exact answer={scenario.ExpectedAnswer} (docIds={citedMatched}/{expectedDocIds.Count}, obsolete={citedObsolete})."
+            : $"QA-SYNTH {scenario.ScenarioId} {(answerMatched ? "incomplete/contaminated citations" : "answer mismatch")} (got {(hasAnswer ? predAnswer.ToString(CultureInfo.InvariantCulture) : "invalid")}, expected {scenario.ExpectedAnswer}; docIds={citedMatched}/{expectedDocIds.Count}, obsolete={citedObsolete}).";
+
+        return new RulerScoreOutcome(scoreBps, fullPass, fullPass ? 1 : 0, 1, null, diag, metadata);
     }
 
     private static long ComputeScheduledLogTrapezoidalAucc(IReadOnlyList<int> scheduledTiers, IReadOnlyList<RulerTierStats> tierStats)

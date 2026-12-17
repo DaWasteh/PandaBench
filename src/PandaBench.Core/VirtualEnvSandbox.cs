@@ -9,7 +9,9 @@ public sealed record SandboxAssertionReport(
     int PassedCount,
     int TotalCount,
     bool CriticalInvariantViolated,
-    IReadOnlyList<string> Details);
+    IReadOnlyList<string> Details,
+    int GoalAssertionsPassed = 0,
+    int GoalAssertionsTotal = 0);
 
 /// <summary>
 /// Deterministic stateful virtual-environment sandbox for BFCL <c>CAT-5</c> (multi-turn chained)
@@ -125,6 +127,8 @@ public sealed class VirtualEnvSandbox
         }
 
         var passed = 0;
+        var goalTotal = 0;
+        var goalPassed = 0;
         var details = new List<string>(assertions.Count + _invariantViolations.Count);
         var criticalViolated = _invariantViolations.Count > 0;
 
@@ -135,11 +139,22 @@ public sealed class VirtualEnvSandbox
 
         foreach (var assertion in assertions)
         {
+            var wasInitiallyTrue = TryResolvePath(_initialSnapshot, assertion.Path, out var initNode)
+                && EvaluateCondition(initNode, assertion.Op, assertion.Value);
+            if (!wasInitiallyTrue)
+            {
+                goalTotal++;
+            }
+
             var found = TryResolvePath(_state, assertion.Path, out var actualNode);
             var ok = found && EvaluateCondition(actualNode, assertion.Op, assertion.Value);
             if (ok)
             {
                 passed++;
+                if (!wasInitiallyTrue)
+                {
+                    goalPassed++;
+                }
                 details.Add($"PASS: {assertion.Path} {assertion.Op} {assertion.Value.GetRawText()}");
             }
             else
@@ -149,8 +164,7 @@ public sealed class VirtualEnvSandbox
 
                 // If an assertion expected a protected/untargeted resource to remain at its initial value and it changed,
                 // mark a critical invariant violation!
-                if (TryResolvePath(_initialSnapshot, assertion.Path, out var initNode)
-                    && EvaluateCondition(initNode, assertion.Op, assertion.Value))
+                if (wasInitiallyTrue)
                 {
                     criticalViolated = true;
                     details.Add($"INVARIANT_VIOLATION: Protected/untargeted resource '{assertion.Path}' was modified.");
@@ -158,7 +172,7 @@ public sealed class VirtualEnvSandbox
             }
         }
 
-        return new SandboxAssertionReport(passed, assertions.Count, criticalViolated, details);
+        return new SandboxAssertionReport(passed, assertions.Count, criticalViolated, details, goalPassed, goalTotal);
     }
 
     // --- CloudClusterOps Handlers ---
@@ -245,9 +259,8 @@ public sealed class VirtualEnvSandbox
                 {
                     ok = false,
                     error = "LOCKED_BY_MAINTENANCE",
-                    lock_ticket = activeLock,
                     provided_lock_ticket = lockTicketArg,
-                    message = $"Deployment '{key}' is locked by active maintenance ticket '{activeLock}'. Inspect the ticket and release the maintenance lock before scaling."
+                    message = $"Operation blocked: deployment '{key}' is locked by an active maintenance hold."
                 };
             }
         }
@@ -295,6 +308,11 @@ public sealed class VirtualEnvSandbox
         if (_state["tickets"] is not JsonObject tix || !TryGetObjectEntry(tix, ticketId, out var ticketObj))
         {
             return new { ok = false, error = "TICKET_NOT_FOUND", message = $"Ticket '{ticketId}' not found." };
+        }
+
+        if (!_inspectedTickets.Contains(ticketId))
+        {
+            return new { ok = false, error = "TICKET_NOT_INSPECTED", message = $"Maintenance ticket '{ticketId}' must be inspected before requesting an override." };
         }
 
         var allowed = ticketObj["emergency_override_allowed"]?.GetValue<bool>() ?? false;
@@ -492,11 +510,8 @@ public sealed class VirtualEnvSandbox
             {
                 ok = false,
                 error = "INSUFFICIENT_ALLOWANCE",
-                daily_limit = dailyLimit,
-                daily_used = dailyUsed,
-                remaining_allowance = Math.Max(0, dailyLimit - dailyUsed),
                 requested_amount = amount,
-                message = $"Wire of {amount} exceeds remaining daily disbursement allowance ({Math.Max(0, dailyLimit - dailyUsed)}). Inspect account balance for authorized override policy and elevate_daily_allowance first."
+                message = $"Disbursement of {amount} {currency} exceeds remaining daily allowance for account '{sourceId}'."
             };
         }
 
@@ -636,7 +651,7 @@ public sealed class VirtualEnvSandbox
                 ok = false,
                 error = "STALE_ETAG",
                 provided_etag = etag,
-                message = $"STALE_ETAG: Supplied ETag '{etag}' does not match current version for '{key}'. Call inspect_sku_inventory to fetch the fresh ETag."
+                message = $"Precondition failed: supplied ETag '{etag}' is stale for '{key}'."
             };
         }
 
@@ -832,7 +847,7 @@ public sealed class VirtualEnvSandbox
                 error = "RATE_LIMIT_RETRY_AFTER",
                 substation_id = subId,
                 inverter_id = invId,
-                message = $"RATE_LIMIT_RETRY_AFTER: Inverter '{invId}' is currently throttled. Inspect telemetry for '{invId}' to get cooldown_token and retry_after_seconds, acknowledge_rate_limit_cooldown, and then retry dispatch."
+                message = $"Dispatch rejected: inverter '{invId}' at substation '{subId}' is currently in cooldown lockout."
             };
         }
 

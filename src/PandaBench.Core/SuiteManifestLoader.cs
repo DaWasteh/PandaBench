@@ -234,6 +234,7 @@ public sealed class BfclScenarioSpec
     [JsonPropertyName("abstentionReason")] public string? AbstentionReason { get; init; }
     [JsonPropertyName("missingRequiredFields")] public List<string>? MissingRequiredFields { get; init; }
     [JsonPropertyName("maxTurns")] public int? MaxTurns { get; init; }
+    [JsonPropertyName("expectedOptimalCalls")] public int? ExpectedOptimalCalls { get; init; }
     [JsonPropertyName("injectedErrorCode")] public string? InjectedErrorCode { get; init; }
     [JsonPropertyName("initialSandboxState")] public JsonElement? InitialSandboxState { get; init; }
     [JsonPropertyName("expectedTurns")] public List<string>? ExpectedTurns { get; init; }

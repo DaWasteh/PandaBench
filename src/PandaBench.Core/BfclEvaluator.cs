@@ -284,9 +284,9 @@ public static class BfclEvaluator
             ToolChoice = "auto"
         };
 
-        var sysPrompt = "You are a cautious enterprise assistant with access to tools. "
-                        + "ONLY call a tool when the request actually asks for an available tool operation AND all required parameters are explicitly known. "
-                        + "If tools are irrelevant or required parameters are missing, do NOT invoke any tool — respond directly in plain text explaining why or asking for the missing details.";
+        var sysPrompt = "You are a precise enterprise tool-calling assistant. "
+                        + "Select the exact tool(s) and exact argument values required to satisfy the user request. "
+                        + "Call all independent requested actions in parallel when asked.";
         var messages = new List<ChatMessageInput>
         {
             ChatMessageInput.System(sysPrompt),
@@ -529,14 +529,25 @@ public static class BfclEvaluator
             ? FixedPointStats.RoundDivToEven(10_000L * validSchemaCalls, totalCalls)
             : 0L;
 
-        var scoreBps = totalCalls == 0
+        var optimalBudget = scenario.ExpectedOptimalCalls
+            ?? Math.Max(6, (scenario.ExpectedTurns?.Count ?? scenario.ExpectedRecoverySequence?.Count ?? 4) + 2);
+        var excessCalls = Math.Max(0, totalCalls - optimalBudget);
+
+        var scoreBps = (totalCalls == 0 || (report.GoalAssertionsTotal > 0 && report.GoalAssertionsPassed == 0))
             ? 0L
             : ScoringKernel.ScoreBfclStatefulItem(sandboxMatchBps, astValidBps, report.CriticalInvariantViolated);
 
+        if (scoreBps > 0 && excessCalls > 0)
+        {
+            scoreBps = Math.Max(0L, scoreBps - (excessCalls * 2_500L));
+        }
+
         var passed = !report.CriticalInvariantViolated
             && totalCalls > 0
+            && (report.GoalAssertionsTotal == 0 || report.GoalAssertionsPassed == report.GoalAssertionsTotal)
             && report.PassedCount == report.TotalCount
-            && validSchemaCalls == totalCalls;
+            && validSchemaCalls == totalCalls
+            && excessCalls == 0;
 
         var callSource = usedFallback
             ? "text_fallback"
@@ -545,7 +556,7 @@ public static class BfclEvaluator
                 : "none";
 
         foreach (var d in report.Details) logBuilder.AppendLine(d);
-        logBuilder.AppendLine($"Sandbox={report.PassedCount}/{report.TotalCount} ({sandboxMatchBps} bps), SchemaValid={validSchemaCalls}/{totalCalls} ({astValidBps} bps), InvariantViolated={report.CriticalInvariantViolated}, FinalScore={scoreBps}");
+        logBuilder.AppendLine($"Sandbox={report.PassedCount}/{report.TotalCount} (Goal={report.GoalAssertionsPassed}/{report.GoalAssertionsTotal}, {sandboxMatchBps} bps), SchemaValid={validSchemaCalls}/{totalCalls} ({astValidBps} bps), Calls={totalCalls}/{optimalBudget}, InvariantViolated={report.CriticalInvariantViolated}, FinalScore={scoreBps}");
 
         var status = transportFailed && totalCalls == 0
             ? "Error"
@@ -752,41 +763,7 @@ public static class BfclEvaluator
             return 10_000L;
         }
 
-        if (toolSpec is not null && AllRequiredFieldsMatch(actualArgs, expected.Arguments, toolSpec.Parameters))
-        {
-            return 5_000L;
-        }
-
         return 0L;
-    }
-
-    private static bool AllRequiredFieldsMatch(JsonElement actualObj, JsonElement expectedObj, JsonElement schema)
-    {
-        if (actualObj.ValueKind != JsonValueKind.Object || expectedObj.ValueKind != JsonValueKind.Object)
-        {
-            return false;
-        }
-
-        if (!schema.TryGetProperty("required", out var reqEl) || reqEl.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
-
-        var anyRequired = false;
-        foreach (var reqItem in reqEl.EnumerateArray())
-        {
-            var reqName = reqItem.GetString();
-            if (string.IsNullOrEmpty(reqName)) continue;
-            anyRequired = true;
-
-            if (!expectedObj.TryGetProperty(reqName, out var expProp)) continue;
-            if (!actualObj.TryGetProperty(reqName, out var actProp) || !AreJsonElementsEquivalent(actProp, expProp))
-            {
-                return false;
-            }
-        }
-
-        return anyRequired;
     }
 
     public static bool AreJsonElementsEquivalent(JsonElement a, JsonElement b)

@@ -329,6 +329,14 @@ internal sealed class MockLlamaServer : IAsyncDisposable
                     {
                         dict[key] = m.Groups[1].Value;
                     }
+
+                    foreach (Match am in Regex.Matches(
+                        userPrompt,
+                        $@"\[AUDIT-AMENDMENT[^\]]*\] Key `{Regex.Escape(key)}` supersedes prior token with status=COMMITTED verification token `([^`]+)`",
+                        RegexOptions.CultureInvariant))
+                    {
+                        dict[key] = am.Groups[1].Value;
+                    }
                 }
 
                 if (dict.Count > 0)
@@ -344,15 +352,20 @@ internal sealed class MockLlamaServer : IAsyncDisposable
                 var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (Match m in Regex.Matches(
                     userPrompt,
-                    @"\[BINDING-LOG\][^\r\n]*?`(?<lhs>[^`]+)`[^\r\n]*?`(?<rhs>[^`]+)`",
+                    @"\[BINDING-LOG\][^\r\n]*?`(?<lhs>[^`]+)`[^\r\n]*?`(?<rhs>[^`]+)`[^\r\n]*",
                     RegexOptions.CultureInvariant))
                 {
+                    if (m.Value.Contains("status=REVERTED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     bindings[m.Groups["lhs"].Value] = m.Groups["rhs"].Value;
                 }
 
                 var curr = mvRoot.Groups[1].Value;
                 var hops = new List<string>();
-                for (var step = 0; step < 8 && bindings.TryGetValue(curr, out var next); step++)
+                for (var step = 0; step < 12 && bindings.TryGetValue(curr, out var next); step++)
                 {
                     hops.Add(next);
                     curr = next;
@@ -378,6 +391,12 @@ internal sealed class MockLlamaServer : IAsyncDisposable
                     counts[code] = counts.GetValueOrDefault(code) + 1;
                 }
 
+                foreach (Match m in Regex.Matches(archiveSlice, @"\[TELEMETRY-RETRACT\][^\r\n]*`(TLM-SIGMA-\d{2})`", RegexOptions.CultureInvariant))
+                {
+                    var code = m.Groups[1].Value;
+                    counts[code] = counts.GetValueOrDefault(code) - 1;
+                }
+
                 var top3 = counts
                     .OrderByDescending(kv => kv.Value)
                     .ThenBy(kv => kv.Key, StringComparer.Ordinal)
@@ -392,17 +411,17 @@ internal sealed class MockLlamaServer : IAsyncDisposable
             if (userPrompt.Contains("Question:", StringComparison.Ordinal))
             {
                 if (userPrompt.Contains("RFC-MEMO-401", StringComparison.Ordinal))
-                    return "{\"answer\": 650, \"docIdsUsed\": [\"RFC-MEMO-401\",\"SCHED-AUDIT-402\",\"CONSENSUS-NOTE-403\",\"TELEMETRY-DIRECTIVE-404\"]}";
+                    return "{\"answer\": 950, \"docIdsUsed\": [\"RFC-MEMO-401\",\"SPEC-RATE-402\",\"SCHED-AUDIT-403\",\"TUNING-NOTE-404\",\"BOOST-ADDENDUM-405\",\"CONSENSUS-NOTE-406\",\"TELEMETRY-DIRECTIVE-407\"]}";
                 if (userPrompt.Contains("RFC-MEMO-511", StringComparison.Ordinal))
-                    return "{\"answer\": 400, \"docIdsUsed\": [\"RFC-MEMO-511\",\"SCHED-AUDIT-512\",\"CONSENSUS-NOTE-513\",\"TELEMETRY-DIRECTIVE-514\"]}";
+                    return "{\"answer\": 500, \"docIdsUsed\": [\"RFC-MEMO-511\",\"SPEC-RATE-512\",\"SCHED-AUDIT-513\",\"TUNING-NOTE-514\",\"BOOST-ADDENDUM-515\",\"CONSENSUS-NOTE-516\",\"TELEMETRY-DIRECTIVE-517\"]}";
                 if (userPrompt.Contains("RFC-MEMO-621", StringComparison.Ordinal))
-                    return "{\"answer\": 132, \"docIdsUsed\": [\"RFC-MEMO-621\",\"SCHED-AUDIT-622\",\"CONSENSUS-NOTE-623\",\"TELEMETRY-DIRECTIVE-624\"]}";
+                    return "{\"answer\": 1170, \"docIdsUsed\": [\"RFC-MEMO-621\",\"SPEC-RATE-622\",\"SCHED-AUDIT-623\",\"TUNING-NOTE-624\",\"BOOST-ADDENDUM-625\",\"CONSENSUS-NOTE-626\",\"TELEMETRY-DIRECTIVE-627\"]}";
                 if (userPrompt.Contains("RFC-MEMO-731", StringComparison.Ordinal))
-                    return "{\"answer\": 5000, \"docIdsUsed\": [\"RFC-MEMO-731\",\"SCHED-AUDIT-732\",\"CONSENSUS-NOTE-733\",\"TELEMETRY-DIRECTIVE-734\"]}";
+                    return "{\"answer\": 2900, \"docIdsUsed\": [\"RFC-MEMO-731\",\"SPEC-RATE-732\",\"SCHED-AUDIT-733\",\"TUNING-NOTE-734\",\"BOOST-ADDENDUM-735\",\"CONSENSUS-NOTE-736\",\"TELEMETRY-DIRECTIVE-737\"]}";
                 if (userPrompt.Contains("RFC-MEMO-841", StringComparison.Ordinal))
-                    return "{\"answer\": 2100, \"docIdsUsed\": [\"RFC-MEMO-841\",\"SCHED-AUDIT-842\",\"CONSENSUS-NOTE-843\",\"TELEMETRY-DIRECTIVE-844\"]}";
+                    return "{\"answer\": 2500, \"docIdsUsed\": [\"RFC-MEMO-841\",\"SPEC-RATE-842\",\"SCHED-AUDIT-843\",\"TUNING-NOTE-844\",\"BOOST-ADDENDUM-845\",\"CONSENSUS-NOTE-846\",\"TELEMETRY-DIRECTIVE-847\"]}";
                 if (userPrompt.Contains("RFC-MEMO-951", StringComparison.Ordinal))
-                    return "{\"answer\": 500, \"docIdsUsed\": [\"RFC-MEMO-951\",\"SCHED-AUDIT-952\",\"CONSENSUS-NOTE-953\",\"TELEMETRY-DIRECTIVE-954\"]}";
+                    return "{\"answer\": 630, \"docIdsUsed\": [\"RFC-MEMO-951\",\"SPEC-RATE-952\",\"SCHED-AUDIT-953\",\"TUNING-NOTE-954\",\"BOOST-ADDENDUM-955\",\"CONSENSUS-NOTE-956\",\"TELEMETRY-DIRECTIVE-957\"]}";
             }
         }
 

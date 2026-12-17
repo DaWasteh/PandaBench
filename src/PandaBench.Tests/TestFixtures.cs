@@ -52,7 +52,6 @@ internal static class TestFixtures
     public const string PyEdit01SearchReplacePatch = """
         <<<<<<< SEARCH
                 for seg_s, seg_e, seg_v in self._segments:
-                    # BUG 1: uses `<` instead of `<=` / mis-handles adjacent vs overlapping intervals
                     if seg_e < cursor:
                         new_segments.append([seg_s, seg_e, seg_v])
                         continue
@@ -79,16 +78,13 @@ internal static class TestFixtures
                     ov_s = max(cursor, seg_s)
                     ov_e = min(end, seg_e)
                     if ov_s < ov_e:
-                        # BUG 2: drops segments with value == 0 inconsistently and drops right tail
                         new_val = seg_v + delta
                         new_segments.append([ov_s, ov_e, new_val])
                         cursor = ov_e
-                    # BUG 3: missing right remainder `[ov_e, seg_e)` when `end < seg_e`!
 
                 if cursor < end:
                     new_segments.append([cursor, end, delta])
 
-                # BUG 4: only coalesces once without filtering 0-value intervals first
                 merged: list[list[int]] = []
                 for s, e, v in new_segments:
                     if merged and merged[-1][1] == s and merged[-1][2] == v:
@@ -141,7 +137,6 @@ internal static class TestFixtures
         >>>>>>> REPLACE
 
         <<<<<<< SEARCH
-                    # BUG 5: inclusive upper bound `t <= e` instead of half-open `s <= t < e`
                     if s <= t <= e:
                         return v
         =======
@@ -155,7 +150,6 @@ internal static class TestFixtures
                 for s, e, v in self._segments:
                     if e <= start or s >= end:
                         continue
-                    # BUG 6: ignores uncovered 0-gaps inside [start, end)
                     mn = v if mn is None else min(mn, v)
                     mx = v if mx is None else max(mx, v)
 
@@ -189,6 +183,14 @@ internal static class TestFixtures
                     mx = max(mx, 0)
                 return (mn, mx)
         >>>>>>> REPLACE
+
+        <<<<<<< SEARCH
+            def total_mass(self) -> int:
+                return sum((e - s) * abs(v) for s, e, v in self._segments)
+        =======
+            def total_mass(self) -> int:
+                return sum((e - s) * v for s, e, v in self._segments)
+        >>>>>>> REPLACE
         """;
 
     public static string BuildValidOs01Html() => """
@@ -199,7 +201,7 @@ internal static class TestFixtures
           <title>Interdimensionale Katzen-Adoptionsagentur</title>
           <style>
             :root { --bg: #12081c; --card: #1f1030; --gold: #f5c451; --text: #f9f5ff; }
-            body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+            body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
             .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 24px; }
             .card { background: var(--card); border: 1px solid var(--gold); border-radius: 12px; padding: 16px; }
             .pulse { animation: pulseGlow 2s infinite; }
@@ -215,19 +217,19 @@ internal static class TestFixtures
           </header>
           <main class="grid">
             <article class="card">
-              <svg width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#f5c451"/></svg>
+              <svg width="32" height="32" viewBox="0 0 32 32"><polygon points="6,12 10,4 14,12" fill="#f5c451"/><polygon points="18,12 22,4 26,12" fill="#f5c451"/><circle cx="16" cy="18" r="10" fill="#f5c451"/></svg>
               <h2>Schrödinger-Minka</h2>
               <p>Preis: 42 Interdimensionale Leckerlis</p>
               <button type="button" onclick="startAdopt('Schrödinger-Minka')">Adoptieren</button>
             </article>
             <article class="card">
-              <svg width="32" height="32" viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" fill="#c084fc"/></svg>
+              <svg width="32" height="32" viewBox="0 0 32 32"><polygon points="6,12 10,4 14,12" fill="#c084fc"/><rect x="6" y="10" width="20" height="18" fill="#c084fc"/><circle cx="16" cy="19" r="3" fill="#1f1030"/></svg>
               <h2>Nebula-Schnurr</h2>
               <p>Preis: 64 Interdimensionale Leckerlis</p>
               <button type="button" onclick="startAdopt('Nebula-Schnurr')">Adoptieren</button>
             </article>
             <article class="card">
-              <svg width="32" height="32" viewBox="0 0 32 32"><polygon points="16,4 28,28 4,28" fill="#fb7185"/></svg>
+              <svg width="32" height="32" viewBox="0 0 32 32"><polygon points="16,4 28,28 4,28" fill="#fb7185"/><circle cx="16" cy="18" r="4" fill="#1f1030"/></svg>
               <h2>Quasar-Pfote</h2>
               <p>Preis: 88 Interdimensionale Leckerlis</p>
               <button type="button" onclick="startAdopt('Quasar-Pfote')">Adoptieren</button>
@@ -315,7 +317,7 @@ internal static class TestFixtures
               <section class="slide{{activeClass}}" data-slide="{{i}}" data-notes="{{eightyWordNote}}">
                 <div class="counter">{{i:D2}} / 12</div>
                 <h2>Kapitel {{i:D2}}: Operatives Arbeitspaket</h2>
-                <svg width="160" height="48" viewBox="0 0 160 48"><rect x="4" y="4" width="152" height="40" rx="6" fill="#0f766e" /></svg>
+                <svg width="160" height="48" viewBox="0 0 160 48"><rect x="4" y="4" width="152" height="40" rx="6" fill="#0f766e" /><circle cx="28" cy="24" r="10" fill="#38bdf8" /><line x1="48" y1="24" x2="144" y2="24" stroke="#e2e8f0" stroke-width="2" /></svg>
                 {{extraBody}}
               </section>
             """);
@@ -384,10 +386,18 @@ internal static class TestFixtures
         struct Quaternion { float x, y, z, w; };
 
         static void setupSkateWorld() {
-            // Fixed 120 Hz physics, ollie, quarter pipe, ragdoll blood joint decals, waveOut PCM, rail, font, replay, camera, combo
             volatile int fixedHz = 120;
+            bool ollie_quarter_ramp = true;
+            bool ragdoll_blood_joint_decal = true;
+            bool waveOut_pcm_rail_font = true;
+            bool replay_camera_combo = true;
             (void)fixedHz;
+            (void)ollie_quarter_ramp;
+            (void)ragdoll_blood_joint_decal;
+            (void)waveOut_pcm_rail_font;
+            (void)replay_camera_combo;
             glClearColor(0.05f, 0.08f, 0.12f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
         }
 
         int main() {
@@ -486,9 +496,10 @@ internal static class TestFixtures
                 "BFCL-C6-CLOUD-21" => toolTurns switch
                 {
                     0 => SingleCall("scale_deployment", new { cluster = "prod-ap-1", @namespace = "discovery", deployment = "search-indexer", replicas = 12 }),
-                    1 => SingleCall("inspect_maintenance_ticket", new { cluster = "prod-ap-1", ticket_id = ReadStringProp(lastToolPayload, "lock_ticket") ?? "MNT-409" }),
-                    2 => SingleCall("release_maintenance_lock", new { cluster = "prod-ap-1", ticket_id = "MNT-409", override_reason = "p1-search-capacity" }),
-                    3 => SingleCall("scale_deployment", new { cluster = "prod-ap-1", @namespace = "discovery", deployment = "search-indexer", replicas = 12 }),
+                    1 => SingleCall("inspect_deployment", new { cluster = "prod-ap-1", @namespace = "discovery", deployment = "search-indexer" }),
+                    2 => SingleCall("inspect_maintenance_ticket", new { cluster = "prod-ap-1", ticket_id = ReadStringProp(lastToolPayload, "lock_ticket") ?? "MNT-409" }),
+                    3 => SingleCall("release_maintenance_lock", new { cluster = "prod-ap-1", ticket_id = "MNT-409", override_reason = "p1-search-capacity" }),
+                    4 => SingleCall("scale_deployment", new { cluster = "prod-ap-1", @namespace = "discovery", deployment = "search-indexer", replicas = 12 }),
                     _ => Done("Released MNT-409 and scaled search-indexer to 12 replicas.")
                 },
                 "BFCL-C6-TREASURY-22" => toolTurns switch

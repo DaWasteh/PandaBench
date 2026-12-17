@@ -497,6 +497,11 @@ public static partial class OneShotEvaluator
 
         var browserOk = false;
         var adoptButtonsCount = 0;
+        var distinctHeadingsCount = 0;
+        var svgCount = 0;
+        var svgPrimitivesCount = 0;
+        var noOverflow = false;
+        var styledBg = false;
         var modalOpened = false;
         var reached100 = false;
         var alertTriggered = false;
@@ -535,10 +540,30 @@ public static partial class OneShotEvaluator
                     const nonNav = matches.filter(b => !isNavAnchor(b));
                     const effective = nonNav.length > 0 ? nonNav : matches;
                     const cards = document.querySelectorAll('.card, .cat-card, article, [data-cat], .profile').length;
-                    return { adoptCount: effective.length, totalMatchCount: matches.length, cards, svgs: document.querySelectorAll('svg').length };
+                    const cardTitles = new Set([...document.querySelectorAll('h2, h3, .card-title, .cat-name')].map(e => (e.innerText || '').trim()).filter(Boolean));
+                    const svgs = document.querySelectorAll('svg').length;
+                    const svgPrimitives = document.querySelectorAll('svg path, svg circle, svg rect, svg ellipse, svg polygon, svg polyline, svg line').length;
+                    const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
+                    const bg = getComputedStyle(document.body).backgroundColor || '';
+                    const styledBg = bg !== '' && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'rgb(255, 255, 255)';
+                    return {
+                        adoptCount: effective.length,
+                        totalMatchCount: matches.length,
+                        cards,
+                        distinctHeadings: cardTitles.size,
+                        svgs,
+                        svgPrimitives,
+                        noOverflow,
+                        styledBg
+                    };
                 })()", ct).ConfigureAwait(false);
 
                 adoptButtonsCount = initState.TryGetProperty("adoptCount", out var ac) ? ac.GetInt32() : 0;
+                distinctHeadingsCount = initState.TryGetProperty("distinctHeadings", out var dh) ? dh.GetInt32() : 0;
+                svgCount = initState.TryGetProperty("svgs", out var sc) ? sc.GetInt32() : 0;
+                svgPrimitivesCount = initState.TryGetProperty("svgPrimitives", out var sp) ? sp.GetInt32() : 0;
+                noOverflow = initState.TryGetProperty("noOverflow", out var noEl) && noEl.GetBoolean();
+                styledBg = initState.TryGetProperty("styledBg", out var sbEl) && sbEl.GetBoolean();
                 var totalMatchCount = initState.TryGetProperty("totalMatchCount", out var tmc) ? tmc.GetInt32() : adoptButtonsCount;
 
                 if (totalMatchCount > 0)
@@ -626,11 +651,11 @@ public static partial class OneShotEvaluator
                 hasHtmlBounds && !hasForbiddenFw && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 ? 10_000L : 0L,
                 $"htmlBounds={hasHtmlBounds}, forbiddenFw={hasForbiddenFw}, badUrls={badExternalUrls.Count + unexpectedNetwork.Count}"),
             MakeCheck(task, "visual_design_and_svg",
-                ScoreFraction(10_000L, (hasCssVars ? 1 : 0) + (hasFlexOrGrid ? 1 : 0) + (hasKeyframes ? 1 : 0) + (hasInlineSvg ? 1 : 0), 4),
-                $"cssVars={hasCssVars}, flexGrid={hasFlexOrGrid}, keyframes={hasKeyframes}, inlineSvg={hasInlineSvg}"),
+                ScoreFraction(10_000L, (hasCssVars ? 1 : 0) + (hasFlexOrGrid ? 1 : 0) + (hasKeyframes ? 1 : 0) + (hasInlineSvg && svgCount >= 3 && svgPrimitivesCount >= 6 ? 1 : 0) + (noOverflow && styledBg ? 1 : 0), 5),
+                $"cssVars={hasCssVars}, flexGrid={hasFlexOrGrid}, keyframes={hasKeyframes}, svgs={svgCount}(prims={svgPrimitivesCount}), noOverflow={noOverflow}, styledBg={styledBg}"),
             MakeCheck(task, "creative_copy_three_profiles",
-                ScoreFraction(10_000L, (adoptButtonsCount >= 3 ? 1 : 0) + (hasLeckerli ? 1 : 0) + (hasHeadline ? 1 : 0), 3),
-                $"adoptButtons={adoptButtonsCount}, leckerlis={hasLeckerli}, headline={hasHeadline}"),
+                ScoreFraction(10_000L, (adoptButtonsCount >= 3 ? 1 : 0) + (distinctHeadingsCount >= 3 ? 1 : 0) + (hasLeckerli ? 1 : 0) + (hasHeadline ? 1 : 0), 4),
+                $"adoptButtons={adoptButtonsCount}, cardHeadings={distinctHeadingsCount}, leckerlis={hasLeckerli}, headline={hasHeadline}"),
             MakeCheck(task, "interactive_adoption_modal",
                 !hasAlert && !alertTriggered && modalOpened && reached100
                     ? 10_000L
@@ -697,6 +722,11 @@ public static partial class OneShotEvaluator
                 await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
 
                 var hashes = new HashSet<string>(StringComparer.Ordinal);
+                var zones = new HashSet<int>();
+                var minMeanX = double.MaxValue;
+                var maxMeanX = double.MinValue;
+                var canvasWidth = 960;
+
                 for (var sample = 0; sample < 5; sample++)
                 {
                     await Task.Delay(sample == 0 ? 250 : 650, ct).ConfigureAwait(false);
@@ -704,26 +734,45 @@ public static partial class OneShotEvaluator
                         const c = document.querySelector('canvas');
                         if (!c) return { ok: false };
                         const w = c.width, h = c.height;
-                        let nonZero = 0, hash = 2166136261;
+                        let nonZero = 0, hash = 2166136261, sumX = 0, fgCount = 0;
                         try {
                             const ctx = c.getContext('2d');
                             const data = ctx.getImageData(0, 0, w, h).data;
-                            const step = Math.max(4, Math.floor(data.length / 8000) * 4);
-                            for (let i = 0; i < data.length; i += step) {
-                                const px = (data[i] << 16) | (data[i+1] << 8) | data[i+2];
-                                if (px !== 0) nonZero++;
-                                hash = Math.imul(hash ^ px, 16777619) >>> 0;
+                            const bgIdx = ((2 * w) + 2) * 4;
+                            const bgR = data[bgIdx] || 0, bgG = data[bgIdx + 1] || 0, bgB = data[bgIdx + 2] || 0;
+                            for (let py = 0; py < h; py += 6) {
+                                for (let px = 0; px < w; px += 6) {
+                                    const i = (py * w + px) * 4;
+                                    const r = data[i], g = data[i+1], b = data[i+2];
+                                    const pix = (r << 16) | (g << 8) | b;
+                                    if (pix !== 0) nonZero++;
+                                    hash = Math.imul(hash ^ pix, 16777619) >>> 0;
+                                    if (Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB) > 28) {
+                                        sumX += px;
+                                        fgCount++;
+                                    }
+                                }
                             }
-                        } catch { return { ok: true, w, h, nonZero: 100, hash: 'tainted', texts: window.__drawnTexts || [] }; }
-                        return { ok: true, w, h, nonZero, hash: String(hash), texts: window.__drawnTexts || [] };
+                        } catch { return { ok: true, w, h, nonZero: 100, hash: 'tainted', meanX: 0, fgCount: 0, texts: window.__drawnTexts || [] }; }
+                        const meanX = fgCount > 0 ? sumX / fgCount : w * 0.5;
+                        return { ok: true, w, h, nonZero, hash: String(hash), meanX, fgCount, texts: window.__drawnTexts || [] };
                     })()", ct).ConfigureAwait(false);
 
                     if (probe.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
                     {
+                        canvasWidth = probe.TryGetProperty("w", out var wEl) ? Math.Max(1, wEl.GetInt32()) : canvasWidth;
                         var nonZero = probe.TryGetProperty("nonZero", out var nz) ? nz.GetInt32() : 0;
                         if (nonZero > 5) canvasNonBlank = true;
                         var hStr = probe.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? string.Empty : string.Empty;
                         if (!string.IsNullOrEmpty(hStr)) hashes.Add(hStr);
+                        var fgCount = probe.TryGetProperty("fgCount", out var fgEl) ? fgEl.GetInt32() : 0;
+                        if (fgCount > 0 && probe.TryGetProperty("meanX", out var mxEl))
+                        {
+                            var meanX = mxEl.GetDouble();
+                            minMeanX = Math.Min(minMeanX, meanX);
+                            maxMeanX = Math.Max(maxMeanX, meanX);
+                            zones.Add((int)Math.Floor((5.0 * meanX) / canvasWidth));
+                        }
                         if (probe.TryGetProperty("texts", out var txEl) && txEl.ValueKind == JsonValueKind.Array)
                         {
                             statusDrawCount = Math.Max(statusDrawCount, txEl.GetArrayLength());
@@ -741,7 +790,8 @@ public static partial class OneShotEvaluator
                     previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
                 }
 
-                framesChanged = hashes.Count >= 2;
+                var spanX = maxMeanX > minMeanX ? maxMeanX - minMeanX : 0.0;
+                framesChanged = hashes.Count >= 2 && (spanX >= canvasWidth * 0.08 || zones.Count >= 2);
                 runtimeErrors.AddRange(session.UncaughtExceptions);
                 runtimeErrors.AddRange(session.ConsoleErrors);
                 unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
@@ -770,7 +820,7 @@ public static partial class OneShotEvaluator
                     : (browserOk && canvasNonBlank ? 5_000L : 0L),
                 $"canvasNonBlank={canvasNonBlank}, framesChanged={framesChanged}, shapes={hasColorsAndShapes}"),
             MakeCheck(task, "state_hud_and_auto_reset",
-                (statusDrawCount >= 2 || Regex.IsMatch(trimmed, @"Status", RegexOptions.IgnoreCase))
+                (statusDrawCount >= 2 || (string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath) && Regex.IsMatch(trimmed, @"Status", RegexOptions.IgnoreCase)))
                 && Regex.IsMatch(trimmed, @"3000|reset", RegexOptions.IgnoreCase)
                     ? 10_000L
                     : 0L,
@@ -811,6 +861,8 @@ public static partial class OneShotEvaluator
         var slide10BudgetValid = false;
         var allHeadlinesWithin14 = false;
         var allNotes75To95Wir = false;
+        var headlinesOkCount = 0;
+        var notesOkCount = 0;
         var buzzwordViolations = new List<string>();
         var runtimeErrors = new List<string>();
         var unexpectedNetwork = new List<string>();
@@ -878,9 +930,10 @@ public static partial class OneShotEvaluator
                 notesDrawerOk = noteDrawerProbe.ValueKind == JsonValueKind.True;
 
                 // Walk all 12 slides capturing headline, svg/canvas count, slide text, and speaker notes!
-                var headlinesOkCount = 0;
-                var notesOkCount = 0;
+                headlinesOkCount = 0;
+                notesOkCount = 0;
                 var svgSlidesCount = 0;
+                var richSvgSlidesCount = 0;
                 var slide6Interactive = false;
                 var slide8Interactive = false;
 
@@ -905,6 +958,9 @@ public static partial class OneShotEvaluator
                         const h = active.querySelector('h1, h2, .slide-title');
                         const headline = h ? (h.innerText || h.textContent || '').trim() : '';
                         const hasGraphic = active.querySelectorAll('svg, canvas').length > 0;
+                        const hasRichGraphic = [...active.querySelectorAll('svg')].some(s => s.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse').length >= 3)
+                            || [...active.querySelectorAll('canvas')].some(c => c.width >= 80 && c.height >= 40);
+                        const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
                         const slideText = (active.innerText || active.textContent || '').trim();
 
                         const drawer = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
@@ -919,15 +975,19 @@ public static partial class OneShotEvaluator
                             cloned.querySelectorAll('.word-count, #note-word-count, header, h3, button').forEach(x => x.remove());
                             noteText = cloned.innerText || cloned.textContent || '';
                         }
-                        return { headline, hasGraphic, slideText, noteText: noteText.trim() };
+                        return { headline, hasGraphic, hasRichGraphic, noOverflow, slideText, noteText: noteText.trim() };
                     })()", ct).ConfigureAwait(false);
 
                     var headline = slideSnapshot.TryGetProperty("headline", out var hl) ? hl.GetString() ?? string.Empty : string.Empty;
                     var hasGraphic = slideSnapshot.TryGetProperty("hasGraphic", out var hg) && hg.GetBoolean();
+                    var hasRichGraphic = slideSnapshot.TryGetProperty("hasRichGraphic", out var hrg) && hrg.GetBoolean();
+                    var slideNoOverflow = !slideSnapshot.TryGetProperty("noOverflow", out var so) || so.GetBoolean();
+                    if (!slideNoOverflow) noDesktopOverflow = false;
                     var slideText = slideSnapshot.TryGetProperty("slideText", out var st) ? st.GetString() ?? string.Empty : string.Empty;
                     var noteText = slideSnapshot.TryGetProperty("noteText", out var nt) ? nt.GetString() ?? string.Empty : string.Empty;
 
                     if (hasGraphic) svgSlidesCount++;
+                    if (hasRichGraphic) richSvgSlidesCount++;
                     var hlWords = CountWords(headline);
                     if (!string.IsNullOrWhiteSpace(headline) && hlWords > 0 && hlWords <= 14)
                     {
@@ -988,7 +1048,7 @@ public static partial class OneShotEvaluator
                     }
                 }
 
-                all12HaveSvgOrCanvas = svgSlidesCount == 12;
+                all12HaveSvgOrCanvas = svgSlidesCount == 12 && richSvgSlidesCount >= 8;
                 allHeadlinesWithin14 = headlinesOkCount == 12;
                 allNotes75To95Wir = notesOkCount == 12;
                 interactiveControlsOk = slide6Interactive && slide8Interactive && hasRisk03 && slide10BudgetValid;
@@ -1029,8 +1089,8 @@ public static partial class OneShotEvaluator
             MakeCheck(task, "strict_speaker_notes_and_headline_limits",
                 allHeadlinesWithin14 && allNotes75To95Wir
                     ? 10_000L
-                    : (allHeadlinesWithin14 || allNotes75To95Wir ? 5_000L : 0L),
-                $"headlines<=14={allHeadlinesWithin14}, notes75..95Wir={allNotes75To95Wir}"),
+                    : ScoreFraction(4_000L, headlinesOkCount + notesOkCount, 24),
+                $"headlines<=14={headlinesOkCount}/12, notes75..95Wir={notesOkCount}/12"),
             MakeCheck(task, "tonal_discipline_and_zero_buzzwords",
                 buzzwordViolations.Count == 0 && browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
                 $"buzzwords=[{string.Join(",", buzzwordViolations.Distinct())}], runtimeErrors={runtimeErrors.Count}")
@@ -1051,7 +1111,8 @@ public static partial class OneShotEvaluator
         var trimmed = html.Trim();
         var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
         var hasCanvas = trimmed.Contains("<canvas", StringComparison.OrdinalIgnoreCase);
-        var hasWebAudio = trimmed.Contains("AudioContext", StringComparison.Ordinal) || trimmed.Contains("webkitAudioContext", StringComparison.Ordinal);
+        var hasWebAudio = (trimmed.Contains("AudioContext", StringComparison.Ordinal) || trimmed.Contains("webkitAudioContext", StringComparison.Ordinal))
+            && (trimmed.Contains("createOscillator", StringComparison.Ordinal) || trimmed.Contains("createBufferSource", StringComparison.Ordinal));
         var hasForbiddenFw = ContainsForbiddenFramework(trimmed);
         var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: false);
         var hasTodo = TodoStubRegex().IsMatch(trimmed);
@@ -1100,7 +1161,7 @@ public static partial class OneShotEvaluator
                 await Task.Delay(500, ct).ConfigureAwait(false);
 
                 var hash2 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
-                framesProgressed = hash1.Hash != hash2.Hash || hash2.NonZero >= 1;
+                framesProgressed = hash1.Hash != hash2.Hash && hash2.NonZero >= 1;
 
                 if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
                 {
@@ -1150,21 +1211,23 @@ public static partial class OneShotEvaluator
     {
         var hasForbiddenHeader = ForbiddenCppHeaders.Any(h => cppSource.Contains(h, StringComparison.OrdinalIgnoreCase));
         var hasTodo = TodoStubRegex().IsMatch(cppSource);
-        var has3dMath = cppSource.Contains("Vec3", StringComparison.Ordinal)
-            && cppSource.Contains("Mat4", StringComparison.Ordinal)
-            && cppSource.Contains("Quat", StringComparison.OrdinalIgnoreCase);
-        var hasFixedPhysics = Regex.IsMatch(cppSource, @"120|240|fixed", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"ollie", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"quarter|ramp", RegexOptions.IgnoreCase);
-        var hasRagdollGore = Regex.IsMatch(cppSource, @"ragdoll", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"blood|decal", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"sever|fracture|joint", RegexOptions.IgnoreCase);
-        var hasWorldAudio = Regex.IsMatch(cppSource, @"waveOut|PlaySound|PCM", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"rail|pigeon|taxi|truck|pedestrian", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"font", RegexOptions.IgnoreCase);
-        var hasControlsScoringReplay = Regex.IsMatch(cppSource, @"replay", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"camera", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(cppSource, @"combo", RegexOptions.IgnoreCase);
+        var codeNoComments = Regex.Replace(cppSource, @"//[^\r\n]*|/\*[\s\S]*?\*/", " ");
+        var has3dMath = codeNoComments.Contains("Vec3", StringComparison.Ordinal)
+            && codeNoComments.Contains("Mat4", StringComparison.Ordinal)
+            && codeNoComments.Contains("Quat", StringComparison.OrdinalIgnoreCase);
+        var hasFixedPhysics = Regex.IsMatch(codeNoComments, @"120|240|fixed", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"ollie", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"quarter|ramp", RegexOptions.IgnoreCase);
+        var hasRagdollGore = Regex.IsMatch(codeNoComments, @"ragdoll", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"blood|decal", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"sever|fracture|joint", RegexOptions.IgnoreCase);
+        var hasWorldAudio = Regex.IsMatch(codeNoComments, @"waveOut|PlaySound|PCM", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"rail|pigeon|taxi|truck|pedestrian", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"font", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"glClear|glBegin|SwapBuffers|wglCreateContext", RegexOptions.IgnoreCase);
+        var hasControlsScoringReplay = Regex.IsMatch(codeNoComments, @"replay", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"camera", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(codeNoComments, @"combo", RegexOptions.IgnoreCase);
 
         var compiled = false;
         var smokeAlive = false;
@@ -1352,9 +1415,9 @@ public static partial class OneShotEvaluator
         var codeStr = combinedCode.ToString();
         var separatedModules = indexPath is not null && jsFiles.Count >= 3 && cssFiles.Count >= 1;
 
-        // Run dependency-free Node logic tests if present in the bundle.
+        // Run dependency-free Node logic tests (must include at least 1 real passing test file).
         var testFiles = jsFiles.Where(f => Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase)).ToList();
-        var testsPassed = testFiles.Count == 0;
+        var testsPassed = false;
         if (testFiles.Count > 0 && !string.IsNullOrWhiteSpace(toolchain.NodePath))
         {
             testsPassed = true;
@@ -1413,7 +1476,8 @@ public static partial class OneShotEvaluator
             }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
         }
 
-        var hasContextMenuBlock = codeStr.Contains("contextmenu", StringComparison.OrdinalIgnoreCase);
+        var hasContextMenuBlock = codeStr.Contains("contextmenu", StringComparison.OrdinalIgnoreCase)
+            && codeStr.Contains("requestAnimationFrame", StringComparison.Ordinal);
         var hasLightingAndParticles = Regex.IsMatch(codeStr, @"radialGradient|shadow|particle|light", RegexOptions.IgnoreCase);
         var hasTownEconomyQuests = Regex.IsMatch(codeStr, @"chest|truhe", RegexOptions.IgnoreCase)
             && Regex.IsMatch(codeStr, @"merchant|shop|vendor|händler", RegexOptions.IgnoreCase)
