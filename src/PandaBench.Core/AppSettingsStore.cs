@@ -34,6 +34,7 @@ public sealed class AppSettings
     public string? AutoTunerUrl { get; init; }
     public string? AutoTunerToken { get; init; }
     public string? LastSelectedModel { get; init; }
+    public Dictionary<string, double>? OverviewColumnWidths { get; init; }
 }
 
 /// <summary>
@@ -101,7 +102,8 @@ public sealed class AppSettingsStore
                 ServerApiKey = string.IsNullOrWhiteSpace(settings.ServerApiKey) ? null : settings.ServerApiKey.Trim(),
                 AutoTunerUrl = string.IsNullOrWhiteSpace(settings.AutoTunerUrl) ? null : settings.AutoTunerUrl.Trim(),
                 AutoTunerToken = string.IsNullOrWhiteSpace(settings.AutoTunerToken) ? null : settings.AutoTunerToken.Trim(),
-                LastSelectedModel = string.IsNullOrWhiteSpace(settings.LastSelectedModel) ? null : settings.LastSelectedModel.Trim()
+                LastSelectedModel = string.IsNullOrWhiteSpace(settings.LastSelectedModel) ? null : settings.LastSelectedModel.Trim(),
+                OverviewColumnWidths = NormalizeColumnWidths(settings.OverviewColumnWidths)
             };
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
@@ -196,5 +198,26 @@ public sealed class AppSettingsStore
         }
 
         return unique.Count > 0 ? string.Join(",", unique) : null;
+    }
+
+    private static Dictionary<string, double>? NormalizeColumnWidths(Dictionary<string, double>? widths)
+    {
+        if (widths is null || widths.Count == 0)
+        {
+            return null;
+        }
+
+        var normalized = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (key, value) in widths)
+        {
+            if (string.IsNullOrWhiteSpace(key) || !double.IsFinite(value) || value < 40.0 || value > 2400.0)
+            {
+                continue;
+            }
+
+            normalized[key.Trim()] = Math.Round(value, 1);
+        }
+
+        return normalized.Count > 0 ? normalized : null;
     }
 }

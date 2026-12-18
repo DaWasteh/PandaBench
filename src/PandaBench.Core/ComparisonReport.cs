@@ -179,7 +179,7 @@ public sealed record ReasoningScalingCohort
 /// </summary>
 public static class ComparisonReport
 {
-    private static readonly int[] CanonicalRulerTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288];
+    private static readonly int[] CanonicalRulerTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288, 786_432, 1_048_576];
 
     public static ComparisonGroupBy ChooseDefaultGroupBy(IReadOnlyList<ArchivedRunRecord> records)
     {
@@ -279,12 +279,24 @@ public static class ComparisonReport
             var s256 = rulerTiers.GetValueOrDefault(262_144);
             var s420 = rulerTiers.GetValueOrDefault(430_080);
             var s512 = rulerTiers.GetValueOrDefault(524_288);
+            var s768 = rulerTiers.GetValueOrDefault(786_432);
+            var s1024 = rulerTiers.GetValueOrDefault(1_048_576);
+            var has768 = sourceRuns.Any(r => r.RulerDiagnostics?.Tiers.Any(t => t.TierTokens == 786_432) == true);
+            var has1024 = sourceRuns.Any(r => r.RulerDiagnostics?.Tiers.Any(t => t.TierTokens == 1_048_576) == true);
 
             var effCtxK = sourceRuns.Any(r => r.RulerDiagnostics is not null)
-                ? ScoringKernel.EffectiveContextK6(s32, s64, s128, s256, s420, s512)
+                ? ((has768 && has1024)
+                    ? ScoringKernel.EffectiveContextK8(s32, s64, s128, s256, s420, s512, s768, s1024)
+                    : has1024
+                        ? ScoringKernel.EffectiveContextK7(s32, s64, s128, s256, s420, s512, s1024)
+                        : ScoringKernel.EffectiveContextK6(s32, s64, s128, s256, s420, s512))
                 : 0;
             var kneeK = sourceRuns.Any(r => r.RulerDiagnostics is not null)
-                ? ScoringKernel.DegradationKneeK6(s32, s64, s128, s256, s420, s512)
+                ? ((has768 && has1024)
+                    ? ScoringKernel.DegradationKneeK8(s32, s64, s128, s256, s420, s512, s768, s1024)
+                    : has1024
+                        ? ScoringKernel.DegradationKneeK7(s32, s64, s128, s256, s420, s512, s1024)
+                        : ScoringKernel.DegradationKneeK6(s32, s64, s128, s256, s420, s512))
                 : 0;
 
             var meanThinkTok = AggregateLong(sourceRuns.Select(r => r.ReasoningAnalytics.MeanThinkingTokensPerItem).ToList(), aggregateMode);

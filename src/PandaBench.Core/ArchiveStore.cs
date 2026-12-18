@@ -270,13 +270,10 @@ public static class ArchiveStore
         var fullRoot = Path.GetFullPath(archiveRoot);
         if (Directory.Exists(fullRoot))
         {
-            var reportsDir = Path.Combine(fullRoot, "_reports") + Path.DirectorySeparatorChar;
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             foreach (var file in Directory.EnumerateFiles(fullRoot, "*.json", SearchOption.AllDirectories))
             {
                 var fullFile = Path.GetFullPath(file);
-                if (fullFile.StartsWith(reportsDir, comparison)
-                    || Path.GetFileName(fullFile).Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+                if (IsIgnoredArchiveEntry(fullRoot, fullFile))
                 {
                     continue;
                 }
@@ -365,8 +362,6 @@ public static class ArchiveStore
         }
 
         var fullRoot = Path.GetFullPath(archiveRoot);
-        var reportsDir = Path.Combine(fullRoot, "_reports") + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         var byId = new Dictionary<string, ArchivedRunRecord>(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> files;
@@ -383,8 +378,7 @@ public static class ArchiveStore
         foreach (var file in files)
         {
             var fullFile = Path.GetFullPath(file);
-            if (fullFile.StartsWith(reportsDir, comparison)
-                || Path.GetFileName(fullFile).Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+            if (IsIgnoredArchiveEntry(fullRoot, fullFile))
             {
                 continue;
             }
@@ -417,6 +411,41 @@ public static class ArchiveStore
             .OrderByDescending(r => r.CompletedAt)
             .ThenBy(r => r.RecordId, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static bool IsIgnoredArchiveEntry(string fullRoot, string fullFile)
+    {
+        if (Path.GetFileName(fullFile).Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IsIgnoredArchiveSubdirectory(fullRoot, fullFile);
+    }
+
+    private static bool IsIgnoredArchiveSubdirectory(string fullRoot, string fullFile)
+    {
+        var relDir = Path.GetDirectoryName(Path.GetRelativePath(fullRoot, fullFile));
+        if (string.IsNullOrWhiteSpace(relDir) || relDir == ".")
+        {
+            return false;
+        }
+
+        var segments = relDir.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var seg in segments)
+        {
+            if (seg.StartsWith('_')
+                || seg.Contains("backup", StringComparison.OrdinalIgnoreCase)
+                || seg.Contains("legacy", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static void WriteAtomicUtf8(string destinationPath, string content)

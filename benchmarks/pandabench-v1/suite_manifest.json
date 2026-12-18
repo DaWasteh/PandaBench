@@ -11,7 +11,7 @@
   },
   "weightRatio": "1:1:1:1:1",
   "counts": {
-    "fullTasks": 86,
+    "fullTasks": 94,
     "quickTasks": 40,
     "byPillar": {
       "code_hybrid": {
@@ -19,7 +19,7 @@
         "quick": 6
       },
       "ruler_ctx": {
-        "full": 24,
+        "full": 32,
         "quick": 12,
         "optionalAnchorTasks": 0
       },
@@ -50,8 +50,8 @@
       "id": "ruler_ctx",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/ruler_ctx/ruler_spec.json",
-      "sha256": "8f3f3eae3b3a466ca089eaf79c13301df214e5a90ff3026010c9c815a55d59d3",
-      "fullCount": 24,
+      "sha256": "57939f09c57cf607135530b1198fe36055b6b0a60fdc93461e19ec55237c0346",
+      "fullCount": 32,
       "quickCount": 12,
       "optionalAnchorCount": 0
     },

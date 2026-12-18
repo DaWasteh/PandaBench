@@ -122,9 +122,13 @@ public static partial class OneShotEvaluator
                 ChatMessageInput.User(task.PromptText)
             };
 
+            ChatCompletionResult? completion = null;
+            var cleanOutput = string.Empty;
+            var thinking = string.Empty;
+
             try
             {
-                var completion = await EvaluatorChatSupport.SendWithCrashRecoveryAsync(
+                completion = await EvaluatorChatSupport.SendWithCrashRecoveryAsync(
                     client,
                     endpoint,
                     messages,
@@ -136,8 +140,8 @@ public static partial class OneShotEvaluator
                     cancellationToken,
                     manualAbortToken).ConfigureAwait(false);
 
-                var (cleanOutput, inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(completion.AssistantContent);
-                var thinking = EvaluatorChatSupport.CombineThinking(completion, inlineReasoning);
+                (cleanOutput, var inlineReasoning) = LenientJsonRepair.ExtractInlineThinkBlocks(completion.AssistantContent);
+                thinking = EvaluatorChatSupport.CombineThinking(completion, inlineReasoning);
 
                 OneShotTaskEvaluation eval;
                 if (string.Equals(task.ArtifactType, "multifile_html", StringComparison.OrdinalIgnoreCase))
@@ -170,6 +174,10 @@ public static partial class OneShotEvaluator
                         }
                         else
                         {
+                            if (!string.IsNullOrWhiteSpace(taskSaveDir))
+                            {
+                                PersistPreliminaryArtifact(taskSaveDir, task, null, null);
+                            }
                             eval = await EvaluateExtractedArtifactAsync(task, bundleDir, toolchain, taskSaveDir, cancellationToken).ConfigureAwait(false);
                         }
                     }
@@ -183,9 +191,11 @@ public static partial class OneShotEvaluator
                 }
                 else
                 {
-                    var extracted = string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase)
+                    var isCpp = string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase);
+                    var extracted = isCpp
                         ? ExtractSingleCpp(cleanOutput)
                         : ExtractSingleHtml(cleanOutput);
+                    PersistPreliminaryArtifact(taskSaveDir, task, isCpp ? "skategame.cpp" : "index.html", extracted);
                     eval = await EvaluateExtractedArtifactAsync(task, extracted, toolchain, taskSaveDir, cancellationToken).ConfigureAwait(false);
                 }
 
@@ -250,7 +260,37 @@ public static partial class OneShotEvaluator
             {
                 sw.Stop();
                 taskScores[task.Id] = 0L;
-                var errorItem = new PillarItemResult
+                var errorMessage = completion is not null
+                    ? $"Evaluation failed: {ex.Message}"
+                    : $"Request failed: {ex.Message}";
+                int? pt = null, ct = null;
+                double? pps = null, gps = null, dr = null;
+                var thinkingLoop = false;
+                var truncatedInThinking = false;
+                var errorMetadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["taskId"] = task.Id,
+                    ["artifactType"] = task.ArtifactType,
+                    ["errorStage"] = completion is not null ? "evaluation" : "request"
+                };
+                if (completion is not null)
+                {
+                    EvaluatorChatSupport.ExtractTelemetry(completion, out pt, out ct, out pps, out gps, out dr);
+                    thinkingLoop = EvaluatorChatSupport.IsThinkingLoop(completion, cleanOutput, thinking);
+                    truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(completion, cleanOutput, thinking);
+                    EvaluatorChatSupport.RecordResponseTelemetryMetadata(errorMetadata, completion, thinkingLoop, truncatedInThinking);
+                }
+
+                if (!string.IsNullOrWhiteSpace(taskSaveDir))
+                {
+                    PersistErrorTaskFiles(taskSaveDir, task, errorMessage);
+                    if (!string.IsNullOrWhiteSpace(outputRunDirectory) && Directory.Exists(taskSaveDir))
+                    {
+                        artifacts[task.Id] = OneShotArtifactStore.BuildArtifactRecord(task, outputRunDirectory, taskSaveDir);
+                    }
+                }
+
+                var errorItem = ReasoningAnalyticsCalculator.EnrichItem(new PillarItemResult
                 {
                     ItemId = task.Id,
                     PillarId = PillarId.OneShotRepo,
@@ -261,9 +301,19 @@ public static partial class OneShotEvaluator
                     Passed = false,
                     Status = "Error",
                     DurationMs = sw.ElapsedMilliseconds,
+                    PromptTokens = pt,
+                    CompletionTokens = ct,
+                    ThinkingLoopDetected = thinkingLoop,
+                    TruncatedInThinking = truncatedInThinking,
+                    PrefillTokPerSec = pps,
+                    GenTokPerSec = gps,
+                    DraftAcceptanceRate = dr,
                     RawPrompt = task.PromptText,
-                    VerificationLog = $"Request failed: {ex.Message}"
-                };
+                    RawThinking = thinking,
+                    RawAssistantOutput = completion?.AssistantContent ?? string.Empty,
+                    VerificationLog = errorMessage,
+                    Metadata = errorMetadata
+                });
                 items.Add(errorItem);
                 itemCompleted?.Invoke(errorItem);
             }
@@ -511,64 +561,20 @@ public static partial class OneShotEvaluator
 
         if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
-            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            try
             {
-                await session.AddInitScriptAsync("window.__alertCalled = false; window.alert = function() { window.__alertCalled = true; };", ct).ConfigureAwait(false);
-                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-                await Task.Delay(400, ct).ConfigureAwait(false);
-
-                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
                 {
-                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
-                }
+                    await session.AddInitScriptAsync("window.__alertCalled = false; window.alert = function() { window.__alertCalled = true; };", ct).ConfigureAwait(false);
+                    await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                    await Task.Delay(400, ct).ConfigureAwait(false);
 
-                var initState = await session.EvaluateJsonAsync(@"(() => {
-                    const isNavAnchor = el => el.tagName === 'A'
-                        && /^#/.test((el.getAttribute('href') || '').trim())
-                        && !el.hasAttribute('onclick');
-                    const buttonSignal = el => [
-                        el.textContent,
-                        el.className,
-                        el.id,
-                        el.getAttribute('title'),
-                        el.getAttribute('aria-label'),
-                        el.getAttribute('onclick')
-                    ].filter(Boolean).join(' ');
-                    const adoptPattern = /adopt|k[aä]tzchen\s*holen|katze\s*holen|jetzt\s*holen|portal\s*[oö]ffnen|mitnehmen/i;
-                    const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
-                    const matches = btns.filter(b => adoptPattern.test(buttonSignal(b)));
-                    const nonNav = matches.filter(b => !isNavAnchor(b));
-                    const effective = nonNav.length > 0 ? nonNav : matches;
-                    const cards = document.querySelectorAll('.card, .cat-card, article, [data-cat], .profile').length;
-                    const cardTitles = new Set([...document.querySelectorAll('h2, h3, .card-title, .cat-name')].map(e => (e.innerText || '').trim()).filter(Boolean));
-                    const svgs = document.querySelectorAll('svg').length;
-                    const svgPrimitives = document.querySelectorAll('svg path, svg circle, svg rect, svg ellipse, svg polygon, svg polyline, svg line').length;
-                    const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
-                    const bg = getComputedStyle(document.body).backgroundColor || '';
-                    const styledBg = bg !== '' && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'rgb(255, 255, 255)';
-                    return {
-                        adoptCount: effective.length,
-                        totalMatchCount: matches.length,
-                        cards,
-                        distinctHeadings: cardTitles.size,
-                        svgs,
-                        svgPrimitives,
-                        noOverflow,
-                        styledBg
-                    };
-                })()", ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                    }
 
-                adoptButtonsCount = initState.TryGetProperty("adoptCount", out var ac) ? ac.GetInt32() : 0;
-                distinctHeadingsCount = initState.TryGetProperty("distinctHeadings", out var dh) ? dh.GetInt32() : 0;
-                svgCount = initState.TryGetProperty("svgs", out var sc) ? sc.GetInt32() : 0;
-                svgPrimitivesCount = initState.TryGetProperty("svgPrimitives", out var sp) ? sp.GetInt32() : 0;
-                noOverflow = initState.TryGetProperty("noOverflow", out var noEl) && noEl.GetBoolean();
-                styledBg = initState.TryGetProperty("styledBg", out var sbEl) && sbEl.GetBoolean();
-                var totalMatchCount = initState.TryGetProperty("totalMatchCount", out var tmc) ? tmc.GetInt32() : adoptButtonsCount;
-
-                if (totalMatchCount > 0)
-                {
-                    var clickHelperJs = @"((candidateIndex) => {
+                    var initState = await session.EvaluateJsonAsync(@"(() => {
                         const isNavAnchor = el => el.tagName === 'A'
                             && /^#/.test((el.getAttribute('href') || '').trim())
                             && !el.hasAttribute('onclick');
@@ -583,63 +589,114 @@ public static partial class OneShotEvaluator
                         const adoptPattern = /adopt|k[aä]tzchen\s*holen|katze\s*holen|jetzt\s*holen|portal\s*[oö]ffnen|mitnehmen/i;
                         const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
                         const matches = btns.filter(b => adoptPattern.test(buttonSignal(b)));
-                        matches.sort((a, b) => (isNavAnchor(a) ? 1 : 0) - (isNavAnchor(b) ? 1 : 0));
-                        const target = matches[candidateIndex];
-                        if (target) { target.click(); return true; }
-                        return false;
-                    })";
+                        const nonNav = matches.filter(b => !isNavAnchor(b));
+                        const effective = nonNav.length > 0 ? nonNav : matches;
+                        const cards = document.querySelectorAll('.card, .cat-card, article, [data-cat], .profile').length;
+                        const cardTitles = new Set([...document.querySelectorAll('h2, h3, .card-title, .cat-name')].map(e => (e.innerText || '').trim()).filter(Boolean));
+                        const svgs = document.querySelectorAll('svg').length;
+                        const svgPrimitives = document.querySelectorAll('svg path, svg circle, svg rect, svg ellipse, svg polygon, svg polyline, svg line').length;
+                        const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
+                        const bg = getComputedStyle(document.body).backgroundColor || '';
+                        const styledBg = bg !== '' && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'rgb(255, 255, 255)';
+                        return {
+                            adoptCount: effective.length,
+                            totalMatchCount: matches.length,
+                            cards,
+                            distinctHeadings: cardTitles.size,
+                            svgs,
+                            svgPrimitives,
+                            noOverflow,
+                            styledBg
+                        };
+                    })()", ct).ConfigureAwait(false);
 
-                    await session.EvaluateJsonAsync($"{clickHelperJs}(0)", ct).ConfigureAwait(false);
-                    var nextCandidateIdx = 1;
+                    adoptButtonsCount = initState.TryGetProperty("adoptCount", out var ac) ? ac.GetInt32() : 0;
+                    distinctHeadingsCount = initState.TryGetProperty("distinctHeadings", out var dh) ? dh.GetInt32() : 0;
+                    svgCount = initState.TryGetProperty("svgs", out var sc) ? sc.GetInt32() : 0;
+                    svgPrimitivesCount = initState.TryGetProperty("svgPrimitives", out var sp) ? sp.GetInt32() : 0;
+                    noOverflow = initState.TryGetProperty("noOverflow", out var noEl) && noEl.GetBoolean();
+                    styledBg = initState.TryGetProperty("styledBg", out var sbEl) && sbEl.GetBoolean();
+                    var totalMatchCount = initState.TryGetProperty("totalMatchCount", out var tmc) ? tmc.GetInt32() : adoptButtonsCount;
 
-                    // Poll up to 7 seconds for modal + 100% completion.
-                    for (var poll = 0; poll < 28; poll++)
+                    if (totalMatchCount > 0)
                     {
-                        await Task.Delay(250, ct).ConfigureAwait(false);
-                        var modalState = await session.EvaluateJsonAsync(@"(() => {
-                            const modals = [...document.querySelectorAll('[role=""dialog""], .modal, #modal, .overlay, [class*=""modal""], [id*=""modal""]')];
-                            const visibleModals = modals.filter(m => {
-                                const st = getComputedStyle(m);
-                                return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && m.getBoundingClientRect().height > 20;
-                            });
-                            const visibleModal = visibleModals.length > 0;
-                            const modalText = visibleModals.map(m => m.innerText || '').join('\n');
-                            const hasPct100 = /100\s*%/.test(modalText);
-                            const bars = [...document.querySelectorAll('[class*=""progress""], progress, [role=""progressbar""]')];
-                            const barFull = bars.some(b => {
-                                if (b.tagName === 'PROGRESS') return b.value >= (b.max || 100);
-                                const w = b.style?.width || '';
-                                return w === '100%';
-                            });
-                            const successWords = /(abgeschlossen|erfolgreich|willkommen|adoptiert|angekommen|bereit|portal ge|fertig|dimension.*erfolg)/i.test(modalText || (visibleModal ? (document.body.innerText || '') : ''));
-                            return { visibleModal, hasPct100, barFull, successWords, alertCalled: !!window.__alertCalled };
-                        })()", ct).ConfigureAwait(false);
+                        var clickHelperJs = @"((candidateIndex) => {
+                            const isNavAnchor = el => el.tagName === 'A'
+                                && /^#/.test((el.getAttribute('href') || '').trim())
+                                && !el.hasAttribute('onclick');
+                            const buttonSignal = el => [
+                                el.textContent,
+                                el.className,
+                                el.id,
+                                el.getAttribute('title'),
+                                el.getAttribute('aria-label'),
+                                el.getAttribute('onclick')
+                            ].filter(Boolean).join(' ');
+                            const adoptPattern = /adopt|k[aä]tzchen\s*holen|katze\s*holen|jetzt\s*holen|portal\s*[oö]ffnen|mitnehmen/i;
+                            const btns = [...document.querySelectorAll('button, a, [role=""button""]')];
+                            const matches = btns.filter(b => adoptPattern.test(buttonSignal(b)));
+                            matches.sort((a, b) => (isNavAnchor(a) ? 1 : 0) - (isNavAnchor(b) ? 1 : 0));
+                            const target = matches[candidateIndex];
+                            if (target) { target.click(); return true; }
+                            return false;
+                        })";
 
-                        if (modalState.TryGetProperty("visibleModal", out var vm) && vm.GetBoolean()) modalOpened = true;
-                        if (!modalOpened && poll is 3 or 7 && nextCandidateIdx < totalMatchCount)
+                        await session.EvaluateJsonAsync($"{clickHelperJs}(0)", ct).ConfigureAwait(false);
+                        var nextCandidateIdx = 1;
+
+                        // Poll up to 7 seconds for modal + 100% completion.
+                        for (var poll = 0; poll < 28; poll++)
                         {
-                            await session.EvaluateJsonAsync($"{clickHelperJs}({nextCandidateIdx})", ct).ConfigureAwait(false);
-                            nextCandidateIdx++;
-                        }
+                            await Task.Delay(250, ct).ConfigureAwait(false);
+                            var modalState = await session.EvaluateJsonAsync(@"(() => {
+                                const modals = [...document.querySelectorAll('[role=""dialog""], .modal, #modal, .overlay, [class*=""modal""], [id*=""modal""]')];
+                                const visibleModals = modals.filter(m => {
+                                    const st = getComputedStyle(m);
+                                    return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0' && m.getBoundingClientRect().height > 20;
+                                });
+                                const visibleModal = visibleModals.length > 0;
+                                const modalText = visibleModals.map(m => m.innerText || '').join('\n');
+                                const hasPct100 = /100\s*%/.test(modalText);
+                                const bars = [...document.querySelectorAll('[class*=""progress""], progress, [role=""progressbar""]')];
+                                const barFull = bars.some(b => {
+                                    if (b.tagName === 'PROGRESS') return b.value >= (b.max || 100);
+                                    const w = b.style?.width || '';
+                                    return w === '100%';
+                                });
+                                const successWords = /(abgeschlossen|erfolgreich|willkommen|adoptiert|angekommen|bereit|portal ge|fertig|dimension.*erfolg)/i.test(modalText || (visibleModal ? (document.body.innerText || '') : ''));
+                                return { visibleModal, hasPct100, barFull, successWords, alertCalled: !!window.__alertCalled };
+                            })()", ct).ConfigureAwait(false);
 
-                        if (modalOpened
-                            && ((modalState.TryGetProperty("hasPct100", out var hp) && hp.GetBoolean())
-                                || (modalState.TryGetProperty("barFull", out var bf) && bf.GetBoolean())
-                                || (modalState.TryGetProperty("successWords", out var sw) && sw.GetBoolean())))
-                        {
-                            reached100 = true;
-                        }
+                            if (modalState.TryGetProperty("visibleModal", out var vm) && vm.GetBoolean()) modalOpened = true;
+                            if (!modalOpened && poll is 3 or 7 && nextCandidateIdx < totalMatchCount)
+                            {
+                                await session.EvaluateJsonAsync($"{clickHelperJs}({nextCandidateIdx})", ct).ConfigureAwait(false);
+                                nextCandidateIdx++;
+                            }
 
-                        if (modalState.TryGetProperty("alertCalled", out var al) && al.GetBoolean()) alertTriggered = true;
-                        if (modalOpened && reached100) break;
+                            if (modalOpened
+                                && ((modalState.TryGetProperty("hasPct100", out var hp) && hp.GetBoolean())
+                                    || (modalState.TryGetProperty("barFull", out var bf) && bf.GetBoolean())
+                                    || (modalState.TryGetProperty("successWords", out var sw) && sw.GetBoolean())))
+                            {
+                                reached100 = true;
+                            }
+
+                            if (modalState.TryGetProperty("alertCalled", out var al) && al.GetBoolean()) alertTriggered = true;
+                            if (modalOpened && reached100) break;
+                        }
                     }
-                }
 
-                runtimeErrors.AddRange(session.UncaughtExceptions);
-                runtimeErrors.AddRange(session.ConsoleErrors);
-                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: true));
-                browserOk = true;
-            }, ct).ConfigureAwait(false);
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: true));
+                    browserOk = true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
         }
 
         var negViolated = hasForbiddenFw || hasAlert || alertTriggered || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0 || hasTodo;
@@ -701,102 +758,151 @@ public static partial class OneShotEvaluator
         var unexpectedNetwork = new List<string>();
         byte[]? previewPng = null;
 
+        var diffFrames = 0;
         if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
-            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            try
             {
-                await session.AddInitScriptAsync(@"(() => {
-                    window.__drawnTexts = [];
-                    const orig = CanvasRenderingContext2D.prototype.fillText;
-                    CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
-                        if (typeof text === 'string' && text.trim().length > 2 && window.__drawnTexts.length < 300) {
-                            const t = text.trim();
-                            if (window.__drawnTexts[window.__drawnTexts.length - 1] !== t) {
-                                window.__drawnTexts.push(t);
-                            }
-                        }
-                        return orig.apply(this, [text, ...rest]);
-                    };
-                })()", ct).ConfigureAwait(false);
-
-                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-
-                var hashes = new HashSet<string>(StringComparer.Ordinal);
-                var zones = new HashSet<int>();
-                var minMeanX = double.MaxValue;
-                var maxMeanX = double.MinValue;
-                var canvasWidth = 960;
-
-                for (var sample = 0; sample < 5; sample++)
+                await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
                 {
-                    await Task.Delay(sample == 0 ? 250 : 650, ct).ConfigureAwait(false);
-                    var probe = await session.EvaluateJsonAsync(@"(() => {
-                        const c = document.querySelector('canvas');
-                        if (!c) return { ok: false };
-                        const w = c.width, h = c.height;
-                        let nonZero = 0, hash = 2166136261, sumX = 0, fgCount = 0;
-                        try {
-                            const ctx = c.getContext('2d');
-                            const data = ctx.getImageData(0, 0, w, h).data;
-                            const bgIdx = ((2 * w) + 2) * 4;
-                            const bgR = data[bgIdx] || 0, bgG = data[bgIdx + 1] || 0, bgB = data[bgIdx + 2] || 0;
-                            for (let py = 0; py < h; py += 6) {
-                                for (let px = 0; px < w; px += 6) {
-                                    const i = (py * w + px) * 4;
-                                    const r = data[i], g = data[i+1], b = data[i+2];
-                                    const pix = (r << 16) | (g << 8) | b;
-                                    if (pix !== 0) nonZero++;
-                                    hash = Math.imul(hash ^ pix, 16777619) >>> 0;
-                                    if (Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB) > 28) {
-                                        sumX += px;
-                                        fgCount++;
-                                    }
+                    await session.AddInitScriptAsync(@"(() => {
+                        window.__drawnTexts = [];
+                        const orig = CanvasRenderingContext2D.prototype.fillText;
+                        CanvasRenderingContext2D.prototype.fillText = function(text, ...rest) {
+                            if (typeof text === 'string' && text.trim().length > 2 && window.__drawnTexts.length < 300) {
+                                const t = text.trim();
+                                if (window.__drawnTexts[window.__drawnTexts.length - 1] !== t) {
+                                    window.__drawnTexts.push(t);
                                 }
                             }
-                        } catch { return { ok: true, w, h, nonZero: 100, hash: 'tainted', meanX: 0, fgCount: 0, texts: window.__drawnTexts || [] }; }
-                        const meanX = fgCount > 0 ? sumX / fgCount : w * 0.5;
-                        return { ok: true, w, h, nonZero, hash: String(hash), meanX, fgCount, texts: window.__drawnTexts || [] };
+                            return orig.apply(this, [text, ...rest]);
+                        };
                     })()", ct).ConfigureAwait(false);
 
-                    if (probe.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
+                    await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+
+                    var hashes = new HashSet<string>(StringComparer.Ordinal);
+                    var zones = new HashSet<int>();
+                    var minMeanX = double.MaxValue;
+                    var maxMeanX = double.MinValue;
+                    var canvasWidth = 960;
+                    var canvasHeight = 640;
+                    var motionMinX = double.MaxValue;
+                    var motionMaxX = double.MinValue;
+                    var motionMinY = double.MaxValue;
+                    var motionMaxY = double.MinValue;
+
+                    for (var sample = 0; sample < 5; sample++)
                     {
-                        canvasWidth = probe.TryGetProperty("w", out var wEl) ? Math.Max(1, wEl.GetInt32()) : canvasWidth;
-                        var nonZero = probe.TryGetProperty("nonZero", out var nz) ? nz.GetInt32() : 0;
-                        if (nonZero > 5) canvasNonBlank = true;
-                        var hStr = probe.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? string.Empty : string.Empty;
-                        if (!string.IsNullOrEmpty(hStr)) hashes.Add(hStr);
-                        var fgCount = probe.TryGetProperty("fgCount", out var fgEl) ? fgEl.GetInt32() : 0;
-                        if (fgCount > 0 && probe.TryGetProperty("meanX", out var mxEl))
+                        await Task.Delay(sample == 0 ? 250 : 650, ct).ConfigureAwait(false);
+                        var probe = await session.EvaluateJsonAsync(@"(() => {
+                            const c = document.querySelector('canvas');
+                            if (!c) return { ok: false };
+                            const w = c.width, h = c.height;
+                            let nonZero = 0, hash = 2166136261, sumX = 0, fgCount = 0;
+                            let diffPixels = 0, diffMinX = w, diffMaxX = 0, diffMinY = h, diffMaxY = 0;
+                            const grid = [];
+                            const prev = Array.isArray(window.__pbPrevGrid) ? window.__pbPrevGrid : null;
+                            let gIdx = 0;
+                            try {
+                                const ctx = c.getContext('2d');
+                                const data = ctx.getImageData(0, 0, w, h).data;
+                                const bgIdx = ((2 * w) + 2) * 4;
+                                const bgR = data[bgIdx] || 0, bgG = data[bgIdx + 1] || 0, bgB = data[bgIdx + 2] || 0;
+                                for (let py = 0; py < h; py += 6) {
+                                    for (let px = 0; px < w; px += 6) {
+                                        const i = (py * w + px) * 4;
+                                        const r = data[i], g = data[i+1], b = data[i+2];
+                                        const pix = (r << 16) | (g << 8) | b;
+                                        grid.push(pix);
+                                        if (prev && gIdx < prev.length) {
+                                            const pv = prev[gIdx];
+                                            const pr = (pv >>> 16) & 255, pg = (pv >>> 8) & 255, pb = pv & 255;
+                                            if (Math.abs(r - pr) + Math.abs(g - pg) + Math.abs(b - pb) > 24) {
+                                                diffPixels++;
+                                                if (px < diffMinX) diffMinX = px;
+                                                if (px > diffMaxX) diffMaxX = px;
+                                                if (py < diffMinY) diffMinY = py;
+                                                if (py > diffMaxY) diffMaxY = py;
+                                            }
+                                        }
+                                        gIdx++;
+                                        if (pix !== 0) nonZero++;
+                                        hash = Math.imul(hash ^ pix, 16777619) >>> 0;
+                                        if (Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB) > 28) {
+                                            sumX += px;
+                                            fgCount++;
+                                        }
+                                    }
+                                }
+                            } catch {
+                                return { ok: true, w, h, nonZero: 100, hash: 'tainted', meanX: 0, fgCount: 0, diffPixels: 0, diffMinX: 0, diffMaxX: 0, diffMinY: 0, diffMaxY: 0, texts: window.__drawnTexts || [] };
+                            }
+                            window.__pbPrevGrid = grid;
+                            const meanX = fgCount > 0 ? sumX / fgCount : w * 0.5;
+                            return { ok: true, w, h, nonZero, hash: String(hash), meanX, fgCount, diffPixels, diffMinX: diffPixels > 0 ? diffMinX : 0, diffMaxX: diffPixels > 0 ? diffMaxX : 0, diffMinY: diffPixels > 0 ? diffMinY : 0, diffMaxY: diffPixels > 0 ? diffMaxY : 0, texts: window.__drawnTexts || [] };
+                        })()", ct).ConfigureAwait(false);
+
+                        if (probe.TryGetProperty("ok", out var okEl) && okEl.GetBoolean())
                         {
-                            var meanX = mxEl.GetDouble();
-                            minMeanX = Math.Min(minMeanX, meanX);
-                            maxMeanX = Math.Max(maxMeanX, meanX);
-                            zones.Add((int)Math.Floor((5.0 * meanX) / canvasWidth));
+                            canvasWidth = probe.TryGetProperty("w", out var wEl) ? Math.Max(1, wEl.GetInt32()) : canvasWidth;
+                            canvasHeight = probe.TryGetProperty("h", out var hEl2) ? Math.Max(1, hEl2.GetInt32()) : canvasHeight;
+                            var nonZero = probe.TryGetProperty("nonZero", out var nz) ? nz.GetInt32() : 0;
+                            if (nonZero > 5) canvasNonBlank = true;
+                            var hStr = probe.TryGetProperty("hash", out var hEl) ? hEl.GetString() ?? string.Empty : string.Empty;
+                            if (!string.IsNullOrEmpty(hStr)) hashes.Add(hStr);
+                            var fgCount = probe.TryGetProperty("fgCount", out var fgEl) ? fgEl.GetInt32() : 0;
+                            if (fgCount > 0 && probe.TryGetProperty("meanX", out var mxEl))
+                            {
+                                var meanX = mxEl.GetDouble();
+                                minMeanX = Math.Min(minMeanX, meanX);
+                                maxMeanX = Math.Max(maxMeanX, meanX);
+                                zones.Add((int)Math.Floor((5.0 * meanX) / canvasWidth));
+                            }
+                            var diffPixels = probe.TryGetProperty("diffPixels", out var dpEl) ? dpEl.GetInt32() : 0;
+                            if (diffPixels >= 8)
+                            {
+                                diffFrames++;
+                                if (probe.TryGetProperty("diffMinX", out var dMinX)) motionMinX = Math.Min(motionMinX, dMinX.GetDouble());
+                                if (probe.TryGetProperty("diffMaxX", out var dMaxX)) motionMaxX = Math.Max(motionMaxX, dMaxX.GetDouble());
+                                if (probe.TryGetProperty("diffMinY", out var dMinY)) motionMinY = Math.Min(motionMinY, dMinY.GetDouble());
+                                if (probe.TryGetProperty("diffMaxY", out var dMaxY)) motionMaxY = Math.Max(motionMaxY, dMaxY.GetDouble());
+                            }
+                            if (probe.TryGetProperty("texts", out var txEl) && txEl.ValueKind == JsonValueKind.Array)
+                            {
+                                statusDrawCount = Math.Max(statusDrawCount, txEl.GetArrayLength());
+                            }
                         }
-                        if (probe.TryGetProperty("texts", out var txEl) && txEl.ValueKind == JsonValueKind.Array)
+
+                        if (sample == 2 && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
                         {
-                            statusDrawCount = Math.Max(statusDrawCount, txEl.GetArrayLength());
+                            previewPng ??= await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
                         }
                     }
 
-                    if (sample == 2 && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    if (previewPng is null && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
                     {
-                        previewPng ??= await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
                     }
-                }
 
-                if (previewPng is null && !string.IsNullOrWhiteSpace(artifactSaveDirectory))
-                {
-                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
-                }
-
-                var spanX = maxMeanX > minMeanX ? maxMeanX - minMeanX : 0.0;
-                framesChanged = hashes.Count >= 2 && (spanX >= canvasWidth * 0.08 || zones.Count >= 2);
-                runtimeErrors.AddRange(session.UncaughtExceptions);
-                runtimeErrors.AddRange(session.ConsoleErrors);
-                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
-                browserOk = true;
-            }, ct).ConfigureAwait(false);
+                    var spanX = maxMeanX > minMeanX ? maxMeanX - minMeanX : 0.0;
+                    var motionSpanX = motionMaxX > motionMinX ? motionMaxX - motionMinX : 0.0;
+                    var motionSpanY = motionMaxY > motionMinY ? motionMaxY - motionMinY : 0.0;
+                    framesChanged = hashes.Count >= 2
+                        && (spanX >= canvasWidth * 0.08
+                            || zones.Count >= 2
+                            || (diffFrames >= 2 && (motionSpanX >= canvasWidth * 0.08 || motionSpanY >= canvasHeight * 0.08))
+                            || (diffFrames >= 1 && (motionSpanX >= canvasWidth * 0.14 || motionSpanY >= canvasHeight * 0.14)));
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                    browserOk = true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
         }
 
         var hasColorsAndShapes = trimmed.Contains("fillStyle", StringComparison.Ordinal)
@@ -818,7 +924,7 @@ public static partial class OneShotEvaluator
                 browserOk && canvasNonBlank && framesChanged && hasColorsAndShapes
                     ? 10_000L
                     : (browserOk && canvasNonBlank ? 5_000L : 0L),
-                $"canvasNonBlank={canvasNonBlank}, framesChanged={framesChanged}, shapes={hasColorsAndShapes}"),
+                $"canvasNonBlank={canvasNonBlank}, framesChanged={framesChanged}, shapes={hasColorsAndShapes}, diffFrames={diffFrames}"),
             MakeCheck(task, "state_hud_and_auto_reset",
                 (statusDrawCount >= 2 || (string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath) && Regex.IsMatch(trimmed, @"Status", RegexOptions.IgnoreCase)))
                 && Regex.IsMatch(trimmed, @"3000|reset", RegexOptions.IgnoreCase)
@@ -870,194 +976,201 @@ public static partial class OneShotEvaluator
 
         if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
-            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            try
             {
-                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-                await Task.Delay(400, ct).ConfigureAwait(false);
-
-                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
                 {
-                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
-                }
+                    await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                    await Task.Delay(400, ct).ConfigureAwait(false);
 
-                var initialProbe = await session.EvaluateJsonAsync(@"(() => {
-                    const slides = document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section');
-                    const overflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
-                    return { slideCount: slides.length, overflow, textLen: (document.body.innerText || '').length };
-                })()", ct).ConfigureAwait(false);
-
-                slideCount = initialProbe.TryGetProperty("slideCount", out var sc) ? sc.GetInt32() : 0;
-                noDesktopOverflow = initialProbe.TryGetProperty("overflow", out var ov) && ov.GetBoolean();
-
-                // Test navigation keys (ArrowRight, ArrowLeft, End, Home) + Overview ('o') + Notes ('n').
-                await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
-                await Task.Delay(120, ct).ConfigureAwait(false);
-                var afterRight = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
-                var afterRightText = afterRight.GetString() ?? string.Empty;
-
-                await session.DispatchKeyAsync("End", "End", 35, ct).ConfigureAwait(false);
-                await Task.Delay(120, ct).ConfigureAwait(false);
-                var afterEnd = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
-                var afterEndText = afterEnd.GetString() ?? string.Empty;
-
-                await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
-                await Task.Delay(120, ct).ConfigureAwait(false);
-                navKeysOk = afterRightText.Contains("02", StringComparison.Ordinal) || afterEndText.Contains("12", StringComparison.Ordinal);
-
-                // Toggle overview via 'o'
-                await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
-                await Task.Delay(150, ct).ConfigureAwait(false);
-                var ovProbe = await session.EvaluateJsonAsync(@"(() => {
-                    const grid = document.querySelector('#overview, .overview, .overview-grid, [data-overview]');
-                    if (!grid) return 0;
-                    const st = getComputedStyle(grid);
-                    if (st.display === 'none' || st.visibility === 'hidden') return 0;
-                    return grid.querySelectorAll('.thumb, .overview-card, .overview-item, button').length;
-                })()", ct).ConfigureAwait(false);
-                overviewOk = ovProbe.ValueKind == JsonValueKind.Number && ovProbe.GetInt32() >= 12;
-                await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
-                await Task.Delay(100, ct).ConfigureAwait(false);
-
-                // Toggle notes via 'n'
-                await session.DispatchKeyAsync("n", "KeyN", 78, ct).ConfigureAwait(false);
-                await Task.Delay(150, ct).ConfigureAwait(false);
-                var noteDrawerProbe = await session.EvaluateJsonAsync(@"(() => {
-                    const el = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
-                    if (!el) return false;
-                    const st = getComputedStyle(el);
-                    return st.display !== 'none' && st.visibility !== 'hidden' && (el.innerText || '').trim().length > 40;
-                })()", ct).ConfigureAwait(false);
-                notesDrawerOk = noteDrawerProbe.ValueKind == JsonValueKind.True;
-
-                // Walk all 12 slides capturing headline, svg/canvas count, slide text, and speaker notes!
-                headlinesOkCount = 0;
-                notesOkCount = 0;
-                var svgSlidesCount = 0;
-                var richSvgSlidesCount = 0;
-                var slide6Interactive = false;
-                var slide8Interactive = false;
-
-                await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
-                await Task.Delay(100, ct).ConfigureAwait(false);
-
-                for (var sIdx = 0; sIdx < 12; sIdx++)
-                {
-                    if (sIdx > 0)
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
                     {
-                        await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
-                        await Task.Delay(100, ct).ConfigureAwait(false);
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
                     }
 
-                    var slideSnapshot = await session.EvaluateJsonAsync(@"(() => {
-                        const slides = [...document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section')];
-                        let active = slides.find(el => {
-                            const st = getComputedStyle(el);
-                            return el.classList.contains('active') || (st.display !== 'none' && st.opacity !== '0');
-                        }) || slides[" + sIdx + @"] || document.body;
-
-                        const h = active.querySelector('h1, h2, .slide-title');
-                        const headline = h ? (h.innerText || h.textContent || '').trim() : '';
-                        const hasGraphic = active.querySelectorAll('svg, canvas').length > 0;
-                        const hasRichGraphic = [...active.querySelectorAll('svg')].some(s => s.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse').length >= 3)
-                            || [...active.querySelectorAll('canvas')].some(c => c.width >= 80 && c.height >= 40);
-                        const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
-                        const slideText = (active.innerText || active.textContent || '').trim();
-
-                        const drawer = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
-                        const localNote = active.querySelector('.speaker-notes, .notes, [data-notes]');
-                        let noteText = '';
-                        if (localNote) {
-                            noteText = localNote.getAttribute('data-notes') || localNote.textContent || '';
-                        } else if (active.getAttribute && active.getAttribute('data-notes')) {
-                            noteText = active.getAttribute('data-notes');
-                        } else if (drawer) {
-                            const cloned = drawer.cloneNode(true);
-                            cloned.querySelectorAll('.word-count, #note-word-count, header, h3, button').forEach(x => x.remove());
-                            noteText = cloned.innerText || cloned.textContent || '';
-                        }
-                        return { headline, hasGraphic, hasRichGraphic, noOverflow, slideText, noteText: noteText.trim() };
+                    var initialProbe = await session.EvaluateJsonAsync(@"(() => {
+                        const slides = document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section');
+                        const overflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
+                        return { slideCount: slides.length, overflow, textLen: (document.body.innerText || '').length };
                     })()", ct).ConfigureAwait(false);
 
-                    var headline = slideSnapshot.TryGetProperty("headline", out var hl) ? hl.GetString() ?? string.Empty : string.Empty;
-                    var hasGraphic = slideSnapshot.TryGetProperty("hasGraphic", out var hg) && hg.GetBoolean();
-                    var hasRichGraphic = slideSnapshot.TryGetProperty("hasRichGraphic", out var hrg) && hrg.GetBoolean();
-                    var slideNoOverflow = !slideSnapshot.TryGetProperty("noOverflow", out var so) || so.GetBoolean();
-                    if (!slideNoOverflow) noDesktopOverflow = false;
-                    var slideText = slideSnapshot.TryGetProperty("slideText", out var st) ? st.GetString() ?? string.Empty : string.Empty;
-                    var noteText = slideSnapshot.TryGetProperty("noteText", out var nt) ? nt.GetString() ?? string.Empty : string.Empty;
+                    slideCount = initialProbe.TryGetProperty("slideCount", out var sc) ? sc.GetInt32() : 0;
+                    noDesktopOverflow = initialProbe.TryGetProperty("overflow", out var ov) && ov.GetBoolean();
 
-                    if (hasGraphic) svgSlidesCount++;
-                    if (hasRichGraphic) richSvgSlidesCount++;
-                    var hlWords = CountWords(headline);
-                    if (!string.IsNullOrWhiteSpace(headline) && hlWords > 0 && hlWords <= 14)
+                    // Test navigation keys (ArrowRight, ArrowLeft, End, Home) + Overview ('o') + Notes ('n').
+                    await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
+                    await Task.Delay(120, ct).ConfigureAwait(false);
+                    var afterRight = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
+                    var afterRightText = afterRight.GetString() ?? string.Empty;
+
+                    await session.DispatchKeyAsync("End", "End", 35, ct).ConfigureAwait(false);
+                    await Task.Delay(120, ct).ConfigureAwait(false);
+                    var afterEnd = await session.EvaluateJsonAsync("document.body.innerText", ct).ConfigureAwait(false);
+                    var afterEndText = afterEnd.GetString() ?? string.Empty;
+
+                    await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
+                    await Task.Delay(120, ct).ConfigureAwait(false);
+                    navKeysOk = afterRightText.Contains("02", StringComparison.Ordinal) || afterEndText.Contains("12", StringComparison.Ordinal);
+
+                    // Toggle overview via 'o'
+                    await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
+                    await Task.Delay(150, ct).ConfigureAwait(false);
+                    var ovProbe = await session.EvaluateJsonAsync(@"(() => {
+                        const grid = document.querySelector('#overview, .overview, .overview-grid, [data-overview]');
+                        if (!grid) return 0;
+                        const st = getComputedStyle(grid);
+                        if (st.display === 'none' || st.visibility === 'hidden') return 0;
+                        return grid.querySelectorAll('.thumb, .overview-card, .overview-item, button').length;
+                    })()", ct).ConfigureAwait(false);
+                    overviewOk = ovProbe.ValueKind == JsonValueKind.Number && ovProbe.GetInt32() >= 12;
+                    await session.DispatchKeyAsync("o", "KeyO", 79, ct).ConfigureAwait(false);
+                    await Task.Delay(100, ct).ConfigureAwait(false);
+
+                    // Toggle notes via 'n'
+                    await session.DispatchKeyAsync("n", "KeyN", 78, ct).ConfigureAwait(false);
+                    await Task.Delay(150, ct).ConfigureAwait(false);
+                    var noteDrawerProbe = await session.EvaluateJsonAsync(@"(() => {
+                        const el = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
+                        if (!el) return false;
+                        const st = getComputedStyle(el);
+                        return st.display !== 'none' && st.visibility !== 'hidden' && (el.innerText || '').trim().length > 40;
+                    })()", ct).ConfigureAwait(false);
+                    notesDrawerOk = noteDrawerProbe.ValueKind == JsonValueKind.True;
+
+                    // Walk all 12 slides capturing headline, svg/canvas count, slide text, and speaker notes!
+                    headlinesOkCount = 0;
+                    notesOkCount = 0;
+                    var svgSlidesCount = 0;
+                    var richSvgSlidesCount = 0;
+                    var slide6Interactive = false;
+                    var slide8Interactive = false;
+
+                    await session.DispatchKeyAsync("Home", "Home", 36, ct).ConfigureAwait(false);
+                    await Task.Delay(100, ct).ConfigureAwait(false);
+
+                    for (var sIdx = 0; sIdx < 12; sIdx++)
                     {
-                        headlinesOkCount++;
-                    }
+                        if (sIdx > 0)
+                        {
+                            await session.DispatchKeyAsync("ArrowRight", "ArrowRight", 39, ct).ConfigureAwait(false);
+                            await Task.Delay(100, ct).ConfigureAwait(false);
+                        }
 
-                    var noteWords = CountWords(noteText);
-                    var hasWir = Regex.IsMatch(noteText, @"\bwir\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                    if (noteWords is >= 75 and <= 95 && hasWir)
-                    {
-                        notesOkCount++;
-                    }
+                        var slideSnapshot = await session.EvaluateJsonAsync(@"(() => {
+                            const slides = [...document.querySelectorAll('.slide, [data-slide], section.deck-slide, main > section')];
+                            let active = slides.find(el => {
+                                const st = getComputedStyle(el);
+                                return el.classList.contains('active') || (st.display !== 'none' && st.opacity !== '0');
+                            }) || slides[" + sIdx + @"] || document.body;
 
-                    CheckBuzzwords(slideText, $"slide_{sIdx + 1}", buzzwordViolations);
-                    CheckBuzzwords(noteText, $"notes_{sIdx + 1}", buzzwordViolations);
+                            const h = active.querySelector('h1, h2, .slide-title');
+                            const headline = h ? (h.innerText || h.textContent || '').trim() : '';
+                            const hasGraphic = active.querySelectorAll('svg, canvas').length > 0;
+                            const hasRichGraphic = [...active.querySelectorAll('svg')].some(s => s.querySelectorAll('path,circle,rect,line,polyline,polygon,ellipse').length >= 3)
+                                || [...active.querySelectorAll('canvas')].some(c => c.width >= 80 && c.height >= 40);
+                            const noOverflow = document.documentElement.scrollWidth <= window.innerWidth + 4;
+                            const slideText = (active.innerText || active.textContent || '').trim();
 
-                    // Interactive check on Slide 6 (sIdx == 5)
-                    if (sIdx == 5)
-                    {
-                        var before = slideText;
-                        await session.EvaluateJsonAsync(@"(() => {
-                            const active = document.querySelector('.slide.active, section.active') || document.body;
-                            const btn = [...active.querySelectorAll('button, [role=""button""], input[type=""checkbox""], .toggle')].find(b => /exo|overlay|anatomie|toggle/i.test(b.textContent || b.className || ''));
-                            if (btn) btn.click();
+                            const drawer = document.querySelector('#notes-drawer, .notes-drawer, #speaker-notes, .speaker-notes, aside[class*=""note""]');
+                            const localNote = active.querySelector('.speaker-notes, .notes, [data-notes]');
+                            let noteText = '';
+                            if (localNote) {
+                                noteText = localNote.getAttribute('data-notes') || localNote.textContent || '';
+                            } else if (active.getAttribute && active.getAttribute('data-notes')) {
+                                noteText = active.getAttribute('data-notes');
+                            } else if (drawer) {
+                                const cloned = drawer.cloneNode(true);
+                                cloned.querySelectorAll('.word-count, #note-word-count, header, h3, button').forEach(x => x.remove());
+                                noteText = cloned.innerText || cloned.textContent || '';
+                            }
+                            return { headline, hasGraphic, hasRichGraphic, noOverflow, slideText, noteText: noteText.trim() };
                         })()", ct).ConfigureAwait(false);
-                        await Task.Delay(80, ct).ConfigureAwait(false);
-                        var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
-                        slide6Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
+
+                        var headline = slideSnapshot.TryGetProperty("headline", out var hl) ? hl.GetString() ?? string.Empty : string.Empty;
+                        var hasGraphic = slideSnapshot.TryGetProperty("hasGraphic", out var hg) && hg.GetBoolean();
+                        var hasRichGraphic = slideSnapshot.TryGetProperty("hasRichGraphic", out var hrg) && hrg.GetBoolean();
+                        var slideNoOverflow = !slideSnapshot.TryGetProperty("noOverflow", out var so) || so.GetBoolean();
+                        if (!slideNoOverflow) noDesktopOverflow = false;
+                        var slideText = slideSnapshot.TryGetProperty("slideText", out var st) ? st.GetString() ?? string.Empty : string.Empty;
+                        var noteText = slideSnapshot.TryGetProperty("noteText", out var nt) ? nt.GetString() ?? string.Empty : string.Empty;
+
+                        if (hasGraphic) svgSlidesCount++;
+                        if (hasRichGraphic) richSvgSlidesCount++;
+                        var hlWords = CountWords(headline);
+                        if (!string.IsNullOrWhiteSpace(headline) && hlWords > 0 && hlWords <= 14)
+                        {
+                            headlinesOkCount++;
+                        }
+
+                        var noteWords = CountWords(noteText);
+                        var hasWir = Regex.IsMatch(noteText, @"\bwir\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                        if (noteWords is >= 75 and <= 95 && hasWir)
+                        {
+                            notesOkCount++;
+                        }
+
+                        CheckBuzzwords(slideText, $"slide_{sIdx + 1}", buzzwordViolations);
+                        CheckBuzzwords(noteText, $"notes_{sIdx + 1}", buzzwordViolations);
+
+                        // Interactive check on Slide 6 (sIdx == 5)
+                        if (sIdx == 5)
+                        {
+                            var before = slideText;
+                            await session.EvaluateJsonAsync(@"(() => {
+                                const active = document.querySelector('.slide.active, section.active') || document.body;
+                                const btn = [...active.querySelectorAll('button, [role=""button""], input[type=""checkbox""], .toggle')].find(b => /exo|overlay|anatomie|toggle/i.test(b.textContent || b.className || ''));
+                                if (btn) btn.click();
+                            })()", ct).ConfigureAwait(false);
+                            await Task.Delay(80, ct).ConfigureAwait(false);
+                            var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
+                            slide6Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
+                        }
+
+                        // Interactive check on Slide 8 (sIdx == 7)
+                        if (sIdx == 7)
+                        {
+                            var before = slideText;
+                            await session.EvaluateJsonAsync(@"(() => {
+                                const active = document.querySelector('.slide.active, section.active') || document.body;
+                                const btns = [...active.querySelectorAll('button, [role=""button""], .stage-btn, [data-stage]')];
+                                if (btns.length >= 2) btns[1].click();
+                            })()", ct).ConfigureAwait(false);
+                            await Task.Delay(80, ct).ConfigureAwait(false);
+                            var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
+                            slide8Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
+                        }
+
+                        // Slide 9 [R-03]
+                        if (sIdx == 8 && slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasRisk03 = true;
+                        }
+
+                        // Slide 10 budget 48.0M & 100.0% & R-03
+                        if (sIdx == 9)
+                        {
+                            var has48 = Regex.IsMatch(slideText, @"48[,.]0\s*Mio", RegexOptions.IgnoreCase);
+                            var has100 = Regex.IsMatch(slideText, @"100(?:[,.]0)?\s*%");
+                            var hasRef = slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase);
+                            slide10BudgetValid = has48 && has100 && hasRef;
+                        }
                     }
 
-                    // Interactive check on Slide 8 (sIdx == 7)
-                    if (sIdx == 7)
-                    {
-                        var before = slideText;
-                        await session.EvaluateJsonAsync(@"(() => {
-                            const active = document.querySelector('.slide.active, section.active') || document.body;
-                            const btns = [...active.querySelectorAll('button, [role=""button""], .stage-btn, [data-stage]')];
-                            if (btns.length >= 2) btns[1].click();
-                        })()", ct).ConfigureAwait(false);
-                        await Task.Delay(80, ct).ConfigureAwait(false);
-                        var after = await session.EvaluateJsonAsync("(document.querySelector('.slide.active, section.active') || document.body).innerText", ct).ConfigureAwait(false);
-                        slide8Interactive = !string.Equals(before, after.GetString(), StringComparison.Ordinal);
-                    }
+                    all12HaveSvgOrCanvas = svgSlidesCount == 12 && richSvgSlidesCount >= 8;
+                    allHeadlinesWithin14 = headlinesOkCount == 12;
+                    allNotes75To95Wir = notesOkCount == 12;
+                    interactiveControlsOk = slide6Interactive && slide8Interactive && hasRisk03 && slide10BudgetValid;
 
-                    // Slide 9 [R-03]
-                    if (sIdx == 8 && slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase))
-                    {
-                        hasRisk03 = true;
-                    }
-
-                    // Slide 10 budget 48.0M & 100.0% & R-03
-                    if (sIdx == 9)
-                    {
-                        var has48 = Regex.IsMatch(slideText, @"48[,.]0\s*Mio", RegexOptions.IgnoreCase);
-                        var has100 = Regex.IsMatch(slideText, @"100(?:[,.]0)?\s*%");
-                        var hasRef = slideText.Contains("R-03", StringComparison.OrdinalIgnoreCase);
-                        slide10BudgetValid = has48 && has100 && hasRef;
-                    }
-                }
-
-                all12HaveSvgOrCanvas = svgSlidesCount == 12 && richSvgSlidesCount >= 8;
-                allHeadlinesWithin14 = headlinesOkCount == 12;
-                allNotes75To95Wir = notesOkCount == 12;
-                interactiveControlsOk = slide6Interactive && slide8Interactive && hasRisk03 && slide10BudgetValid;
-
-                runtimeErrors.AddRange(session.UncaughtExceptions);
-                runtimeErrors.AddRange(session.ConsoleErrors);
-                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
-                browserOk = true;
-            }, ct).ConfigureAwait(false);
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                    browserOk = true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
         }
 
         // Also scan full HTML text for forbidden buzzwords in case hidden notes/slides were skipped.
@@ -1137,42 +1250,49 @@ public static partial class OneShotEvaluator
 
         if (hasHtmlBounds && hasCanvas && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
-            await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+            try
             {
-                await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
-                await Task.Delay(250, ct).ConfigureAwait(false);
-
-                // Start game via Enter or Start button.
-                await session.EvaluateJsonAsync(@"(() => {
-                    const btn = [...document.querySelectorAll('button')].find(b => /start|play|begin/i.test(b.textContent || ''));
-                    if (btn) btn.click();
-                })()", ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("Enter", "Enter", 13, ct).ConfigureAwait(false);
-                await Task.Delay(200, ct).ConfigureAwait(false);
-
-                var hash1 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
-                canvasActive = hash1.NonZero >= 1;
-
-                // Try selecting locked weapon 2, then thrust/turn/fire.
-                await session.DispatchKeyAsync("2", "Digit2", 50, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("ArrowUp", "ArrowUp", 38, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("ArrowLeft", "ArrowLeft", 37, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync(" ", "Space", 32, ct).ConfigureAwait(false);
-                await Task.Delay(500, ct).ConfigureAwait(false);
-
-                var hash2 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
-                framesProgressed = hash1.Hash != hash2.Hash && hash2.NonZero >= 1;
-
-                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
                 {
-                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
-                }
+                    await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                    await Task.Delay(250, ct).ConfigureAwait(false);
 
-                runtimeErrors.AddRange(session.UncaughtExceptions);
-                runtimeErrors.AddRange(session.ConsoleErrors);
-                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
-                browserOk = true;
-            }, ct).ConfigureAwait(false);
+                    // Start game via Enter or Start button.
+                    await session.EvaluateJsonAsync(@"(() => {
+                        const btn = [...document.querySelectorAll('button, [role=""button""]')].find(b => /start|play|begin|launch|spiel/i.test(b.textContent || ''));
+                        if (btn) btn.click();
+                    })()", ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("Enter", "Enter", 13, ct).ConfigureAwait(false);
+                    await Task.Delay(200, ct).ConfigureAwait(false);
+
+                    var hash1 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                    canvasActive = hash1.NonZero >= 1;
+
+                    // Try selecting locked weapon 2, then thrust/turn/fire.
+                    await session.DispatchKeyAsync("2", "Digit2", 50, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("ArrowUp", "ArrowUp", 38, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("ArrowLeft", "ArrowLeft", 37, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync(" ", "Space", 32, ct).ConfigureAwait(false);
+                    await Task.Delay(500, ct).ConfigureAwait(false);
+
+                    var hash2 = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                    framesProgressed = hash1.Hash != hash2.Hash && hash2.NonZero >= 1;
+
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                    }
+
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                    browserOk = true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
         }
 
         var negViolated = hasForbiddenFw || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0 || runtimeErrors.Count > 0 || hasTodo;
@@ -1440,40 +1560,47 @@ public static partial class OneShotEvaluator
 
         if (indexPath is not null && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
         {
-            await HeadlessBrowserVerifier.VerifyDirectoryOverHttpAsync(toolchain.EdgeOrChromePath, bundleDirectory, async (session, baseUrl) =>
+            try
             {
-                var relIndex = Path.GetRelativePath(bundleDirectory, indexPath).Replace('\\', '/');
-                await session.NavigateAsync(baseUrl + relIndex, ct: ct).ConfigureAwait(false);
-                await Task.Delay(350, ct).ConfigureAwait(false);
-
-                // Click New Game / Start if title screen exists.
-                await session.EvaluateJsonAsync(@"(() => {
-                    const btn = [...document.querySelectorAll('button')].find(b => /new\s*game|start|play|neues\s*spiel/i.test(b.textContent || ''));
-                    if (btn) btn.click();
-                })()", ct).ConfigureAwait(false);
-                await Task.Delay(250, ct).ConfigureAwait(false);
-
-                var canvasSample = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
-                canvasNonBlank = canvasSample.Width >= 320 && canvasSample.NonZero > 3;
-
-                // Exercise WASD, I, M, Esc
-                await session.DispatchKeyAsync("w", "KeyW", 87, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("d", "KeyD", 68, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("i", "KeyI", 73, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("m", "KeyM", 77, ct).ConfigureAwait(false);
-                await session.DispatchKeyAsync("Escape", "Escape", 27, ct).ConfigureAwait(false);
-                await Task.Delay(150, ct).ConfigureAwait(false);
-
-                if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                await HeadlessBrowserVerifier.VerifyDirectoryOverHttpAsync(toolchain.EdgeOrChromePath, bundleDirectory, async (session, baseUrl) =>
                 {
-                    previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
-                }
+                    var relIndex = Path.GetRelativePath(bundleDirectory, indexPath).Replace('\\', '/');
+                    await session.NavigateAsync(baseUrl + relIndex, ct: ct).ConfigureAwait(false);
+                    await Task.Delay(350, ct).ConfigureAwait(false);
 
-                runtimeErrors.AddRange(session.UncaughtExceptions);
-                runtimeErrors.AddRange(session.ConsoleErrors);
-                unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
-                browserOk = true;
-            }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+                    // Click New Game / Start if title screen exists.
+                    await session.EvaluateJsonAsync(@"(() => {
+                        const btn = [...document.querySelectorAll('button')].find(b => /new\s*game|start|play|neues\s*spiel/i.test(b.textContent || ''));
+                        if (btn) btn.click();
+                    })()", ct).ConfigureAwait(false);
+                    await Task.Delay(250, ct).ConfigureAwait(false);
+
+                    var canvasSample = await SampleCanvasHashAsync(session, ct).ConfigureAwait(false);
+                    canvasNonBlank = canvasSample.Width >= 320 && canvasSample.NonZero > 3;
+
+                    // Exercise WASD, I, M, Esc
+                    await session.DispatchKeyAsync("w", "KeyW", 87, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("d", "KeyD", 68, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("i", "KeyI", 73, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("m", "KeyM", 77, ct).ConfigureAwait(false);
+                    await session.DispatchKeyAsync("Escape", "Escape", 27, ct).ConfigureAwait(false);
+                    await Task.Delay(150, ct).ConfigureAwait(false);
+
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                    }
+
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                    browserOk = true;
+                }, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
         }
 
         var hasContextMenuBlock = codeStr.Contains("contextmenu", StringComparison.OrdinalIgnoreCase)
@@ -1753,6 +1880,66 @@ public static partial class OneShotEvaluator
 
         var json = JsonSerializer.Serialize(checks, ArtifactJsonOptions);
         File.WriteAllText(Path.Combine(artifactSaveDirectory, "rubric_breakdown.json"), json, Utf8NoBom);
+    }
+
+    private static void PersistPreliminaryArtifact(
+        string? artifactSaveDirectory,
+        OneShotTaskSpec task,
+        string? fileName,
+        string? content)
+    {
+        if (string.IsNullOrWhiteSpace(artifactSaveDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(artifactSaveDirectory);
+            if (!string.IsNullOrWhiteSpace(task.PromptText))
+            {
+                File.WriteAllText(Path.Combine(artifactSaveDirectory, "prompt.txt"), task.PromptText, Utf8NoBom);
+            }
+
+            if (!string.IsNullOrWhiteSpace(fileName) && !string.IsNullOrWhiteSpace(content))
+            {
+                File.WriteAllText(Path.Combine(artifactSaveDirectory, fileName), content, Utf8NoBom);
+            }
+        }
+        catch
+        {
+            // Best-effort preliminary persistence only.
+        }
+    }
+
+    private static void PersistErrorTaskFiles(
+        string artifactSaveDirectory,
+        OneShotTaskSpec task,
+        string errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(artifactSaveDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(artifactSaveDirectory);
+            if (!string.IsNullOrWhiteSpace(task.PromptText))
+            {
+                var promptPath = Path.Combine(artifactSaveDirectory, "prompt.txt");
+                if (!File.Exists(promptPath))
+                {
+                    File.WriteAllText(promptPath, task.PromptText, Utf8NoBom);
+                }
+            }
+
+            File.WriteAllText(Path.Combine(artifactSaveDirectory, "error.txt"), errorMessage, Utf8NoBom);
+        }
+        catch
+        {
+            // Best-effort error file persistence only.
+        }
     }
 
     private static void CopyDirectoryContents(string sourceDir, string destDir)

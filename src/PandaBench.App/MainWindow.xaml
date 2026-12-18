@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:PandaBench.App.Views"
-        Title="PandaBench v0.1.7 — Wissenschaftlicher Local-LLM Benchmark"
+        Title="PandaBench v0.1.8 — Wissenschaftlicher Local-LLM Benchmark"
         Icon="pack://application:,,,/PandaBench.App;component/assets/PandaBench.ico"
         Width="1480"
         Height="920"
@@ -61,7 +61,7 @@
                                                Foreground="{DynamicResource AccentEmeraldTextBrush}" />
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="v0.1.7 · Lean-4 Verifizierte Local-LLM Suite · MIT License"
+                            <TextBlock Text="v0.1.8 · Lean-4 Verifizierte Local-LLM Suite · MIT License"
                                        FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
@@ -228,7 +228,7 @@
                   IsExpanded="False"
                   Margin="0,8,0,8">
             <Expander.Header>
-                <TextBlock Text="Optionen (Reasoning-Sweep Stufen, RULER 32k–512k, Lauf-Parameter &amp; Sampler-Overrides)"
+                <TextBlock Text="Optionen (Reasoning-Sweep Stufen, RULER 32k–1M, Lauf-Parameter &amp; Sampler-Overrides)"
                            FontSize="12"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -264,7 +264,7 @@
                 <!-- RULER Tiers Options -->
                 <Border Grid.Column="1" Style="{StaticResource ElevatedCardStyle}" Margin="0,0,8,0">
                     <StackPanel>
-                        <TextBlock Text="RULER Kontext-Stufen (32k–512k)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBlock Text="RULER Kontext-Stufen (32k–1M)" Style="{StaticResource FieldLabelStyle}" />
                         <WrapPanel Margin="0,2,0,8">
                             <CheckBox x:Name="OptTier32kCheck" Content="32k" IsChecked="True" Margin="0,0,10,4" />
                             <CheckBox x:Name="OptTier64kCheck" Content="64k" IsChecked="True" Margin="0,0,10,4" />
@@ -272,6 +272,8 @@
                             <CheckBox x:Name="OptTier256kCheck" Content="256k" IsChecked="True" Margin="0,0,10,4" />
                             <CheckBox x:Name="OptTier420kCheck" Content="420k" IsChecked="True" Margin="0,0,10,4" />
                             <CheckBox x:Name="OptTier512kCheck" Content="512k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier768kCheck" Content="768k" IsChecked="True" Margin="0,0,10,4" />
+                            <CheckBox x:Name="OptTier1024kCheck" Content="1M" IsChecked="True" Margin="0,0,10,4" />
                         </WrapPanel>
                         <TextBlock Text="Headroom (Tok)" Style="{StaticResource FieldLabelStyle}" />
                         <TextBox x:Name="OptHeadroomTextBox" Text="4096" Width="100" HorizontalAlignment="Left" />
@@ -410,10 +412,10 @@
                         </Border>
 
                         <Border Grid.Column="2" Style="{StaticResource KpiCardStyle}" Margin="0,0,8,0"
-                                ToolTip="Säule 2 (20%): Deterministischer Langkontext-Stresstest (32k bis 512k Tokens). Eff. Ctx = höchste Stufe mit ≥80% Qualität; Knee = Stufe mit &gt;10 pp Einbruch ggü. 32k.">
+                                ToolTip="Säule 2 (20%): Deterministischer Langkontext-Stresstest (32k bis 1M Tokens). Eff. Ctx = höchste Stufe mit ≥80% Qualität; Knee = Stufe mit &gt;10 pp Einbruch ggü. 32k.">
                             <StackPanel>
                                 <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentVioletBrush}" Margin="0,0,0,7" />
-                                <TextBlock Text="RULER 32k–512k (20%)" Style="{StaticResource KpiTitleStyle}" />
+                                <TextBlock Text="RULER 32k–1M (20%)" Style="{StaticResource KpiTitleStyle}" />
                                 <TextBlock x:Name="KpiRulerValue" Text="—" Style="{StaticResource KpiValueStyle}" Foreground="{DynamicResource AccentVioletTextBrush}" />
                                 <ProgressBar x:Name="KpiRulerProgress" Style="{StaticResource ThinKpiProgressBarStyle}" Foreground="{DynamicResource AccentVioletBrush}" Margin="0,1,0,5" Value="0" />
                                 <TextBlock x:Name="KpiRulerSub" Text="100k+ — · Eff. — · Knee —" Style="{StaticResource KpiSubtextStyle}" />
@@ -480,9 +482,18 @@
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                                <TextBlock Text="Live &amp; Abgeschlossene Tasks"
+                                <TextBlock DockPanel.Dock="Left"
+                                           Text="Live &amp; Abgeschlossene Tasks"
                                            Style="{StaticResource SectionHeadingStyle}"
                                            VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right"
+                                        x:Name="ResetOverviewColumnsButton"
+                                        Content="↺ Spalten"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="ResetOverviewColumnsButton_Click"
+                                        ToolTip="Spaltenbreiten &amp; Sortierung zurücksetzen (Klick auf # stellt Test-Reihenfolge 1, 2, 3… wieder her · Shift+Mausrad scrollt links/rechts)" />
                                 <TextBlock x:Name="ActiveRunContextLabel"
                                            Text="Keine Laufdaten geladen"
                                            Style="{StaticResource MutedCaptionStyle}"
@@ -493,14 +504,17 @@
                             </DockPanel>
                             <DataGrid Grid.Row="1"
                                       x:Name="LiveTasksDataGrid"
+                                      CanUserResizeColumns="True"
                                       HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
                                       MouseDoubleClick="LiveTasksDataGrid_MouseDoubleClick">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="Auto" MinWidth="92" />
-                                    <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="Auto" MinWidth="98" />
-                                    <DataGridTextColumn Header="Stufe" Binding="{Binding Stage}" Width="Auto" MinWidth="105" />
-                                    <DataGridTextColumn Header="Reason." Binding="{Binding ReasoningLevel}" Width="Auto" MinWidth="62" />
-                                    <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="Auto" MinWidth="88">
+                                    <DataGridTextColumn Header="#" Binding="{Binding SequenceNumber}" SortMemberPath="SequenceNumber" Width="48" MinWidth="40" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Item" Binding="{Binding ItemId}" Width="112" MinWidth="68" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Säule" Binding="{Binding PillarDisplay}" Width="130" MinWidth="78" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Stufe" Binding="{Binding Stage}" Width="140" MinWidth="80" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Reason." Binding="{Binding ReasoningLevel}" Width="72" MinWidth="54" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="104" MinWidth="74">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
                                                 <Border x:Name="StatusBadge"
@@ -542,10 +556,16 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="Score %" Binding="{Binding ScoreDisplay}" SortMemberPath="ScoreBps" Width="Auto" MinWidth="66" />
-                                    <DataGridTextColumn Header="Think-Tok" Binding="{Binding ThinkingTokensDisplay}" SortMemberPath="ThinkingTokens" Width="Auto" MinWidth="72" />
-                                    <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="Auto" MinWidth="62" />
-                                    <DataGridTextColumn Header="Verifikation" Binding="{Binding VerificationSummary}" Width="*" MinWidth="130" />
+                                    <DataGridTextColumn Header="Score %" Binding="{Binding ScoreDisplay}" SortMemberPath="ScoreBps" Width="76" MinWidth="56" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Think-Tok" Binding="{Binding ThinkingTokensDisplay}" SortMemberPath="ThinkingTokens" Width="84" MinWidth="60" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="74" MinWidth="54" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                                    <DataGridTextColumn Header="Verifikation" Binding="{Binding VerificationSummary}" Width="Auto" MinWidth="260">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource DataGridEllipsisTextStyle}">
+                                                <Setter Property="ToolTip" Value="{Binding VerificationSummary}" />
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -1064,8 +1084,8 @@
                 </Grid>
             </TabItem>
 
-            <!-- TAB 3: SÄULEN, RULER (32k-512k) & REASONING -->
-            <TabItem x:Name="ChartsTabItem" Header="Säulen, RULER (32k–512k) &amp; Reasoning">
+            <!-- TAB 3: SÄULEN, RULER (32k-1M) & REASONING -->
+            <TabItem x:Name="ChartsTabItem" Header="Säulen, RULER (32k–1M) &amp; Reasoning">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,0,4,4">
                         <!-- Selector Strip -->
@@ -1089,7 +1109,7 @@
                                           SelectionChanged="ReasoningCohortComboBox_SelectionChanged" />
                             </StackPanel>
                             <Border Style="{StaticResource PillBadgeStyle}" Margin="0,14,0,4">
-                                <TextBlock Text="AUCC-6 (32k–512k) · 80% Eff.-Schwelle · Pareto (min Think-Tok, max Harmonic)"
+                                <TextBlock Text="AUCC-8 (32k–1M) · 80% Eff.-Schwelle · Pareto (min Think-Tok, max Harmonic)"
                                            FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
@@ -1110,7 +1130,7 @@
                                         <RowDefinition Height="295" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Grid.Row="0"
-                                               Text="RULER 32k → 64k → 128k → 256k → 420k → 512k &amp; KV-Cache Degradation"
+                                               Text="RULER 32k → 64k → 128k → 256k → 420k → 512k → 768k → 1M &amp; KV-Cache Degradation"
                                                Style="{StaticResource SectionHeadingStyle}"
                                                Margin="0,0,0,6" />
                                     <views:RulerChartCanvas Grid.Row="1" x:Name="RulerVectorChart" />
@@ -1307,7 +1327,7 @@
                                         <TextBlock x:Name="PairSharedItemsPill" Text="Shared: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                     <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
-                                            ToolTip="Aufgaben (meist RULER 256k–512k), die in A oder B vom Anti-OOM Gate übersprungen und für fairen Vergleich ausgeschlossen wurden.">
+                                            ToolTip="Aufgaben (meist RULER 256k–1M), die in A oder B vom Anti-OOM Gate übersprungen und für fairen Vergleich ausgeschlossen wurden.">
                                         <TextBlock x:Name="PairSkippedItemsPill" Text="Ctx-Skip exkl.: —" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                     <Border Style="{StaticResource PillBadgeStyle}" Margin="0,0,8,2"
@@ -1445,6 +1465,12 @@
                         <WrapPanel VerticalAlignment="Bottom" Margin="0,0,0,6">
                             <Button x:Name="ReloadArchiveButton" Content="Neu laden" Margin="0,0,6,0" Click="ReloadArchiveButton_Click" />
                             <Button x:Name="LoadSelectedRunButton" Content="Ausgewählten Lauf laden" Margin="0,0,6,0" Click="LoadSelectedRunButton_Click" />
+                            <Button x:Name="BackfillSkippedRulerButton"
+                                    Content="⚡ Geskippte RULER nachholen"
+                                    Style="{StaticResource SecondaryAccentButtonStyle}"
+                                    Margin="0,0,6,0"
+                                    Click="BackfillSkippedRulerButton_Click"
+                                    ToolTip="Holt die wegen Kontext-Limit übersprungenen oder noch fehlenden RULER-Stufen (z. B. 256k/420k/512k/768k/1M) für den gewählten Archiv-Lauf auf dem aktuell geladenen Server mit höherem Kontext nach." />
                             <Button x:Name="OpenHtmlDashboardButton" Content="HTML-Dashboard öffnen" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Click="OpenHtmlDashboardButton_Click" />
                             <Button x:Name="CopyOpenCsvButton" Content="CSV-Pfad kopieren / öffnen" Margin="0,0,6,0" Click="CopyOpenCsvButton_Click" />
                             <Button x:Name="OpenArchiveFolderButton" Content="Archiv-Ordner öffnen" Click="OpenArchiveFolderButton_Click" />
@@ -1661,20 +1687,30 @@
                     </DockPanel>
 
                     <!-- Live Matrix DataGrid -->
-                    <DataGrid Grid.Row="3" x:Name="CampaignMatrixDataGrid">
+                    <DataGrid Grid.Row="3"
+                              x:Name="CampaignMatrixDataGrid"
+                              CanUserResizeColumns="True"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="44" />
-                            <DataGridTextColumn Header="Modell" Binding="{Binding ModelId}" Width="180" />
-                            <DataGridTextColumn Header="Runtime" Binding="{Binding RuntimeDisplay}" Width="125" />
-                            <DataGridTextColumn Header="KV" Binding="{Binding KvMode}" Width="66" />
-                            <DataGridTextColumn Header="Reasoning" Binding="{Binding ReasoningLevel}" Width="84" />
+                            <DataGridTextColumn Header="Modell" Binding="{Binding ModelId}" Width="180" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                            <DataGridTextColumn Header="Runtime" Binding="{Binding RuntimeDisplay}" Width="125" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                            <DataGridTextColumn Header="KV" Binding="{Binding KvMode}" Width="66" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
+                            <DataGridTextColumn Header="Reasoning" Binding="{Binding ReasoningLevel}" Width="84" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
                             <DataGridTextColumn Header="Wdh." Binding="{Binding RepeatIndex}" Width="52" />
-                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="95" ElementStyle="{StaticResource DataGridEllipsisTextStyle}" />
                             <DataGridTextColumn Header="Harmonic %" Binding="{Binding HarmonicDisplay}" SortMemberPath="CompositeHarmonicBps" Width="88" />
                             <DataGridTextColumn Header="Think-Tok/Task" Binding="{Binding ThinkDisplay}" SortMemberPath="ReasoningTokensPerItem" Width="105" />
                             <DataGridTextColumn Header="Eff. Ctx" Binding="{Binding EffectiveCtxDisplay}" SortMemberPath="EffectiveContextK" Width="72" />
                             <DataGridTextColumn Header="Dauer" Binding="{Binding DurationDisplay}" SortMemberPath="DurationMs" Width="80" />
-                            <DataGridTextColumn Header="Hinweis" Binding="{Binding Message}" Width="*" MinWidth="180" />
+                            <DataGridTextColumn Header="Hinweis" Binding="{Binding Message}" Width="Auto" MinWidth="220">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource DataGridEllipsisTextStyle}">
+                                        <Setter Property="ToolTip" Value="{Binding Message}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

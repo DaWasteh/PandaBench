@@ -14,7 +14,7 @@ public sealed record RulerChartSeries(
 
 public sealed class RulerChartCanvas : Canvas
 {
-    private static readonly int[] CanonicalTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288];
+    private static readonly int[] CanonicalTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288, 786_432, 1_048_576];
 
     private static readonly Color[] SeriesColorsDark =
     [
@@ -95,7 +95,7 @@ public sealed class RulerChartCanvas : Canvas
         {
             var emptyText = new TextBlock
             {
-                Text = "Noch keine RULER 32k–512k Daten für die aktuelle Auswahl vorhanden.",
+                Text = "Noch keine RULER 32k–1M Daten für die aktuelle Auswahl vorhanden.",
                 Foreground = textSecondaryBrush,
                 FontSize = 13,
                 TextAlignment = TextAlignment.Center,
@@ -124,7 +124,7 @@ public sealed class RulerChartCanvas : Canvas
         var plotH = Math.Max(40, height - padT - padB);
 
         var logMin = Math.Log2(32_768);
-        var logMax = Math.Log2(524_288);
+        var logMax = Math.Log2(1_048_576);
         double XFor(int tierTokens) => padL + ((Math.Log2(tierTokens) - logMin) / (logMax - logMin)) * plotW;
         double YFor(long bps) => padT + (1.0 - Math.Clamp(bps, 0L, 10_000L) / 10_000.0) * plotH;
 
@@ -209,7 +209,7 @@ public sealed class RulerChartCanvas : Canvas
             var ceilingTokens = diag.EffectiveMaxContextSize;
             if (ceilingTokens is int cTok && cTok > 0)
             {
-                var clampedCeiling = Math.Clamp(cTok, 32_768, 524_288);
+                var clampedCeiling = Math.Clamp(cTok, 32_768, 1_048_576);
                 var cx = XFor(clampedCeiling);
                 var ceilingIsModel = IsModelCeiling(diag.ContextCeilingReason, diag.ModelNativeContextSize, diag.ServerContextSize);
                 var ceilingLine = new Line

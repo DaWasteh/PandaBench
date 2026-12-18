@@ -422,6 +422,10 @@ internal sealed class MockLlamaServer : IAsyncDisposable
                     return "{\"answer\": 2500, \"docIdsUsed\": [\"RFC-MEMO-841\",\"SPEC-RATE-842\",\"SCHED-AUDIT-843\",\"TUNING-NOTE-844\",\"BOOST-ADDENDUM-845\",\"CONSENSUS-NOTE-846\",\"TELEMETRY-DIRECTIVE-847\"]}";
                 if (userPrompt.Contains("RFC-MEMO-951", StringComparison.Ordinal))
                     return "{\"answer\": 630, \"docIdsUsed\": [\"RFC-MEMO-951\",\"SPEC-RATE-952\",\"SCHED-AUDIT-953\",\"TUNING-NOTE-954\",\"BOOST-ADDENDUM-955\",\"CONSENSUS-NOTE-956\",\"TELEMETRY-DIRECTIVE-957\"]}";
+                if (userPrompt.Contains("RFC-MEMO-961", StringComparison.Ordinal))
+                    return "{\"answer\": 420, \"docIdsUsed\": [\"RFC-MEMO-961\",\"SPEC-RATE-962\",\"SCHED-AUDIT-963\",\"TUNING-NOTE-964\",\"BOOST-ADDENDUM-965\",\"CONSENSUS-NOTE-966\",\"TELEMETRY-DIRECTIVE-967\"]}";
+                if (userPrompt.Contains("RFC-MEMO-971", StringComparison.Ordinal))
+                    return "{\"answer\": 490, \"docIdsUsed\": [\"RFC-MEMO-971\",\"SPEC-RATE-972\",\"SCHED-AUDIT-973\",\"TUNING-NOTE-974\",\"BOOST-ADDENDUM-975\",\"CONSENSUS-NOTE-976\",\"TELEMETRY-DIRECTIVE-977\"]}";
             }
         }
 

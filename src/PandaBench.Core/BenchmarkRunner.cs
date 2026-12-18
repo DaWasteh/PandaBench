@@ -866,6 +866,307 @@ public static class BenchmarkRunner
         return updatedRecord;
     }
 
+    public static async Task<ArchivedRunRecord> AugmentArchivedRunWithSkippedRulerAsync(
+        ArchivedRunRecord existingRecord,
+        BenchmarkOptions endpointOptions,
+        BenchmarkPathSet paths,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default,
+        IReadOnlyList<string>? specificTaskIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(existingRecord);
+        ArgumentNullException.ThrowIfNull(endpointOptions);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths) ?? existingRecord.RunDirectory;
+        var runResultJsonPath = !string.IsNullOrWhiteSpace(runDir)
+            ? Path.Combine(runDir, "run_result.json")
+            : null;
+        BenchmarkRunResult? existingRunOnDisk = null;
+        if (!string.IsNullOrWhiteSpace(runResultJsonPath) && File.Exists(runResultJsonPath))
+        {
+            var rawJson = File.ReadAllText(runResultJsonPath, Encoding.UTF8);
+            existingRunOnDisk = JsonSerializer.Deserialize<BenchmarkRunResult>(rawJson, AugmentJsonOptions)
+                ?? throw new InvalidDataException($"Could not deserialize '{runResultJsonPath}'.");
+        }
+
+        if (existingRunOnDisk is null)
+        {
+            throw new InvalidOperationException(
+                "Für diesen Archiv-Lauf wurde keine vollständige run_result.json gefunden; RULER kann über 'augment-pillar' komplett neu erzeugt werden.");
+        }
+
+        var normReason = ReasoningLevel.Normalize(existingRecord.EffectiveReasoningLevel);
+        var targetProfile = existingRecord.SuiteProfile == SuiteProfileKind.QuickScreening
+            ? SuiteProfileKind.QuickScreening
+            : SuiteProfileKind.OfficialFull;
+
+        var defaultOpts = new BenchmarkOptions();
+        var baseTiers = existingRunOnDisk.OptionsSnapshot.RulerTiers is { Count: > 0 } rt
+            ? rt.Concat(suite.RulerCtx.Tiers.DefaultActiveTiers).Distinct().OrderBy(t => t).ToList()
+            : suite.RulerCtx.Tiers.DefaultActiveTiers.OrderBy(t => t).ToList();
+        var quickTiers = existingRunOnDisk.OptionsSnapshot.QuickRulerTiers is { Count: > 0 } qrt
+            ? qrt
+            : defaultOpts.QuickRulerTiers;
+        var activeTierSet = targetProfile == SuiteProfileKind.QuickScreening
+            ? quickTiers.ToHashSet()
+            : baseTiers.ToHashSet();
+
+        var existingItemsById = existingRunOnDisk.Pillars.TryGetValue(PillarId.RulerCtx, out var prevRuler)
+            ? prevRuler.Items.ToDictionary(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+            : existingRecord.Items
+                .Where(i => string.Equals(i.PillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(i => i.ItemId, i => new PillarItemResult
+                {
+                    ItemId = i.ItemId,
+                    PillarId = i.PillarId,
+                    Category = i.Category,
+                    SubCategory = i.SubCategory,
+                    Tier = i.Tier,
+                    ScoreBps = i.ScoreBps,
+                    Passed = i.Passed,
+                    Status = i.Status,
+                    SkippedDueToContextLimit = i.SkippedDueToContextLimit
+                }, StringComparer.OrdinalIgnoreCase);
+
+        var targetTaskSet = specificTaskIds is { Count: > 0 }
+            ? specificTaskIds.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
+        var skippedTasks = targetTaskSet is not null
+            ? suite.RulerCtx.TaskMatrix.Where(t => targetTaskSet.Contains(t.Id)).ToList()
+            : suite.RulerCtx.TaskMatrix
+                .Where(t => targetProfile == SuiteProfileKind.QuickScreening
+                    ? (t.QuickSubset || (quickTiers.Count > 0 && activeTierSet.Contains(t.TierTokens)))
+                    : activeTierSet.Contains(t.TierTokens))
+                .Where(t => !existingItemsById.TryGetValue(t.Id, out var prev) || prev.SkippedDueToContextLimit)
+                .ToList();
+        if (skippedTasks.Count == 0)
+        {
+            return existingRecord;
+        }
+
+        baseTiers = baseTiers.Concat(skippedTasks.Select(t => t.TierTokens)).Distinct().OrderBy(t => t).ToList();
+
+        var skippedIds = skippedTasks
+            .Select(t => t.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var augOptions = endpointOptions with
+        {
+            Model = !string.IsNullOrWhiteSpace(endpointOptions.Model) ? endpointOptions.Model : existingRecord.ModelId,
+            SuiteProfile = targetProfile,
+            RulerTiers = baseTiers,
+            QuickRulerTiers = quickTiers,
+            Seed = existingRecord.Seed,
+            ReasoningEffort = normReason,
+            DisableThinking = string.Equals(normReason, "off", StringComparison.Ordinal),
+            ReasoningBudgetTokens = existingRecord.ReasoningBudgetTokens ?? endpointOptions.ReasoningBudgetTokens
+        };
+
+        var evalRuntime = augOptions.PresetRuntime;
+        if (evalRuntime is null && augOptions.ProbeRuntime)
+        {
+            using var probe = new ServerRuntimeProbe(handler: augOptions.HttpMessageHandler, apiKey: augOptions.ServerApiKey);
+            evalRuntime = await probe.ProbeAsync(
+                augOptions.ServerUrl,
+                augOptions.RuntimeOverride,
+                augOptions.PresetRuntime,
+                inspectLocalProcess: augOptions.HttpMessageHandler is null,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        if (evalRuntime is not null)
+        {
+            evalRuntime = ApplyRuntimeFallbacks(evalRuntime, augOptions);
+        }
+
+        var minSkippedTier = skippedTasks.Min(t => t.TierTokens);
+        if (evalRuntime?.EffectiveServerContextSize is int srvCtx && srvCtx < minSkippedTier)
+        {
+            throw new InvalidOperationException(
+                $"Aktiver Server-Kontext ({ServerRuntimeInfo.FormatContextSize(srvCtx)} / {srvCtx:N0} Tok) ist kleiner als die kleinste übersprungene RULER-Stufe ({ServerRuntimeInfo.FormatContextSize(minSkippedTier)} / {minSkippedTier:N0} Tok). Bitte das Modell zuerst mit höherem n_ctx laden und erneut versuchen.");
+        }
+
+        if (evalRuntime?.EffectiveModelMaxContextSize is int modCtx && modCtx < minSkippedTier)
+        {
+            throw new InvalidOperationException(
+                $"Modell-Kontextlimit ({ServerRuntimeInfo.FormatContextSize(modCtx)} / {modCtx:N0} Tok) ist kleiner als die kleinste übersprungene RULER-Stufe ({ServerRuntimeInfo.FormatContextSize(minSkippedTier)} / {minSkippedTier:N0} Tok).");
+        }
+
+        var requestTimeout = augOptions.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(augOptions.TimeoutSeconds)
+            : BenchmarkDefaults.OfficialRequestTimeout;
+        using var client = new LlamaCppClient(requestTimeout, augOptions.HttpMessageHandler, augOptions.ServerApiKey);
+
+        var evalResult = await RulerEvaluator.EvaluateAsync(
+            suite.RulerCtx,
+            augOptions,
+            client,
+            evalRuntime,
+            progress,
+            streamProgress,
+            cancellationToken,
+            manualAbortToken,
+            itemCompleted,
+            itemIdFilter: skippedIds).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        manualAbortToken.ThrowIfCancellationRequested();
+
+        var taskOrder = suite.RulerCtx.TaskMatrix
+            .Select((t, idx) => (t, idx))
+            .OrderBy(x => x.t.TierTokens)
+            .ThenBy(x => x.idx)
+            .Select((x, orderIdx) => (x.t.Id, orderIdx))
+            .ToDictionary(x => x.Id, x => x.orderIdx, StringComparer.OrdinalIgnoreCase);
+
+        var mergedById = new Dictionary<string, PillarItemResult>(StringComparer.OrdinalIgnoreCase);
+        if (existingRunOnDisk.Pillars.TryGetValue(PillarId.RulerCtx, out var existingRulerSummary))
+        {
+            foreach (var it in existingRulerSummary.Items)
+            {
+                mergedById[it.ItemId] = it;
+            }
+        }
+        foreach (var it in evalResult.Summary.Items)
+        {
+            mergedById[it.ItemId] = it;
+        }
+
+        var mergedItems = mergedById.Values
+            .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+            .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var updatedServerMeta = existingRunOnDisk.ServerMetadata;
+        if (evalRuntime is not null)
+        {
+            var prevCtx = updatedServerMeta.EffectiveServerContextSize ?? 0;
+            var nextCtx = evalRuntime.EffectiveServerContextSize ?? 0;
+            updatedServerMeta = CloneServerRuntime(
+                updatedServerMeta,
+                contextSizeOverride: nextCtx > prevCtx && evalRuntime.ContextSize is > 0 ? evalRuntime.ContextSize : updatedServerMeta.ContextSize,
+                effectiveContextPerSlotOverride: nextCtx > prevCtx ? evalRuntime.EffectiveContextPerSlot : updatedServerMeta.EffectiveContextPerSlot,
+                modelTrainContextSizeOverride: updatedServerMeta.ModelTrainContextSize is > 0 ? updatedServerMeta.ModelTrainContextSize : evalRuntime.ModelTrainContextSize,
+                engineVersionOverride: string.IsNullOrWhiteSpace(updatedServerMeta.EngineVersion) ? evalRuntime.EngineVersion : updatedServerMeta.EngineVersion);
+        }
+
+        var calibrationMode = !string.IsNullOrWhiteSpace(evalResult.Diagnostics.TokenCalibrationMode)
+            ? evalResult.Diagnostics.TokenCalibrationMode
+            : (existingRunOnDisk.RulerDiagnostics?.TokenCalibrationMode ?? "estimated");
+
+        var mergedRuler = RulerEvaluator.BuildSummaryAndDiagnostics(
+            suite.RulerCtx,
+            mergedItems,
+            updatedServerMeta,
+            calibrationMode,
+            dynamicServerCutoff: null,
+            durationMs: mergedItems.Sum(i => i.DurationMs));
+
+        var updatedPillars = new Dictionary<string, PillarSummaryResult>(existingRunOnDisk.Pillars, StringComparer.OrdinalIgnoreCase)
+        {
+            [PillarId.RulerCtx] = mergedRuler.Summary
+        };
+
+        var compositeInputs = ResolveAugmentCompositeInputs(existingRunOnDisk.SuiteProfile, updatedPillars);
+        var compositeArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+        var compositeHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+        var totalExec = updatedPillars.Values.Sum(p => p.ExecutedItems);
+        var totalPass = updatedPillars.Values.Sum(p => p.PassedItems);
+        var (wilsonLo, wilsonHi) = FixedPointStats.Wilson95Bps(totalPass, totalExec);
+
+        var sortedItems = new List<PillarItemResult>();
+        foreach (var pid in PillarId.All)
+        {
+            if (updatedPillars.TryGetValue(pid, out var pSum))
+            {
+                sortedItems.AddRange(pSum.Items);
+            }
+        }
+
+        var executedTierLabels = skippedTasks
+            .OrderBy(t => t.TierTokens)
+            .Select(t => ServerRuntimeInfo.FormatContextSize(t.TierTokens))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var notes = existingRunOnDisk.RunNotes.ToList();
+        notes.Add($"Augmented skipped RULER tiers [{string.Join(",", executedTierLabels)}] on {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC (Full AUCC-6={mergedRuler.Diagnostics.FullAucc6Bps} bps).");
+
+        var expectedCounts = ComputeExpectedCounts(suite, augOptions);
+        var resolvedSnapOpts = (existingRunOnDisk.OptionsSnapshot ?? augOptions) with
+        {
+            RulerTiers = baseTiers,
+            QuickRulerTiers = quickTiers
+        };
+        var targetPillars = ResolveEnabledPillars(resolvedSnapOpts with { SuiteProfile = existingRunOnDisk.SuiteProfile });
+        if (targetPillars.Count == 0)
+        {
+            targetPillars = PillarId.All.ToList();
+        }
+
+        var allTargetComplete = targetPillars.All(pid => IsPillarGenuineComplete(updatedPillars, expectedCounts, pid));
+        var allFiveOfficialComplete = PillarId.All.All(pid => IsPillarGenuineComplete(updatedPillars, expectedCounts, pid));
+        var hasErrorOnlyPillar = PillarId.All.Any(pid => updatedPillars.ContainsKey(pid) && !IsPillarGenuineComplete(updatedPillars, expectedCounts, pid));
+        var updatedIsComplete = (allTargetComplete && !hasErrorOnlyPillar) || (existingRunOnDisk.IsComplete && !hasErrorOnlyPillar);
+        var updatedOfficial = existingRunOnDisk.SuiteProfile == SuiteProfileKind.OfficialFull && allFiveOfficialComplete;
+
+        var updatedRun = new BenchmarkRunResult
+        {
+            RecordId = existingRunOnDisk.RecordId,
+            RunId = existingRunOnDisk.RunId,
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = existingRunOnDisk.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = existingRunOnDisk.SuiteProfile,
+            IsComplete = updatedIsComplete,
+            IsOfficialComparable = updatedOfficial,
+            StartedAt = existingRunOnDisk.StartedAt,
+            CompletedAt = updatedIsComplete && !existingRunOnDisk.IsComplete ? DateTimeOffset.UtcNow : existingRunOnDisk.CompletedAt,
+            ModelId = existingRunOnDisk.ModelId,
+            ModelIdentity = existingRunOnDisk.ModelIdentity,
+            ServerMetadata = updatedServerMeta,
+            Seed = existingRunOnDisk.Seed,
+            OptionsSnapshot = resolvedSnapOpts,
+            Pillars = updatedPillars,
+            CompositeArithmeticBps = compositeArith,
+            CompositeHarmonicBps = compositeHarm,
+            CompositeWilsonLowerBps = wilsonLo,
+            CompositeWilsonUpperBps = wilsonHi,
+            RulerDiagnostics = mergedRuler.Diagnostics,
+            CodeDiagnostics = existingRunOnDisk.CodeDiagnostics,
+            BfclDiagnostics = existingRunOnDisk.BfclDiagnostics,
+            OneShotDiagnostics = existingRunOnDisk.OneShotDiagnostics,
+            BidiPerturbDiagnostics = existingRunOnDisk.BidiPerturbDiagnostics,
+            AllItemsSorted = sortedItems,
+            RunDirectory = existingRunOnDisk.RunDirectory,
+            RunNotes = notes,
+            ServerCrashCount = existingRunOnDisk.ServerCrashCount,
+            ServerCrashRetriesUsed = existingRunOnDisk.ServerCrashRetriesUsed,
+            EffectiveReasoningLevel = existingRunOnDisk.EffectiveReasoningLevel
+        };
+
+        ReasoningAnalyticsCalculator.EnrichAndSummarize(updatedRun);
+        var resolvedRunDir = !string.IsNullOrWhiteSpace(updatedRun.RunDirectory) ? updatedRun.RunDirectory : runDir;
+        if (!string.IsNullOrWhiteSpace(resolvedRunDir) && Directory.Exists(resolvedRunDir))
+        {
+            ReportWriter.WriteRunArtifacts(updatedRun, resolvedRunDir);
+        }
+
+        var updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
+        ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
+
+        var archiveRecords = !string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+            ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot)
+            : ArchiveStore.LoadAll(paths);
+        ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
+        return updatedRecord;
+    }
+
     public static async Task<ArchivedRunRecord> AugmentArchivedRunWithOneShotAsync(
         ArchivedRunRecord existingRecord,
         IReadOnlyList<string>? specificTaskIds,
@@ -1706,10 +2007,27 @@ public static class BenchmarkRunner
             return runtime;
         }
 
+        return CloneServerRuntime(
+            runtime,
+            contextSizeOverride: contextSize,
+            modelTrainContextSizeOverride: modelTrainCtx,
+            kvKOverride: kvK,
+            kvVOverride: kvV);
+    }
+
+    private static ServerRuntimeInfo CloneServerRuntime(
+        ServerRuntimeInfo runtime,
+        int? contextSizeOverride = null,
+        int? effectiveContextPerSlotOverride = null,
+        int? modelTrainContextSizeOverride = null,
+        string? engineVersionOverride = null,
+        string? kvKOverride = null,
+        string? kvVOverride = null)
+    {
         return new ServerRuntimeInfo
         {
             Engine = runtime.Engine,
-            EngineVersion = runtime.EngineVersion,
+            EngineVersion = engineVersionOverride ?? runtime.EngineVersion,
             Backend = runtime.Backend,
             BackendSource = runtime.BackendSource,
             BackendDetail = runtime.BackendDetail,
@@ -1721,9 +2039,9 @@ public static class BenchmarkRunner
             ModelPath = runtime.ModelPath,
             ModelAlias = runtime.ModelAlias,
             ModelFtype = runtime.ModelFtype,
-            ContextSize = contextSize,
-            EffectiveContextPerSlot = runtime.EffectiveContextPerSlot,
-            ModelTrainContextSize = modelTrainCtx,
+            ContextSize = contextSizeOverride ?? runtime.ContextSize,
+            EffectiveContextPerSlot = effectiveContextPerSlotOverride ?? runtime.EffectiveContextPerSlot,
+            ModelTrainContextSize = modelTrainContextSizeOverride ?? runtime.ModelTrainContextSize,
             RopeScaling = runtime.RopeScaling,
             RopeScaleFactor = runtime.RopeScaleFactor,
             AutoTunerModelContextWindow = runtime.AutoTunerModelContextWindow,
@@ -1734,8 +2052,8 @@ public static class BenchmarkRunner
             UBatchSize = runtime.UBatchSize,
             Parallel = runtime.Parallel,
             ParallelClamped = runtime.ParallelClamped,
-            KvTypeK = kvK,
-            KvTypeV = kvV,
+            KvTypeK = kvKOverride ?? runtime.KvTypeK,
+            KvTypeV = kvVOverride ?? runtime.KvTypeV,
             KvUnified = runtime.KvUnified,
             KvUnifiedEffective = runtime.KvUnifiedEffective,
             ManagedBy = runtime.ManagedBy,

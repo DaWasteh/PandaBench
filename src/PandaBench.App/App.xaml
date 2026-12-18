@@ -183,8 +183,8 @@
             <Style TargetType="ScrollBar">
                 <Setter Property="OverridesDefaultStyle" Value="True" />
                 <Setter Property="Background" Value="{DynamicResource BgSubtleBrush}" />
-                <Setter Property="Width" Value="10" />
-                <Setter Property="MinWidth" Value="10" />
+                <Setter Property="Width" Value="12" />
+                <Setter Property="MinWidth" Value="12" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ScrollBar">
@@ -208,24 +208,28 @@
                     <Trigger Property="Orientation" Value="Horizontal">
                         <Setter Property="Width" Value="Auto" />
                         <Setter Property="MinWidth" Value="0" />
-                        <Setter Property="Height" Value="10" />
-                        <Setter Property="MinHeight" Value="10" />
+                        <Setter Property="Height" Value="12" />
+                        <Setter Property="MinHeight" Value="12" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ScrollBar">
-                                    <Grid Background="{TemplateBinding Background}">
-                                        <Track x:Name="PART_Track" IsDirectionReversed="False">
-                                            <Track.DecreaseRepeatButton>
-                                                <RepeatButton Command="{x:Static ScrollBar.PageLeftCommand}" Style="{StaticResource ScrollBarPageButtonStyle}" />
-                                            </Track.DecreaseRepeatButton>
-                                            <Track.Thumb>
-                                                <Thumb Style="{StaticResource ScrollBarThumbStyle}" />
-                                            </Track.Thumb>
-                                            <Track.IncreaseRepeatButton>
-                                                <RepeatButton Command="{x:Static ScrollBar.PageRightCommand}" Style="{StaticResource ScrollBarPageButtonStyle}" />
-                                            </Track.IncreaseRepeatButton>
-                                        </Track>
-                                    </Grid>
+                                    <Border Background="{TemplateBinding Background}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="0,1,0,0">
+                                        <Grid>
+                                            <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                                <Track.DecreaseRepeatButton>
+                                                    <RepeatButton Command="{x:Static ScrollBar.PageLeftCommand}" Style="{StaticResource ScrollBarPageButtonStyle}" />
+                                                </Track.DecreaseRepeatButton>
+                                                <Track.Thumb>
+                                                    <Thumb Style="{StaticResource ScrollBarThumbStyle}" />
+                                                </Track.Thumb>
+                                                <Track.IncreaseRepeatButton>
+                                                    <RepeatButton Command="{x:Static ScrollBar.PageRightCommand}" Style="{StaticResource ScrollBarPageButtonStyle}" />
+                                                </Track.IncreaseRepeatButton>
+                                            </Track>
+                                        </Grid>
+                                    </Border>
                                 </ControlTemplate>
                             </Setter.Value>
                         </Setter>
@@ -920,6 +924,39 @@
             </Style>
 
             <!-- DataGrid & Parts -->
+            <Style x:Key="DataGridColumnHeaderGripperStyle" TargetType="Thumb">
+                <Setter Property="Width" Value="6" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Cursor" Value="SizeWE" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Thumb">
+                            <Border Width="6" Background="Transparent" SnapsToDevicePixels="True">
+                                <Border x:Name="GripperIndicator"
+                                        Width="2"
+                                        HorizontalAlignment="Center"
+                                        Background="Transparent" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="GripperIndicator" Property="Background" Value="{DynamicResource AccentSkyBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsDragging" Value="True">
+                                    <Setter TargetName="GripperIndicator" Property="Background" Value="{DynamicResource AccentSkyBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="DataGridEllipsisTextStyle" TargetType="TextBlock">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
             <Style TargetType="DataGridColumnHeader">
                 <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
                 <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -932,27 +969,37 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="DataGridColumnHeader">
-                            <Border x:Name="HeaderBorder"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    Padding="{TemplateBinding Padding}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ContentPresenter VerticalAlignment="Center"
-                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-                                    <Path x:Name="SortArrow"
-                                          Grid.Column="1"
-                                          Margin="5,0,0,0"
-                                          VerticalAlignment="Center"
-                                          Visibility="Collapsed"
-                                          Fill="{DynamicResource AccentSkyBrush}"
-                                          Data="M 0,4 L 3.5,0 L 7,4 Z" />
-                                </Grid>
-                            </Border>
+                            <Grid SnapsToDevicePixels="True">
+                                <Border x:Name="HeaderBorder"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        Padding="{TemplateBinding Padding}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter VerticalAlignment="Center"
+                                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                        <Path x:Name="SortArrow"
+                                              Grid.Column="1"
+                                              Margin="5,0,0,0"
+                                              VerticalAlignment="Center"
+                                              Visibility="Collapsed"
+                                              Fill="{DynamicResource AccentSkyBrush}"
+                                              Data="M 0,4 L 3.5,0 L 7,4 Z" />
+                                    </Grid>
+                                </Border>
+                                <Thumb x:Name="PART_LeftHeaderGripper"
+                                       HorizontalAlignment="Left"
+                                       Margin="-3,0,0,0"
+                                       Style="{StaticResource DataGridColumnHeaderGripperStyle}" />
+                                <Thumb x:Name="PART_RightHeaderGripper"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,0,-3,0"
+                                       Style="{StaticResource DataGridColumnHeaderGripperStyle}" />
+                            </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource BgHoverBrush}" />
@@ -1032,6 +1079,10 @@
                 <Setter Property="CanUserAddRows" Value="False" />
                 <Setter Property="CanUserDeleteRows" Value="False" />
                 <Setter Property="CanUserResizeRows" Value="False" />
+                <Setter Property="CanUserResizeColumns" Value="True" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+                <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="ScrollViewer.PanningMode" Value="Both" />
                 <Setter Property="SelectionMode" Value="Single" />
                 <Setter Property="SelectionUnit" Value="FullRow" />
                 <Setter Property="RowHeaderWidth" Value="0" />
@@ -1111,6 +1162,11 @@
                 <Setter Property="Background" Value="{DynamicResource BorderSubtleBrush}" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource AccentSkyBrush}" />
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </Application.Resources>

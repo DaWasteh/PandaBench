@@ -28,6 +28,8 @@ public sealed record RulerEvaluationResult(
 public static partial class RulerEvaluator
 {
     private static readonly int[] CanonicalSixTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288];
+    private static readonly int[] CanonicalSevenTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288, 1_048_576];
+    private static readonly int[] CanonicalEightTiers = [32_768, 65_536, 131_072, 262_144, 430_080, 524_288, 786_432, 1_048_576];
 
     public static async Task<RulerEvaluationResult> EvaluateAsync(
         RulerSpec spec,
@@ -38,7 +40,8 @@ public static partial class RulerEvaluator
         IProgress<ChatStreamDelta>? streamProgress = null,
         CancellationToken cancellationToken = default,
         CancellationToken manualAbortToken = default,
-        Action<PillarItemResult>? itemCompleted = null)
+        Action<PillarItemResult>? itemCompleted = null,
+        IReadOnlySet<string>? itemIdFilter = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
@@ -55,6 +58,11 @@ public static partial class RulerEvaluator
             .OrderBy(x => x.Task.TierTokens)
             .ThenBy(x => x.OriginalIndex)
             .ToList();
+
+        if (itemIdFilter is { Count: > 0 })
+        {
+            selectedTasks = selectedTasks.Where(x => itemIdFilter.Contains(x.Task.Id)).ToList();
+        }
 
         var modelMax = runtime?.EffectiveModelMaxContextSize is > 0 ? runtime.EffectiveModelMaxContextSize : null;
         var serverMax = runtime?.EffectiveServerContextSize;
@@ -179,6 +187,15 @@ public static partial class RulerEvaluator
                 var thinkingLoopDetected = EvaluatorChatSupport.IsThinkingLoop(completion, cleanOutput, thinking);
                 var truncatedInThinking = EvaluatorChatSupport.IsTruncatedInThinking(completion, cleanOutput, thinking);
                 EvaluatorChatSupport.RecordResponseTelemetryMetadata(scored.Metadata, completion, thinkingLoopDetected, truncatedInThinking);
+                var verificationLog = scored.Diagnostic;
+                if (string.IsNullOrWhiteSpace(cleanOutput) && !scored.Passed && scored.ScoreBps == 0)
+                {
+                    verificationLog = thinkingLoopDetected
+                        ? "Aborted due to suspected thinking loop before emitting JSON answer."
+                        : truncatedInThinking
+                            ? "Truncated inside <think> (max_tokens / n_ctx reached) before emitting JSON answer."
+                            : "Model emitted empty assistant answer (no JSON object to parse).";
+                }
                 scored.Metadata["calibrationMode"] = generated.TokenCalibrationMode;
                 scored.Metadata["estimatedPromptTokens"] = generated.EstimatedPromptTokens.ToString(CultureInfo.InvariantCulture);
                 scored.Metadata["safeTierBudgetTokens"] = generated.SafeTierBudgetTokens.ToString(CultureInfo.InvariantCulture);
@@ -218,7 +235,7 @@ public static partial class RulerEvaluator
                     RawPrompt = generated.UserPrompt,
                     RawThinking = thinking,
                     RawAssistantOutput = completion.AssistantContent,
-                    VerificationLog = scored.Diagnostic,
+                    VerificationLog = verificationLog,
                     DepthQuartiles = scored.DepthQuartiles,
                     Metadata = scored.Metadata
                 });
@@ -281,16 +298,48 @@ public static partial class RulerEvaluator
             .Select(x => x.Item)
             .ToList();
 
-        var diagnostics = SummarizeDiagnostics(
+        var scheduledTiers = selectedTasks.Select(x => x.Task.TierTokens).Distinct().OrderBy(t => t).ToList();
+        return BuildSummaryAndDiagnostics(
             spec,
             orderedItems,
             runtime,
             calibration.Mode,
+            dynamicServerCutoff,
+            pillarSw.ElapsedMilliseconds,
+            scheduledTiers);
+    }
+
+    public static RulerEvaluationResult BuildSummaryAndDiagnostics(
+        RulerSpec spec,
+        IReadOnlyList<PillarItemResult> orderedItems,
+        ServerRuntimeInfo? runtime,
+        string tokenCalibrationMode = "estimated",
+        int? dynamicServerCutoff = null,
+        long durationMs = 0,
+        IReadOnlyList<int>? scheduledTiersOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(orderedItems);
+
+        var diagnostics = SummarizeDiagnostics(
+            spec,
+            orderedItems,
+            runtime,
+            tokenCalibrationMode,
             dynamicServerCutoff);
 
-        var scheduledTiers = selectedTasks.Select(x => x.Task.TierTokens).Distinct().OrderBy(t => t).ToList();
-        var isFullSixTierSchedule = CanonicalSixTiers.All(t => scheduledTiers.Contains(t));
-        var pillarScoreBps = isFullSixTierSchedule
+        var scheduledTiers = scheduledTiersOverride is { Count: > 0 }
+            ? scheduledTiersOverride.OrderBy(t => t).Distinct().ToList()
+            : orderedItems
+                .Select(i => int.TryParse(i.Tier, NumberStyles.Integer, CultureInfo.InvariantCulture, out var t) ? t : 0)
+                .Where(t => t > 0)
+                .Distinct()
+                .OrderBy(t => t)
+                .ToList();
+        var isFullSchedule = CanonicalEightTiers.All(t => scheduledTiers.Contains(t))
+                             || (CanonicalSevenTiers.All(t => scheduledTiers.Contains(t)) && !scheduledTiers.Contains(786_432))
+                             || (CanonicalSixTiers.All(t => scheduledTiers.Contains(t)) && !scheduledTiers.Contains(786_432) && !scheduledTiers.Contains(1_048_576));
+        var pillarScoreBps = isFullSchedule
             ? diagnostics.FullAucc6Bps
             : ComputeScheduledLogTrapezoidalAucc(scheduledTiers, diagnostics.Tiers);
 
@@ -310,8 +359,8 @@ public static partial class RulerEvaluator
             PassedItems = passedItems,
             SkippedItems = skippedItems,
             TotalItems = orderedItems.Count,
-            DurationMs = pillarSw.ElapsedMilliseconds,
-            Items = orderedItems
+            DurationMs = durationMs,
+            Items = orderedItems.ToList()
         };
 
         return new RulerEvaluationResult(summary, diagnostics);
@@ -382,12 +431,32 @@ public static partial class RulerEvaluator
         var s256 = GetTierScore(262_144);
         var s420 = GetTierScore(430_080);
         var s512 = GetTierScore(524_288);
+        var s768 = GetTierScore(786_432);
+        var s1024 = GetTierScore(1_048_576);
+        var has768 = allTiers.Contains(786_432) && items.Any(i => string.Equals(i.Tier, "786432", StringComparison.Ordinal));
+        var has1024 = allTiers.Contains(1_048_576) && items.Any(i => string.Equals(i.Tier, "1048576", StringComparison.Ordinal));
 
-        var fullAucc6 = ScoringKernel.RulerAucc6Bps(s32, s64, s128, s256, s420, s512);
+        var fullAucc6 = (has768 && has1024)
+            ? ScoringKernel.RulerAucc8Bps(s32, s64, s128, s256, s420, s512, s768, s1024)
+            : has1024
+                ? ScoringKernel.RulerAucc7Bps(s32, s64, s128, s256, s420, s512, s1024)
+                : ScoringKernel.RulerAucc6Bps(s32, s64, s128, s256, s420, s512);
         var upTo420 = ScoringKernel.RulerAuccUpTo420kBps(s32, s64, s128, s256, s420);
-        var working100kPlus = ScoringKernel.RulerWorking100kPlusBps(s128, s256, s420, s512);
-        var effCtxK = ScoringKernel.EffectiveContextK6(s32, s64, s128, s256, s420, s512);
-        var kneeK = ScoringKernel.DegradationKneeK6(s32, s64, s128, s256, s420, s512);
+        var working100kPlus = (has768 && has1024)
+            ? ScoringKernel.RulerWorking100kPlus8Bps(s128, s256, s420, s512, s768, s1024)
+            : has1024
+                ? ScoringKernel.RulerWorking100kPlus7Bps(s128, s256, s420, s512, s1024)
+                : ScoringKernel.RulerWorking100kPlusBps(s128, s256, s420, s512);
+        var effCtxK = (has768 && has1024)
+            ? ScoringKernel.EffectiveContextK8(s32, s64, s128, s256, s420, s512, s768, s1024)
+            : has1024
+                ? ScoringKernel.EffectiveContextK7(s32, s64, s128, s256, s420, s512, s1024)
+                : ScoringKernel.EffectiveContextK6(s32, s64, s128, s256, s420, s512);
+        var kneeK = (has768 && has1024)
+            ? ScoringKernel.DegradationKneeK8(s32, s64, s128, s256, s420, s512, s768, s1024)
+            : has1024
+                ? ScoringKernel.DegradationKneeK7(s32, s64, s128, s256, s420, s512, s1024)
+                : ScoringKernel.DegradationKneeK6(s32, s64, s128, s256, s420, s512);
 
         var modelNative = runtime?.EffectiveModelMaxContextSize is > 0 ? runtime.EffectiveModelMaxContextSize : null;
         var serverCtx = runtime?.ContextSize is > 0 ? runtime.ContextSize : dynamicServerCutoff;

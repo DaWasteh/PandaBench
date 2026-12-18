@@ -113,6 +113,7 @@ public sealed class SelectableRuntimeItem : INotifyPropertyChanged
 
 public sealed class LiveTaskRow
 {
+    public int SequenceNumber { get; init; }
     public required string ItemId { get; init; }
     public required string PillarId { get; init; }
     public required string PillarDisplay { get; init; }
@@ -130,7 +131,7 @@ public sealed class LiveTaskRow
     public required string VerificationSummary { get; init; }
     public PillarItemResult? FullItem { get; init; }
 
-    public static LiveTaskRow FromPillarItem(PillarItemResult item, string effectiveReasoning)
+    public static LiveTaskRow FromPillarItem(PillarItemResult item, string effectiveReasoning, int sequenceNumber = 0)
     {
         var stage = BuildStageLabel(item.PillarId, item.Category, item.SubCategory, item.Tier);
         var verif = !string.IsNullOrWhiteSpace(item.VerificationLog)
@@ -139,6 +140,7 @@ public sealed class LiveTaskRow
 
         return new LiveTaskRow
         {
+            SequenceNumber = sequenceNumber,
             ItemId = item.ItemId,
             PillarId = item.PillarId,
             PillarDisplay = PandaBench.Core.PillarId.DisplayName(item.PillarId),
@@ -158,7 +160,7 @@ public sealed class LiveTaskRow
         };
     }
 
-    public static LiveTaskRow FromArchivedItem(ArchivedItemScore item, string effectiveReasoning)
+    public static LiveTaskRow FromArchivedItem(ArchivedItemScore item, string effectiveReasoning, int sequenceNumber = 0)
     {
         var stage = BuildStageLabel(item.PillarId, item.Category, item.SubCategory, item.Tier);
         var flags = new List<string>();
@@ -169,6 +171,7 @@ public sealed class LiveTaskRow
 
         return new LiveTaskRow
         {
+            SequenceNumber = sequenceNumber,
             ItemId = item.ItemId,
             PillarId = item.PillarId,
             PillarDisplay = PandaBench.Core.PillarId.DisplayName(item.PillarId),
@@ -233,7 +236,7 @@ public sealed class LiveTaskRow
             : $"{ts.Minutes}m {ts.Seconds:D2}s";
     }
 
-    private static string CollapseOneLine(string text, int maxLen)
+    public static string CollapseOneLine(string text, int maxLen)
     {
         var single = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
         return single.Length <= maxLen ? single : single[..maxLen] + "…";
@@ -671,4 +674,5 @@ public sealed class OneShotStudioTaskItem
     public required string PlayButtonText { get; init; }
     public required IReadOnlyList<OneShotRubricRow> RubricRows { get; init; }
     public OneShotManualReview? ExistingReview { get; init; }
+    public string? ErrorDetail { get; init; }
 }

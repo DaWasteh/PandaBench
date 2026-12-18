@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace PandaBench.Core;
@@ -133,7 +134,8 @@ public static partial class OutputLoopDetector
             minDominantOccurrences: ReasoningDriftingNumericDominantCount,
             minDominanceRatio: 0.60,
             kind: "extreme drifting numeric thinking loop",
-            candidates);
+            candidates,
+            exemptNonMonotonicDataScan: true);
 
         var ordered = candidates
             .GroupBy(candidate => $"{candidate.Kind}\n{candidate.Snippet}", StringComparer.Ordinal)
@@ -412,47 +414,70 @@ public static partial class OutputLoopDetector
         int minDominantOccurrences,
         double minDominanceRatio,
         string kind,
-        List<RepetitionCandidate> candidates)
+        List<RepetitionCandidate> candidates,
+        bool exemptNonMonotonicDataScan = false)
     {
         var rawLines = text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Split('\n');
 
         var maskedLines = new List<string>(rawLines.Length);
+        var rawGroupMap = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var currentRunRaw = new List<string>();
         string? prev = null;
         var run = 0;
         string? bestConsecLine = null;
         var bestConsecRun = 0;
+
+        void FinalizeCurrentRun()
+        {
+            if (prev is not null
+                && run >= minConsecutive
+                && run > bestConsecRun
+                && (!exemptNonMonotonicDataScan || !HasNonMonotonicNumericEntropy(currentRunRaw)))
+            {
+                bestConsecRun = run;
+                bestConsecLine = prev;
+            }
+        }
 
         foreach (var raw in rawLines)
         {
             var norm = NormalizeWhitespace(raw);
             if (norm.Length < MinDriftingNumericLineLength || IsBenignStructuralLine(norm))
             {
+                FinalizeCurrentRun();
                 prev = null;
                 run = 0;
+                currentRunRaw.Clear();
                 continue;
             }
 
             var masked = DigitMasker().Replace(norm, "#");
             maskedLines.Add(masked);
+            if (!rawGroupMap.TryGetValue(masked, out var grpList))
+            {
+                grpList = new List<string>();
+                rawGroupMap[masked] = grpList;
+            }
+            grpList.Add(norm);
 
             if (string.Equals(masked, prev, StringComparison.Ordinal))
             {
                 run++;
+                currentRunRaw.Add(norm);
             }
             else
             {
+                FinalizeCurrentRun();
                 prev = masked;
                 run = 1;
-            }
-
-            if (run >= minConsecutive && run > bestConsecRun)
-            {
-                bestConsecRun = run;
-                bestConsecLine = masked;
+                currentRunRaw.Clear();
+                currentRunRaw.Add(norm);
             }
         }
+
+        FinalizeCurrentRun();
 
         if (bestConsecLine is not null)
         {
@@ -465,18 +490,102 @@ public static partial class OutputLoopDetector
             return;
         }
 
-        var top = maskedLines
-            .GroupBy(line => line, StringComparer.Ordinal)
-            .Select(group => (Line: group.Key, Count: group.Count()))
-            .OrderByDescending(entry => entry.Count)
+        var top = rawGroupMap
+            .Where(kv => kv.Key.Contains('#', StringComparison.Ordinal)
+                         && kv.Value.Count >= minDominantOccurrences
+                         && (!exemptNonMonotonicDataScan || !HasNonMonotonicNumericEntropy(kv.Value)))
+            .OrderByDescending(kv => kv.Value.Count)
             .FirstOrDefault();
 
-        if (top.Count >= minDominantOccurrences
-            && (top.Count / (double)maskedLines.Count) >= minDominanceRatio
-            && top.Line.Contains('#', StringComparison.Ordinal))
+        if (top.Key is not null
+            && (top.Value.Count / (double)maskedLines.Count) >= minDominanceRatio)
         {
-            candidates.Add(new RepetitionCandidate(kind, Truncate(top.Line), top.Count));
+            candidates.Add(new RepetitionCandidate(kind, Truncate(top.Key), top.Value.Count));
         }
+    }
+
+    private static bool HasNonMonotonicNumericEntropy(IReadOnlyList<string> rawLines)
+    {
+        if (rawLines.Count < 8)
+        {
+            return false;
+        }
+
+        var parsedRows = new List<long[]>(rawLines.Count);
+        var maxSlots = 0;
+        foreach (var line in rawLines)
+        {
+            var matches = DigitMasker().Matches(line);
+            if (matches.Count == 0)
+            {
+                continue;
+            }
+
+            var vals = new List<long>(matches.Count);
+            foreach (Match m in matches)
+            {
+                if (long.TryParse(m.ValueSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num))
+                {
+                    vals.Add(num);
+                }
+            }
+
+            if (vals.Count > 0)
+            {
+                parsedRows.Add([.. vals]);
+                if (vals.Count > maxSlots)
+                {
+                    maxSlots = vals.Count;
+                }
+            }
+        }
+
+        if (parsedRows.Count < 8 || maxSlots == 0)
+        {
+            return false;
+        }
+
+        for (var slot = 0; slot < maxSlots; slot++)
+        {
+            var distinct = new HashSet<long>();
+            long? prevVal = null;
+            var lastSign = 0;
+            var signChanges = 0;
+
+            foreach (var row in parsedRows)
+            {
+                if (slot >= row.Length)
+                {
+                    continue;
+                }
+
+                var val = row[slot];
+                distinct.Add(val);
+                if (prevVal.HasValue)
+                {
+                    var delta = val - prevVal.Value;
+                    if (delta != 0)
+                    {
+                        var sign = delta > 0 ? 1 : -1;
+                        if (lastSign != 0 && sign != lastSign)
+                        {
+                            signChanges++;
+                        }
+
+                        lastSign = sign;
+                    }
+                }
+
+                prevVal = val;
+            }
+
+            if (distinct.Count >= 4 && signChanges >= 4)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AddRepeatedEnumeratedTopics(string text, List<RepetitionCandidate> candidates)

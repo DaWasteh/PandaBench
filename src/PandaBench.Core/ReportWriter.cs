@@ -138,10 +138,14 @@ public static class ReportWriter
 
         if (run.RulerDiagnostics is { } ruler)
         {
+            var has768 = ruler.Tiers.Any(t => t.TierTokens == 786_432);
+            var has1024 = ruler.Tiers.Any(t => t.TierTokens == 1_048_576);
+            var auccLabel = (has768 && has1024) ? "AUCC-8" : has1024 ? "AUCC-7" : "AUCC-6";
+            var maxTierLabel = ruler.Tiers.Count > 0 && ruler.Tiers.Max(t => t.TierTokens) >= 1_048_576 ? "1M" : "512k";
             sb.AppendLine();
-            sb.AppendLine("## RULER Long-Context Breakdown (32k–512k)");
+            sb.AppendLine($"## RULER Long-Context Breakdown (32k–{maxTierLabel})");
             sb.AppendLine();
-            sb.AppendLine($"- **Full AUCC-6:** {FmtPct(ruler.FullAucc6Bps)} · **<=420k AUCC:** {FmtPct(ruler.UpTo420kAuccBps)} · **Working 100k+:** {FmtPct(ruler.Working100kPlusBps)} · **Within-Ctx AUCC:** {FmtPct(ruler.MeasuredWithinCtxAuccBps)}");
+            sb.AppendLine($"- **Full {auccLabel}:** {FmtPct(ruler.FullAucc6Bps)} · **<=420k AUCC:** {FmtPct(ruler.UpTo420kAuccBps)} · **Working 100k+:** {FmtPct(ruler.Working100kPlusBps)} · **Within-Ctx AUCC:** {FmtPct(ruler.MeasuredWithinCtxAuccBps)}");
             sb.AppendLine($"- **Effective Context (>=80%):** `{ruler.EffectiveContextK}k` · **Degradation Knee (>10% drop):** `{(ruler.DegradationKneeK > 0 ? $"{ruler.DegradationKneeK}k" : "none")}` · **32k->Max Drop:** {FmtPct(ruler.Drop32kToMaxBps)} · **Retention:** {FmtPct(ruler.RetentionMaxVs32kBps)}");
             sb.AppendLine($"- **Calibration:** `{ruler.TokenCalibrationMode}` · **Depth Quartiles (MK-NIAH):** [{string.Join(", ", ruler.DepthQuartilesBps.Select(FmtPct))}]");
             sb.AppendLine();

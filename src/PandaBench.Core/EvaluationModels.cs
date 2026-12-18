@@ -193,7 +193,7 @@ public sealed record BenchmarkOptions
     public IReadOnlyList<string> EnabledPillars { get; init; } = PillarId.All;
 
     public IReadOnlyList<int> RulerTiers { get; init; } =
-        [32768, 65536, 131072, 262144, 430080, 524288];
+        [32768, 65536, 131072, 262144, 430080, 524288, 786432, 1048576];
 
     public IReadOnlyList<int> QuickRulerTiers { get; init; } =
         [32768, 131072, 430080];

@@ -248,7 +248,7 @@ internal static class CliArgsParser
         ["archive-list"] = [],
         ["stats-compare"] = [],
         ["compare"] = ["no-materialize"],
-        ["augment-pillar"] = ["all-missing", "stop-when-done", "force-stop", "overwrite"],
+        ["augment-pillar"] = ["all-missing", "skipped-only", "stop-when-done", "force-stop", "overwrite"],
         ["export-verification-suite"] = [],
         ["seed-demo-archive"] = []
     };
@@ -270,7 +270,7 @@ internal static class CliArgsParser
         ["stats-compare"] = ["a", "b", "data-root"],
         ["compare"] = ["group-by", "data-root"],
         ["augment-pillar"] = [
-            "pillar", "record", "server", "api-key", "autotuner-url", "token", "runtime",
+            "pillar", "tasks", "record", "server", "api-key", "autotuner-url", "token", "runtime",
             "max-tokens", "timeout", "data-root", "asset-root"
         ],
         ["export-verification-suite"] = ["out"],

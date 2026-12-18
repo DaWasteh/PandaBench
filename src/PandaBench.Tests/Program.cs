@@ -94,11 +94,11 @@ internal static class Program
         TestAssert.True(validation.LoadedSuite is not null, "LoadedSuite must not be null.");
 
         var suite = validation.LoadedSuite!;
-        TestAssert.Equal(86, suite.TotalFullTasks, "TotalFullTasks");
+        TestAssert.Equal(94, suite.TotalFullTasks, "TotalFullTasks");
         TestAssert.Equal(40, suite.TotalQuickTasks, "TotalQuickTasks");
         TestAssert.Equal(5, suite.Manifest.Pillars.Count, "Manifest pillars count");
         TestAssert.Equal(16, suite.CodeHybrid.Tasks.Count, "CodeHybrid task count");
-        TestAssert.Equal(24, suite.RulerCtx.TaskMatrix.Count, "RulerCtx task count");
+        TestAssert.Equal(32, suite.RulerCtx.TaskMatrix.Count, "RulerCtx task count");
         TestAssert.Equal(24, suite.BfclTools.Scenarios.Count, "BfclTools scenario count");
         TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count, "OneShotRepo task count");
         TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count(t => t.QuickSubset), "OneShotRepo quick task count");
@@ -203,8 +203,8 @@ internal static class Program
         var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
         var cal = RulerGenerator.CreateEstimatedCalibration(suite.RulerCtx);
 
-        // Part A: Deterministic 32k & 512k generation and exact oracle scoring across all 4 families.
-        foreach (var tierTokens in new[] { 32_768, 524_288 })
+        // Part A: Deterministic 32k, 512k, 768k & 1M (1024k) generation and exact oracle scoring across all 4 families.
+        foreach (var tierTokens in new[] { 32_768, 524_288, 786_432, 1_048_576 })
         {
             foreach (var family in new[] { "MK-NIAH", "MV-HOP", "FREQ-AGG", "QA-SYNTH" })
             {
@@ -263,11 +263,11 @@ internal static class Program
             caseAItems.Count(i => !i.SkippedDueToContextLimit && i.Passed),
             $"Case A executed passed count [failures: {string.Join(" | ", caseAFailed)}]");
         var caseASkipped = caseAItems.Where(i => i.SkippedDueToContextLimit).ToList();
-        TestAssert.Equal(12, caseASkipped.Count, "Case A skipped count above 128k");
+        TestAssert.Equal(20, caseASkipped.Count, "Case A skipped count above 128k");
         TestAssert.True(caseASkipped.All(i => i.Status == "SkippedModelContextLimit"), "Case A skipped items must be SkippedModelContextLimit");
         TestAssert.Equal("model_native_limit", caseARun.RulerDiagnostics!.ContextCeilingReason, "Case A ceiling reason");
 
-        // Case B: 1M native model (ModelTrainContextSize=1048576, ContextSize=430080) => 20 calls (32k..420k), 0 calls at 512k.
+        // Case B: 1M native model (ModelTrainContextSize=1048576, ContextSize=430080) => 20 calls (32k..420k), 0 calls at 512k/1M.
         mockServer.ModelId = "GLM-4.7-9B-1M-Q8_0";
         mockServer.ModelFtype = "Q8_0";
         mockServer.ModelTrainContextSize = 1_048_576;
@@ -288,12 +288,12 @@ internal static class Program
         TestAssert.Equal(20, mockServer.ChatRequests.Count, "Case B HTTP /v1/chat/completions count");
         var caseBItems = caseBRun.Pillars[PillarId.RulerCtx].Items;
         TestAssert.Equal(20, caseBItems.Count(i => !i.SkippedDueToContextLimit && i.Passed), "Case B executed passed count");
-        var caseB512Skipped = caseBItems.Where(i => i.Tier == "524288").ToList();
-        TestAssert.Equal(4, caseB512Skipped.Count, "Case B 512k item count");
-        TestAssert.True(caseB512Skipped.All(i => i.SkippedDueToContextLimit && i.Status == "SkippedServerContextLimit"), "Case B 512k must be SkippedServerContextLimit");
+        var caseBSkippedAbove420k = caseBItems.Where(i => i.Tier is "524288" or "786432" or "1048576").ToList();
+        TestAssert.Equal(12, caseBSkippedAbove420k.Count, "Case B 512k+768k+1024k skipped item count");
+        TestAssert.True(caseBSkippedAbove420k.All(i => i.SkippedDueToContextLimit && i.Status == "SkippedServerContextLimit"), "Case B 512k+768k+1024k must be SkippedServerContextLimit");
         TestAssert.Equal("server_vram_limit", caseBRun.RulerDiagnostics!.ContextCeilingReason, "Case B ceiling reason");
 
-        // Case C: Dynamic HTTP 400 exceed_context_size_error at 256k => 256k, 420k, 512k mark SkippedServerContextLimit without retrying higher tiers.
+        // Case C: Dynamic HTTP 400 exceed_context_size_error at 256k => 256k..1024k mark SkippedServerContextLimit without retrying higher tiers.
         mockServer.ModelId = "Dynamic-Cutoff-Model-Q8_0";
         mockServer.ModelTrainContextSize = 1_048_576;
         mockServer.ContextSize = 524_288;
@@ -311,14 +311,94 @@ internal static class Program
             ToolchainOverride = toolchain
         }).ConfigureAwait(false);
 
-        // 12 calls for 32k..128k + 1 failed probe call at 256k = 13 total calls (0 retries on remaining 256k/420k/512k).
+        // 12 calls for 32k..128k + 1 failed probe call at 256k = 13 total calls (0 retries on remaining 256k..1024k).
         TestAssert.Equal(13, mockServer.ChatRequests.Count, "Case C HTTP /v1/chat/completions count (no retries after cutoff)");
         var caseCItems = caseCRun.Pillars[PillarId.RulerCtx].Items;
         TestAssert.Equal(12, caseCItems.Count(i => !i.SkippedDueToContextLimit && i.Passed), "Case C 32k..128k passed");
         var caseCSkipped = caseCItems.Where(i => int.Parse(i.Tier, CultureInfo.InvariantCulture) >= 262_144).ToList();
-        TestAssert.Equal(12, caseCSkipped.Count, "Case C >= 256k items count");
+        TestAssert.Equal(20, caseCSkipped.Count, "Case C >= 256k items count");
         TestAssert.True(caseCSkipped.All(i => i.SkippedDueToContextLimit && i.Status == "SkippedServerContextLimit"),
             "Case C >= 256k must all be SkippedServerContextLimit");
+
+        // Case D: Backfill skipped RULER tiers (256k..1024k) via AugmentArchivedRunWithSkippedRulerAsync.
+        mockServer.DynamicContextErrorPromptCharsThreshold = null;
+        mockServer.ModelId = "Qwen4-35B-1M-IQ3_S";
+        mockServer.ModelFtype = "IQ3_S";
+        mockServer.ModelTrainContextSize = 1_048_576;
+        mockServer.ContextSize = 131_072;
+        mockServer.ClearRecordedRequests();
+
+        var caseDRoot = Path.Combine(tempDir, "caseD_data");
+        var caseDPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = caseDRoot
+        });
+        var caseDRun = await BenchmarkRunner.RunSingleAsync(new BenchmarkOptions
+        {
+            ServerUrl = mockServer.BaseUrl,
+            Model = mockServer.ModelId,
+            SuiteProfile = SuiteProfileKind.RulerOnly,
+            AssetDirectory = caseDPaths.AssetRoot,
+            ArchiveDirectory = caseDPaths.ArchiveRoot,
+            OutputDirectory = Path.Combine(caseDPaths.RunsRoot, "caseD_run"),
+            ToolchainOverride = toolchain
+        }).ConfigureAwait(false);
+
+        TestAssert.Equal(12, mockServer.ChatRequests.Count, "Case D initial 128k run HTTP count");
+        var preBackfillRecord = ArchiveStore.LoadFromDirectory(caseDPaths.ArchiveRoot).Single();
+        TestAssert.Equal(20, preBackfillRecord.Items.Count(i => i.PillarId == PillarId.RulerCtx && i.SkippedDueToContextLimit),
+            "Case D initial skipped count above 128k");
+
+        // D1: Pre-flight error when server context is still too small (< 256k).
+        mockServer.ClearRecordedRequests();
+        var preflightRejected = false;
+        try
+        {
+            await BenchmarkRunner.AugmentArchivedRunWithSkippedRulerAsync(
+                preBackfillRecord,
+                new BenchmarkOptions
+                {
+                    ServerUrl = mockServer.BaseUrl,
+                    Model = mockServer.ModelId,
+                    AssetDirectory = caseDPaths.AssetRoot,
+                    ArchiveDirectory = caseDPaths.ArchiveRoot,
+                    ToolchainOverride = toolchain
+                },
+                caseDPaths).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            preflightRejected = true;
+        }
+        TestAssert.True(preflightRejected, "Case D1 must reject backfill when server n_ctx < min skipped tier");
+        TestAssert.Equal(0, mockServer.ChatRequests.Count, "Case D1 rejected backfill must send zero chat calls");
+
+        // D2: Raise server context to 1M (1048576) and backfill 256k..1024k without re-running 32k..128k.
+        mockServer.ContextSize = 1_048_576;
+        mockServer.ClearRecordedRequests();
+        var postBackfillRecord = await BenchmarkRunner.AugmentArchivedRunWithSkippedRulerAsync(
+            preBackfillRecord,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockServer.BaseUrl,
+                Model = mockServer.ModelId,
+                AssetDirectory = caseDPaths.AssetRoot,
+                ArchiveDirectory = caseDPaths.ArchiveRoot,
+                ToolchainOverride = toolchain
+            },
+            caseDPaths).ConfigureAwait(false);
+
+        TestAssert.Equal(20, mockServer.ChatRequests.Count, "Case D2 backfill must only call 20 skipped tasks");
+        TestAssert.Equal(32, postBackfillRecord.Items.Count(i => i.PillarId == PillarId.RulerCtx && !i.SkippedDueToContextLimit && i.Passed),
+            "Case D2 all 32 RULER items executed & passed");
+        TestAssert.Equal(0, postBackfillRecord.Items.Count(i => i.PillarId == PillarId.RulerCtx && i.SkippedDueToContextLimit),
+            "Case D2 zero skipped RULER items left");
+        TestAssert.Equal(10_000L, postBackfillRecord.RulerDiagnostics!.FullAucc6Bps, "Case D2 8-tier AUCC oracle must be 10000 bps");
+        TestAssert.Equal(1024, postBackfillRecord.RulerDiagnostics!.EffectiveContextK, "Case D2 EffectiveContextK must reach 1024k");
+        var caseDArchives = ArchiveStore.LoadFromDirectory(caseDPaths.ArchiveRoot);
+        TestAssert.Equal(1, caseDArchives.Count, "Case D2 archive count must remain 1");
+        TestAssert.Equal(caseDRun.RecordId, caseDArchives[0].RecordId, "Case D2 must preserve RecordId");
     }
 
     private static async Task TestBfclAllCategoriesAsync(string tempDir)
@@ -1057,6 +1137,24 @@ internal static class Program
         }
         var rulerFqDiag = OutputLoopDetector.AnalyzeExtremeReasoningLoop(tallySb.ToString(), OutputLoopDetector.DefaultStreamingWindowChars);
         TestAssert.True(!rulerFqDiag.HasSuspectedLoop, $"Sequential RULER-FQ tally must not trigger thinking loop detector (got: {rulerFqDiag.Summary})");
+
+        var realFq64TallySb = new System.Text.StringBuilder();
+        int[] sigmaCodes = [14, 5, 14, 6, 17, 2, 6, 7, 16, 7, 17, 3, 19, 1, 12];
+        for (var idx = 1; idx <= 120; idx++)
+        {
+            var code = sigmaCodes[idx % sigmaCodes.Length];
+            realFq64TallySb.AppendLine($"{idx + 250}. After DOC-{idx + 400:D5}: FRAME TLM-SIGMA-{code:D2}");
+        }
+        var realFq64Diag = OutputLoopDetector.AnalyzeExtremeReasoningLoop(realFq64TallySb.ToString(), OutputLoopDetector.DefaultStreamingWindowChars);
+        TestAssert.True(!realFq64Diag.HasSuspectedLoop, $"Non-monotonic RULER-FQ DOC/SIGMA tally must not trigger thinking loop detector (got: {realFq64Diag.Summary})");
+
+        var driftedFqSb = new System.Text.StringBuilder();
+        for (var idx = 1; idx <= 80; idx++)
+        {
+            driftedFqSb.AppendLine($"Attempt {idx}: recounting total telemetry count = 42 again");
+        }
+        var driftedFqDiag = OutputLoopDetector.AnalyzeExtremeReasoningLoop(driftedFqSb.ToString(), OutputLoopDetector.DefaultStreamingWindowChars);
+        TestAssert.True(driftedFqDiag.HasSuspectedLoop, "True degenerate drifting numeric thinking loop must still be detected");
 
         var degenerateSb = new System.Text.StringBuilder();
         for (var repIdx = 0; repIdx < 200; repIdx++)

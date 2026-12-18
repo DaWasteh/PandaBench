@@ -98,7 +98,7 @@ public static partial class ComparisonHtmlWriter
             "ContextLimitReason", "RunCount", "CompositeHarmonicBps", "CompositeArithmeticBps",
             "CompositeWilsonLowerBps", "CompositeWilsonUpperBps", "CodeHybridBps", "RulerCtxBps",
             "BfclToolsBps", "OneShotRepoBps", "BidiPerturbBps", "Ruler32kBps", "Ruler64kBps", "Ruler128kBps",
-            "Ruler256kBps", "Ruler420kBps", "Ruler512kBps", "EffectiveContextK", "DegradationKneeK",
+            "Ruler256kBps", "Ruler420kBps", "Ruler512kBps", "Ruler768kBps", "Ruler1024kBps", "EffectiveContextK", "DegradationKneeK",
             "MeanThinkingTokensPerItem", "ThinkingTokenShareBps", "CompositeBpsPer1kThinkingTokens",
             "MeanGenTokPerSec", "MeanPrefillTokPerSec", "TotalDurationMs"));
 
@@ -133,6 +133,8 @@ public static partial class ComparisonHtmlWriter
                 e.RulerTiersBps.GetValueOrDefault(262_144).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(430_080).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(524_288).ToString(inv),
+                e.RulerTiersBps.GetValueOrDefault(786_432).ToString(inv),
+                e.RulerTiersBps.GetValueOrDefault(1_048_576).ToString(inv),
                 e.EffectiveContextK.ToString(inv),
                 e.DegradationKneeK.ToString(inv),
                 e.MeanThinkingTokensPerItem.ToString(inv),
@@ -191,6 +193,7 @@ public static partial class ComparisonHtmlWriter
       --bg-elev: #101521;
       --bg-card: #131a29;
       --bg-subtle: #192235;
+      --pinned-row-bg: #162a3f;
       --border: #243047;
       --border-strong: #354666;
       --text: #f1f5f9;
@@ -211,7 +214,8 @@ public static partial class ComparisonHtmlWriter
       --rose-soft: rgba(244, 63, 94, 0.16);
       --badge-bg: #1b2437;
       --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-      --grid-line: rgba(148, 163, 184, 0.14);
+      --grid-line: rgba(148, 163, 184, 0.18);
+      --grid-line-minor: rgba(148, 163, 184, 0.08);
       --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
       --sans: "Bahnschrift", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
     }
@@ -221,6 +225,7 @@ public static partial class ComparisonHtmlWriter
       --bg-elev: #ffffff;
       --bg-card: #ffffff;
       --bg-subtle: #edf2f8;
+      --pinned-row-bg: #e6f4fe;
       --border: #d5dfec;
       --border-strong: #9eb0c9;
       --text: #0d1321;
@@ -241,7 +246,8 @@ public static partial class ComparisonHtmlWriter
       --rose-soft: #ffe4e6;
       --badge-bg: #e2e8f0;
       --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
-      --grid-line: rgba(51, 65, 85, 0.13);
+      --grid-line: rgba(51, 65, 85, 0.16);
+      --grid-line-minor: rgba(51, 65, 85, 0.07);
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -255,30 +261,30 @@ public static partial class ComparisonHtmlWriter
       -webkit-font-smoothing: antialiased;
     }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-    .container { max-width: 1580px; margin: 0 auto; padding: 18px 24px 64px; }
+    .container { max-width: 1580px; margin: 0 auto; padding: 16px 22px 64px; }
 
-    /* Header & Sticky Nav */
+    /* Header & Sticky View Tabs */
     header.topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 16px 22px; background: var(--bg-card); border: 1px solid var(--border);
-      border-top: 3px solid var(--accent); border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 14px 20px; background: var(--bg-card); border: 1px solid var(--border);
+      border-top: 3px solid var(--accent); border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 10px;
     }
-    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
     .brand-logo { border-radius: 10px; border: 1px solid var(--border-strong); object-fit: cover; background: var(--bg-subtle); }
     .brand-fallback { width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; }
-    .brand h1 { margin: 0; font-size: 1.28rem; letter-spacing: -0.015em; }
-    .brand-sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 2px; }
+    .brand h1 { margin: 0; font-size: 1.22rem; letter-spacing: -0.015em; }
+    .brand-sub { font-size: 0.80rem; color: var(--text-muted); margin-top: 2px; }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .pill-badge {
       display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
-      border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+      border-radius: 999px; font-size: 0.75rem; font-weight: 600;
       background: var(--badge-bg); color: var(--text); border: 1px solid var(--border);
     }
     .pill-badge.accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
     .pill-badge.green { background: var(--green-soft); border-color: var(--green); color: var(--green-text); }
     .btn {
-      cursor: pointer; padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border-strong);
-      background: var(--bg-subtle); color: var(--text); font-weight: 600; font-size: 0.82rem;
+      cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--bg-subtle); color: var(--text); font-weight: 600; font-size: 0.81rem;
       display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
       transition: border-color .15s, background-color .15s, transform .1s;
     }
@@ -288,76 +294,77 @@ public static partial class ComparisonHtmlWriter
     html[data-theme="light"] .btn-primary { color: #ffffff; }
     .btn-primary:hover { filter: brightness(1.08); background: var(--green); }
     .btn-accent { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-    .btn-sm { padding: 4px 10px; font-size: 0.76rem; border-radius: 6px; }
+    .btn-sm { padding: 4px 9px; font-size: 0.75rem; border-radius: 6px; }
 
     .sticky-dock {
-      position: sticky; top: 8px; z-index: 50;
-      display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px;
+      position: sticky; top: 8px; z-index: 55;
+      display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px;
     }
-    nav.jump-nav {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-      padding: 8px 12px;
+    nav.tab-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+      padding: 6px 8px;
       background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 12px;
       box-shadow: var(--shadow);
     }
-    nav.jump-nav a {
-      text-decoration: none; color: var(--text-muted); font-size: 0.78rem; font-weight: 600;
-      padding: 5px 10px; border-radius: 7px; transition: background-color .15s, color .15s;
+    .tab-btn {
+      cursor: pointer; border: 1px solid transparent; background: transparent; color: var(--text-muted);
+      font-family: var(--sans); font-size: 0.80rem; font-weight: 600;
+      padding: 6px 11px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;
+      transition: background-color .14s, color .14s, border-color .14s;
     }
-    nav.jump-nav a:hover { background: var(--accent-soft); color: var(--accent); }
-    .nav-hint { margin-left: auto; font-size: 0.74rem; color: var(--text-dim); }
+    .tab-btn:hover { background: var(--bg-subtle); color: var(--text); }
+    .tab-btn.active {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700;
+    }
+    .tab-btn-all { margin-left: auto; border-color: var(--border); background: var(--bg-elev); }
+    .tab-btn-all.active { background: var(--green-soft); border-color: var(--green); color: var(--green-text); }
+
+    /* Tab Panel Visibility */
+    body:not([data-active-tab="all"]) .tab-panel { display: none; }
+    body[data-active-tab="overview"] .tab-panel[data-tab-panel="overview"],
+    body[data-active-tab="profiles"] .tab-panel[data-tab-panel="profiles"],
+    body[data-active-tab="ruler"] .tab-panel[data-tab-panel="ruler"],
+    body[data-active-tab="reasoning"] .tab-panel[data-tab-panel="reasoning"],
+    body[data-active-tab="pillars"] .tab-panel[data-tab-panel="pillars"],
+    body[data-active-tab="oneshot"] .tab-panel[data-tab-panel="oneshot"],
+    body[data-active-tab="paired"] .tab-panel[data-tab-panel="paired"] { display: block; }
+    body:not([data-active-tab="overview"]):not([data-active-tab="all"]) #exec-kpi-grid { display: none; }
 
     /* Executive KPI Strip */
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 11px; margin-bottom: 12px; }
     .kpi-card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden; cursor: zoom-in;
+      padding: 13px 15px; box-shadow: var(--shadow); position: relative; overflow: hidden; cursor: zoom-in;
       transition: border-color .16s, box-shadow .16s;
     }
     .kpi-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
     .kpi-card::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--kpi-color, var(--accent)); }
-    .kpi-label { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .kpi-label { font-size: 0.70rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .kpi-label .chart-title-left { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kpi-label .badge { flex-shrink: 0; white-space: nowrap; }
-    .kpi-value { font-size: 1.55rem; font-weight: 800; margin: 5px 0 3px; letter-spacing: -0.02em; }
-    .kpi-sub { font-size: 0.79rem; color: var(--text-muted); }
+    .kpi-value { font-size: 1.50rem; font-weight: 800; margin: 4px 0 2px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.78rem; color: var(--text-muted); }
 
-    /* Collapsible Guide */
-    details.guide-box {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
-      margin-bottom: 14px; box-shadow: var(--shadow); overflow: hidden;
-    }
-    details.guide-box summary {
-      cursor: pointer; padding: 11px 16px; font-weight: 700; font-size: 0.88rem;
-      display: flex; align-items: center; justify-content: space-between; background: var(--bg-subtle);
-      list-style: none;
-    }
-    details.guide-box summary::-webkit-details-marker { display: none; }
-    .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; padding: 14px 16px; }
-    .guide-item { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 0.80rem; }
-    .guide-item strong { display: block; margin-bottom: 4px; color: var(--accent); font-size: 0.83rem; }
-    .guide-item code { font-family: var(--mono); font-size: 0.75rem; background: var(--bg-subtle); padding: 1px 5px; border-radius: 4px; }
-
-    /* Controls */
+    /* Controls & Facets */
     .controls {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px;
-      padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 12px; margin-bottom: 12px; box-shadow: var(--shadow);
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px;
+      padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; margin-bottom: 9px; box-shadow: var(--shadow);
     }
-    .control-field { display: flex; flex-direction: column; gap: 5px; }
-    .control-field label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .control-field { display: flex; flex-direction: column; gap: 4px; }
+    .control-field label { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
     select, input[type="search"], textarea {
-      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong);
-      background: var(--bg-elev); color: var(--text); font-size: 0.84rem; font-family: var(--sans);
+      width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--bg-elev); color: var(--text); font-size: 0.83rem; font-family: var(--sans);
     }
     select:focus, input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .reason-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
-    .facet-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--border); }
+    .reason-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 9px; }
+    .facet-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--border); }
     .facet-group:last-child { border-right: none; padding-right: 0; margin-right: 0; }
-    .facet-lbl { font-size: 0.71rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin-right: 2px; }
+    .facet-lbl { font-size: 0.70rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); margin-right: 2px; }
     .reason-pill {
-      cursor: pointer; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--bg-card); color: var(--text-muted); font-size: 0.77rem; font-weight: 600;
+      cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-muted); font-size: 0.76rem; font-weight: 600;
       transition: border-color .15s, background-color .15s, color .15s;
     }
     .reason-pill:hover { border-color: var(--accent); color: var(--text); }
@@ -365,31 +372,65 @@ public static partial class ComparisonHtmlWriter
     .reason-pill.active-green { background: var(--green); color: #041d15; border-color: var(--green); font-weight: 700; }
     html[data-theme="light"] .reason-pill.active, html[data-theme="light"] .reason-pill.active-green { color: #ffffff; }
 
-    /* Sticky Pinned Focus Bar (lives inside .sticky-dock so it never overlaps jump-nav) */
+    /* Global Model Visibility Bar */
+    .model-vis-bar {
+      display: flex; flex-direction: column; gap: 7px;
+      padding: 9px 13px; margin-bottom: 12px; border-radius: 11px;
+      background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--shadow);
+    }
+    .model-vis-head {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 0.76rem; color: var(--text-muted);
+    }
+    .model-vis-head strong { color: var(--text); }
+    .model-vis-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .model-vis-hint { margin-left: auto; font-size: 0.71rem; color: var(--text-dim); }
+    .model-vis-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .vis-chip {
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; font-family: var(--sans);
+      border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text);
+      transition: opacity .14s, border-color .14s, background-color .14s, transform .08s;
+      user-select: none;
+    }
+    .vis-chip:hover { border-color: var(--accent); background: var(--bg-subtle); }
+    .vis-chip:active { transform: translateY(1px); }
+    .vis-chip-dot {
+      width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+      border: 2px solid transparent; box-sizing: border-box;
+    }
+    .vis-chip.is-hidden {
+      opacity: 0.48; background: transparent; border-style: dashed; color: var(--text-dim);
+      text-decoration: line-through;
+    }
+    .vis-chip.is-hidden .vis-chip-dot { background: transparent !important; }
+
+    /* Sticky Pinned Focus Bar */
     #pin-focus-bar {
       display: none; flex-wrap: wrap; align-items: center; gap: 7px;
-      padding: 8px 14px; border-radius: 11px;
+      padding: 7px 12px; border-radius: 10px;
       background: var(--bg-card); border: 1px solid var(--accent);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
-      font-size: 0.78rem;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36); font-size: 0.77rem;
     }
     html[data-theme="light"] #pin-focus-bar { box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14); }
     #pin-focus-bar.active { display: flex; }
     .pin-chip {
       display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
-      background: var(--bg-card); border: 1px solid var(--accent); color: var(--text); font-size: 0.75rem; font-weight: 600;
+      background: var(--bg-card); border: 1px solid var(--accent); color: var(--text); font-size: 0.74rem; font-weight: 600;
     }
     .pin-chip button {
       border: none; background: transparent; color: var(--rose-text); cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 0.8rem;
     }
-    .pin-row-btn {
+    .pin-row-btn, .vis-row-btn {
       cursor: pointer; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-dim);
-      border-radius: 6px; padding: 2px 6px; font-size: 0.72rem; line-height: 1.2; transition: all .12s;
+      border-radius: 6px; padding: 2px 5px; font-size: 0.71rem; line-height: 1.2; transition: all .12s;
     }
-    .pin-row-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .pin-row-btn:hover, .vis-row-btn:hover { border-color: var(--accent); color: var(--accent); }
     .pin-row-btn.pinned { background: var(--accent); border-color: var(--accent); color: #051624; font-weight: 700; }
     html[data-theme="light"] .pin-row-btn.pinned { color: #ffffff; }
-    tr.is-pinned td { background: var(--accent-soft); }
+    .vis-row-btn.is-on { color: var(--text); border-color: var(--border-strong); }
+    .vis-row-btn.is-off { opacity: 0.45; color: var(--rose-text); border-style: dashed; }
+    tr.is-pinned td { background: var(--pinned-row-bg); }
+    tr.is-chart-hidden td.col-model { opacity: 0.65; }
 
     /* Pagination & Cohort Toolbar */
     .pager-bar {
@@ -400,30 +441,30 @@ public static partial class ComparisonHtmlWriter
     .pager-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .cohort-picker-bar {
       display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px;
-      padding: 11px 13px; margin-bottom: 12px; border-radius: 10px;
+      padding: 10px 12px; margin-bottom: 12px; border-radius: 10px;
       background: var(--bg-elev); border: 1px solid var(--border-strong);
     }
 
     /* Cards & Sections */
     section.card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 18px 20px; margin-bottom: 18px; box-shadow: var(--shadow); scroll-margin-top: 62px;
+      padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); scroll-margin-top: 62px;
     }
-    .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-    section.card h2 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
-    .section-desc { margin: 0 0 14px; font-size: 0.82rem; color: var(--text-muted); }
+    .sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+    section.card h2 { margin: 0; font-size: 1.08rem; letter-spacing: -0.01em; }
+    .section-desc { margin: 0 0 12px; font-size: 0.80rem; color: var(--text-muted); }
     .info-chip {
-      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 600;
-      padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.73rem; font-weight: 600;
+      padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
       border: 1px solid var(--accent); cursor: pointer; font-family: var(--sans);
       transition: background-color .15s, transform .1s;
     }
     .info-chip:hover { filter: brightness(1.12); }
     .help-q {
       display: inline-flex; align-items: center; justify-content: center;
-      width: 19px; height: 19px; border-radius: 50%; padding: 0; margin-left: 5px;
+      width: 18px; height: 18px; border-radius: 50%; padding: 0; margin-left: 4px;
       border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--accent);
-      font-size: 0.72rem; font-weight: 800; font-family: var(--sans); line-height: 1;
+      font-size: 0.70rem; font-weight: 800; font-family: var(--sans); line-height: 1;
       cursor: pointer; flex-shrink: 0; vertical-align: middle;
       transition: border-color .15s, background-color .15s, color .15s;
     }
@@ -431,17 +472,22 @@ public static partial class ComparisonHtmlWriter
       background: var(--accent); color: #051624; border-color: var(--accent); outline: none;
     }
     html[data-theme="light"] .help-q:hover, html[data-theme="light"] .help-q:focus-visible { color: #ffffff; }
-    .chart-title-left { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .chart-title-left { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .control-label-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 
-    /* Tables */
+    /* Tables & Sticky Columns */
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.80rem; }
-    th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; background: var(--bg-card); }
     th {
-      font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);
+      font-size: 0.70rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);
       background: var(--bg-subtle); position: sticky; top: 0; z-index: 2; user-select: none;
     }
+    th.col-vis, td.col-vis { position: sticky; left: 0; width: 34px; min-width: 34px; max-width: 34px; text-align: center; padding: 6px 4px; z-index: 3; }
+    th.col-pin, td.col-pin { position: sticky; left: 34px; width: 36px; min-width: 36px; max-width: 36px; text-align: center; padding: 6px 4px; z-index: 3; }
+    th.col-rank, td.col-rank { position: sticky; left: 70px; width: 44px; min-width: 44px; max-width: 44px; z-index: 3; }
+    th.col-model, td.col-model { position: sticky; left: 114px; z-index: 3; box-shadow: 4px 0 10px -4px rgba(0, 0, 0, 0.32); }
+    thead th.col-vis, thead th.col-pin, thead th.col-rank, thead th.col-model { z-index: 5; background: var(--bg-subtle); }
     th.sortable { cursor: pointer; }
     th.sortable:hover { color: var(--accent); }
     th[data-tip] { text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; cursor: help; }
@@ -450,12 +496,12 @@ public static partial class ComparisonHtmlWriter
     tr:last-child td { border-bottom: none; }
     tr:hover td { background: var(--bg-subtle); }
 
-    .cell-bar-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 62px; }
+    .cell-bar-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 60px; }
     .cell-bar-track { width: 100%; height: 4px; border-radius: 99px; background: var(--bg-subtle); border: 1px solid var(--border); overflow: hidden; }
     .cell-bar-fill { height: 100%; border-radius: 99px; }
 
     .badge {
-      display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.73rem; font-weight: 600;
+      display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 600;
       border: 1px solid var(--border); background: var(--badge-bg); color: var(--text);
     }
     .badge-sweet { background: var(--green-soft); border-color: var(--green); color: var(--green-text); }
@@ -464,7 +510,7 @@ public static partial class ComparisonHtmlWriter
     .badge-warn { background: var(--amber-soft); border-color: var(--amber); color: var(--amber-text); }
     .badge-rose { background: var(--rose-soft); border-color: var(--rose); color: var(--rose-text); }
 
-    /* Charts, Interactive X-Y Zoom/Pan & Click-to-Enlarge */
+    /* Charts, Interactive Inner-Plot Zoom/Pan & Clickable Legends */
     .chart-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
     .chart-box {
       background: var(--bg-elev); border: 1px solid var(--border); border-radius: 11px; padding: 13px;
@@ -472,7 +518,7 @@ public static partial class ComparisonHtmlWriter
     }
     .chart-box.expandable { cursor: zoom-in; }
     .chart-box.expandable:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
-    .chart-title { font-size: 0.87rem; font-weight: 700; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .chart-title { font-size: 0.87rem; font-weight: 700; margin: 0 0 3px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .chart-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .expand-btn {
       cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-muted);
@@ -480,38 +526,53 @@ public static partial class ComparisonHtmlWriter
       display: inline-flex; align-items: center; gap: 4px; transition: border-color .15s, color .15s, background-color .15s;
     }
     .expand-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    .chart-sub { font-size: 0.76rem; color: var(--text-muted); margin: 0 0 10px; }
-    .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 9px; font-size: 0.76rem; color: var(--text-muted); align-items: center; }
-    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
-    .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .chart-sub { font-size: 0.75rem; color: var(--text-muted); margin: 0 0 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 9px; font-size: 0.75rem; color: var(--text-muted); align-items: center; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 2px solid transparent; box-sizing: border-box; }
+    .legend-toggle {
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 999px; font-family: var(--sans); font-size: 0.73rem; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+      transition: opacity .13s, border-color .13s, background-color .13s; user-select: none;
+    }
+    .legend-toggle:hover { border-color: var(--accent); background: var(--bg-subtle); }
+    .legend-toggle.is-off {
+      opacity: 0.46; background: transparent; border-style: dashed; color: var(--text-dim); text-decoration: line-through;
+    }
+    .legend-toggle.is-off .legend-dot { background: transparent !important; }
+    .legend-meta { margin-left: auto; font-size: 0.71rem; color: var(--text-dim); display: inline-flex; align-items: center; gap: 8px; }
 
     .xy-zoom-stage {
-      position: relative; overflow: hidden; border-radius: 8px;
+      position: relative; border-radius: 8px;
       border: 1px solid transparent; transition: border-color .15s;
       user-select: none; -webkit-user-select: none;
     }
-    .xy-zoom-stage svg { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
-    .xy-zoom-stage svg line, .xy-zoom-stage svg path, .xy-zoom-stage svg polyline, .xy-zoom-stage svg circle { vector-effect: non-scaling-stroke; }
-    .xy-zoom-stage[data-zoomed="1"] {
-      border-color: var(--accent); cursor: grab;
-      background: var(--bg-card);
-    }
-    .xy-zoom-stage[data-zoomed="1"] [style*="cursor:help"] { cursor: grab !important; }
-    .xy-zoom-stage[data-zoomed="1"].dragging,
-    .xy-zoom-stage[data-zoomed="1"].dragging [style*="cursor:help"] { cursor: grabbing !important; user-select: none; }
     .xy-zoom-bar {
-      position: absolute; top: 6px; right: 6px; z-index: 6;
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 6px; border-radius: 8px;
-      background: rgba(15, 21, 34, 0.90); border: 1px solid var(--border-strong);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      min-height: 25px; margin-bottom: 4px; padding: 2px 4px;
+      border-radius: 7px; background: var(--bg-subtle); border: 1px solid var(--border);
     }
-    html[data-theme="light"] .xy-zoom-bar { background: rgba(255, 255, 255, 0.95); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12); }
+    .xy-zoom-readout {
+      font-size: 0.70rem; color: var(--text-dim); font-family: var(--mono);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px;
+    }
+    .xy-zoom-stage[data-zoomed="1"] .xy-zoom-readout { color: var(--accent); font-weight: 700; }
+    .xy-zoom-btns { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .xy-svg-host { position: relative; overflow: hidden; border-radius: 6px; }
+    .xy-svg-host svg { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .xy-zoom-stage[data-zoomed="1"] {
+      border-color: var(--accent);
+      background: var(--bg-card); padding: 4px;
+    }
+    .xy-zoom-stage[data-zoomed="1"] .xy-svg-host,
+    .xy-zoom-stage[data-zoomed="1"] [style*="cursor:help"] { cursor: grab !important; }
+    .xy-zoom-stage[data-zoomed="1"].dragging .xy-svg-host,
+    .xy-zoom-stage[data-zoomed="1"].dragging [style*="cursor:help"] { cursor: grabbing !important; user-select: none; }
     .xy-zbtn {
-      cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text);
-      border-radius: 5px; min-width: 26px; height: 24px; padding: 0 7px; font-size: 0.76rem; font-weight: 700;
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text);
+      border-radius: 5px; min-width: 24px; height: 21px; padding: 0 6px; font-size: 0.73rem; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
     }
     .xy-zbtn:hover { border-color: var(--accent); color: var(--accent); }
     .xy-reset-btn {
@@ -519,9 +580,8 @@ public static partial class ComparisonHtmlWriter
     }
     .xy-reset-btn:hover { background: var(--amber); color: #0b0f17; border-color: var(--amber); }
     .xy-zoom-stage[data-zoomed="1"] .xy-reset-btn { display: inline-flex; }
-    .xy-zoom-hint { font-size: 0.69rem; color: var(--text-dim); margin-top: 4px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
-    /* Enlarged Field Lightbox Modal (SuperCalc-style) */
+    /* Enlarged Field Lightbox Modal */
     #pb-enlarge-modal {
       position: fixed; inset: 0; z-index: 9200; background: rgba(5, 8, 14, 0.86);
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -536,22 +596,22 @@ public static partial class ComparisonHtmlWriter
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
       padding: 12px 18px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
     }
-    .enlarge-head h3 { margin: 0; font-size: 1.05rem; display: inline-flex; align-items: center; gap: 6px; }
-    .enlarge-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .enlarge-head h3 { margin: 0; font-size: 1.04rem; display: inline-flex; align-items: center; gap: 6px; }
+    .enlarge-sub { font-size: 0.77rem; color: var(--text-muted); margin-top: 2px; }
     .enlarge-body {
       padding: 16px 20px; overflow: auto; flex: 1; min-height: 300px;
       background: var(--bg-elev);
     }
     .enlarge-body svg { max-width: none !important; width: 100% !important; height: auto !important; }
-    .enlarge-body .xy-zoom-stage svg { max-height: 70vh; }
+    .enlarge-body .xy-zoom-stage svg { max-height: 68vh; }
     .enlarge-body .expand-btn { display: none !important; }
     .enlarge-body > .chart-box > .chart-title { display: none !important; }
     .enlarge-body .chart-box { border: none; padding: 0; background: transparent; box-shadow: none; cursor: default !important; }
 
     .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .subtab-btn {
-      cursor: pointer; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg-elev); color: var(--text-muted); font-size: 0.79rem; font-weight: 600;
+      cursor: pointer; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--text-muted); font-size: 0.78rem; font-weight: 600;
     }
     .subtab-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
@@ -694,76 +754,37 @@ public static partial class ComparisonHtmlWriter
     footer { margin-top: 26px; text-align: center; font-size: 0.79rem; color: var(--text-muted); }
   </style>
 </head>
-<body>
+<body data-active-tab="overview">
   <div class="container">
     <header class="topbar">
       <div class="brand">
         {{headerLogoHtml}}
         <div>
           <h1>PandaBench v{{BenchmarkDefaults.ToolVersion}} — Precision LLM Telemetry &amp; One-Shot Showcase</h1>
-          <div class="brand-sub" id="report-meta">Offline Self-Contained Dashboard · Lean 4 Verifizierte Metriken · Hover für Erklärungen</div>
+          <div class="brand-sub" id="report-meta">Offline Self-Contained Dashboard · Lean-4 Verifizierte Metriken · Innerer Plot-Zoom &amp; Modell-Toggles</div>
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill-badge">MIT License</span>
         <span class="pill-badge accent" id="oneshot-mode-badge" data-tip="oneshot_mode" style="cursor:pointer">One-Shot: Manuell bevorzugt ★</span>
         <span class="pill-badge" id="record-count-badge" data-tip="runs_count" style="cursor:pointer">0 Runs</span>
-        <button type="button" class="btn btn-accent" id="open-glossary-btn">❓ Glossar (einfach erklärt)</button>
+        <button type="button" class="btn btn-accent" id="open-glossary-btn">❓ Glossar</button>
         <button type="button" class="btn" id="theme-toggle">Theme: Dunkel</button>
       </div>
     </header>
 
     <div class="sticky-dock">
-      <nav class="jump-nav" aria-label="Sektionen">
-        <a href="#sec-leaderboard">1. Rangliste</a>
-        <a href="#sec-profiles">2. Radar &amp; Säulen</a>
-        <a href="#sec-ruler">3. RULER Kurven (32k–512k)</a>
-        <a href="#sec-reasoning">4. Speed &amp; Reasoning</a>
-        <a href="#sec-pillars">5. Code · BFCL · BidiFlip</a>
-        <a href="#sec-oneshot">6. One-Shot Showcase &amp; Bewertung</a>
-        <a href="#sec-paired">7. Lean-4 Paarvergleich &amp; Heatmap</a>
-        <span class="nav-hint">Klick = Großansicht · X-Y = Zoom/Pan · ? = Hilfe</span>
+      <nav class="tab-bar" id="view-tab-bar" role="tablist" aria-label="Dashboard-Ansichten">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">📊 Übersicht &amp; Rangliste</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="profiles">🕸 Fähigkeiten</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ruler">📏 RULER 32k–1M</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="reasoning">⚡ Speed &amp; Reasoning</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pillars">🔬 Säulen-Details</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="oneshot">🎨 One-Shot Showcase</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="paired">⚖️ Paarvergleich</button>
+        <button type="button" class="tab-btn tab-btn-all" role="tab" aria-selected="false" data-tab="all">📑 Alle Ansichten</button>
       </nav>
       <div id="pin-focus-bar" aria-live="polite"></div>
     </div>
-
-    <div class="kpi-grid" id="exec-kpi-grid"></div>
-
-    <details class="guide-box">
-      <summary>
-        <span>📘 Schnellstart &amp; Lesehilfe — Was bedeuten die Zahlen und ab wann ist ein Unterschied wirklich echt?</span>
-        <span class="badge badge-pareto">Aufklappen</span>
-      </summary>
-      <div class="guide-grid">
-        <div class="guide-item" style="border-color: var(--amber);">
-          <strong style="color: var(--amber-text);">📏 Ab wann ist ein Unterschied echt vs. nur Rauschen?</strong>
-          <b>0 bis 2 Prozentpunkte (pp):</b> Meist reines Messrauschen oder Tagesform – praktisch Gleichstand.<br/>
-          <b>2 bis 5 pp:</b> Leichter Vorteil, erst sicher wenn im Paarvergleich <code>Holm p ≤ 0.05</code> steht.<br/>
-          <b>Ab 5–10 pp:</b> Deutlich spürbarer Qualitätsunterschied im Alltag.<br/>
-          <b>Ab 10+ pp:</b> Spürbar andere Leistungsklasse.
-        </div>
-        <div class="guide-item">
-          <strong>🏆 Gesamt-Score (Harmonic vs. Normaler Schnitt)</strong>
-          Der normale Schnitt (<code>Arith.</code>) verzeiht Ausreißer. Der <code>Harmonic</code>-Score ist strenger: Wenn eine KI bei 4 Disziplinen glänzt, aber in einer komplett versagt, zieht das den Gesamtscore stark runter. Wer oben steht, hat keine grobe Schwachstelle.
-        </div>
-        <div class="guide-item">
-          <strong>📊 Wilson 95% (Schwankungsbreite / Messgenauigkeit)</strong>
-          Zeigt den Bereich, in dem die „wahre“ Leistung des Modells liegt. Je mehr Aufgaben gelaufen sind (<code>86 Full</code> statt <code>40 Quick</code>), desto schmaler und sicherer ist das Band. Überschneiden sich die Bänder zweier Modelle stark, ist der Vorsprung oft Zufall.
-        </div>
-        <div class="guide-item">
-          <strong>📏 RULER Langkontext (32k–512k) &amp; 80%-Grenze</strong>
-          Prüft, ob die KI auch in riesigen Dokumenten (bis zu ~400.000 Wörter) Details findet und verknüpft. Unter <code>80%</code> fängt ein Modell an zu vergessen. <code>Eff. Ctx</code> sagt dir direkt, bis zu welcher Textlänge du der KI blind vertrauen kannst.
-        </div>
-        <div class="guide-item">
-          <strong>🧠 BidiFlip (Echtes Verstehen vs. Auswendiglernen)</strong>
-          Dieselbe Logik-Aufgabe wird 4× gestellt: normal (<code>FWD</code>), rückwärts (<code>INV</code>), mit geänderter Ursache (<code>CF</code>) und mit unwichtigem Fülltext (<code>ISO</code>). Guter <code>True Flip</code> + kleiner <code>False-Flip</code> heißt: Die KI denkt wirklich mit, statt nur Muster zu raten.
-        </div>
-        <div class="guide-item">
-          <strong>🎨 One-Shot Showcase (Auto-Technik vs. Dein Auge ★)</strong>
-          Automatik-Checks prüfen nur „läuft der Code ohne Absturz?“. Ob eine Website, Präsentation oder ein Spiel wirklich gut aussieht und Spaß macht, kannst nur du beurteilen – per Live-Test und manueller Note (<code>★</code>).
-        </div>
-      </div>
-    </details>
 
     <div class="controls">
       <div class="control-field">
@@ -809,39 +830,42 @@ public static partial class ComparisonHtmlWriter
     </div>
 
     <div class="reason-filter-bar" id="reason-pills"></div>
+    <div class="model-vis-bar" id="model-visibility-bar" style="display:none"></div>
 
-    <section class="card" id="sec-leaderboard">
+    <div class="kpi-grid" id="exec-kpi-grid"></div>
+
+    <section class="card tab-panel" id="sec-leaderboard" data-tab-panel="overview">
       <div class="sec-head">
-        <h2>1. Interaktive Rangliste</h2>
+        <h2>Interaktive Rangliste</h2>
         <div class="chart-actions">
           <button type="button" class="expand-btn" id="enlarge-leaderboard-btn" title="Rangliste vergrößern">⤢ Großansicht</button>
-          <button type="button" class="info-chip" data-tip="noise_guide">? Ab wann ist ein Unterschied echt (vs. Rauschen)?</button>
+          <button type="button" class="info-chip" data-tip="noise_guide">? Echtes Signal vs. Rauschen</button>
         </div>
       </div>
-      <p class="section-desc">Klick auf Spaltenköpfe sortiert die Tabelle. Mit 📌 pinnst du beliebige Modelle an — alle Diagramme unten fokussieren dann direkt auf deine Auswahl (ideal bei 60+ Modellen).</p>
+      <p class="section-desc">Klick auf Spaltenköpfe sortiert · Mit 👁 einzelne Modelle aus Grafiken aus-/einblenden · Mit 📌 auf Auswahl fokussieren.</p>
       <div class="table-wrap" id="leaderboard-container"></div>
     </section>
 
-    <section class="card" id="sec-profiles">
+    <section class="card tab-panel" id="sec-profiles" data-tab-panel="profiles">
       <div class="sec-head">
-        <h2>2. Fähigkeits-Profile: 5-Säulen-Radar &amp; Harmonic-Strafanalyse</h2>
-        <button type="button" class="info-chip" data-tip="chart_radar">? Wie lese ich Radar &amp; Harmonic-Gap?</button>
+        <h2>Fähigkeits-Profile: 5-Säulen-Radar &amp; Harmonic-Strafanalyse</h2>
+        <button type="button" class="info-chip" data-tip="chart_radar">? Radar &amp; Harmonic-Gap</button>
       </div>
-      <p class="section-desc">Links: Das Spinnennetz zeigt auf einen Blick, ob ein Modell ein ausgeglichener Allrounder ist oder irgendwo eine Delle hat. Rechts: Alle 5 Disziplinen im Balkenvergleich samt „Schwächen-Strafe“.</p>
+      <p class="section-desc">Klick auf Modell-Chips unter den Grafiken schaltet einzelne Modelle direkt aus oder ein (Doppelklick = Solo).</p>
       <div class="chart-grid-2">
         <div class="chart-box" id="radar-container"></div>
         <div class="chart-box" id="pillar-bars-container"></div>
       </div>
     </section>
 
-    <section class="card" id="sec-ruler">
+    <section class="card tab-panel" id="sec-ruler" data-tab-panel="ruler">
       <div class="sec-head">
-        <h2>3. RULER Langkontext-Kurven (32k → 64k → 128k → 256k → 420k → 512k)</h2>
-        <button type="button" class="info-chip" data-tip="chart_ruler_main">? RULER Kurven, 80%-Zone &amp; Marker erklärt</button>
+        <h2>RULER Langkontext-Kurven (32k → 64k → 128k → 256k → 420k → 512k → 768k → 1M)</h2>
+        <button type="button" class="info-chip" data-tip="chart_ruler_main">? RULER Kurven &amp; 80%-Zone</button>
       </div>
-      <p class="section-desc">Wie gut bleibt die KI bei riesigen Texten (von ~24.000 bis ~400.000 Wörtern)? Alle 4 Detailansichten lassen sich über das ? oben rechts an jeder Grafik einfach erklären.</p>
+      <p class="section-desc">Mausrad zoomt ins innere Plot-Raster (Achsen &amp; Skalenwerte passen sich live an) · Legenden-Klick blendet Modelle ein/aus.</p>
       <div class="subtabs" id="ruler-view-tabs">
-        <button type="button" class="subtab-btn active" data-rview="all">Alle 4 Detailansichten</button>
+        <button type="button" class="subtab-btn active" data-rview="all">Alle 4 Ansichten</button>
         <button type="button" class="subtab-btn" data-rview="retention">A: Retention-Hauptkurve</button>
         <button type="button" class="subtab-btn" data-rview="families">B: 4-Familien-Kurven</button>
         <button type="button" class="subtab-btn" data-rview="depth">C: Tiefen-Quartile Q1–Q4</button>
@@ -850,12 +874,12 @@ public static partial class ComparisonHtmlWriter
       <div id="ruler-charts-grid"></div>
     </section>
 
-    <section class="card" id="sec-reasoning">
+    <section class="card tab-panel" id="sec-reasoning" data-tab-panel="reasoning">
       <div class="sec-head">
-        <h2>4. Geschwindigkeit, Thinking-Tokens &amp; Reasoning-Skalierung (off → xhigh)</h2>
-        <button type="button" class="info-chip" data-tip="pareto">? Pareto-Front, Sweet-Spot &amp; Denkzeit erklärt</button>
+        <h2>Geschwindigkeit, Thinking-Tokens &amp; Reasoning-Skalierung (off → xhigh)</h2>
+        <button type="button" class="info-chip" data-tip="pareto">? Pareto-Front &amp; Sweet-Spot</button>
       </div>
-      <p class="section-desc">Lohnt sich langes Nachdenken wirklich — oder verschwendet die KI nur Zeit? Oben: Tempo vs. Qualität &amp; Denk-Aufwand je Disziplin. Unten: Vergleich aller Reasoning-Stufen mit ★ Sweet-Spot.</p>
+      <p class="section-desc">Oben: Speed-Effizienz-Scatter (skaliert automatisch auf eingeblendete Modelle) &amp; Thinking-Aufwand · Unten: Reasoning-Sweep &amp; ★ Sweet-Spot.</p>
       <div class="chart-grid-2" style="margin-bottom: 14px;">
         <div class="chart-box" id="speed-frontier-container"></div>
         <div class="chart-box" id="think-by-pillar-container"></div>
@@ -863,12 +887,12 @@ public static partial class ComparisonHtmlWriter
       <div id="reasoning-section-container"></div>
     </section>
 
-    <section class="card" id="sec-pillars">
+    <section class="card tab-panel" id="sec-pillars" data-tab-panel="pillars">
       <div class="sec-head">
-        <h2>5. Säulen-Tiefenanalyse: Code Hybrid · BFCL Tools · Bidirectional &amp; Perturbation</h2>
-        <button type="button" class="info-chip" data-tip="chart_bidi_detail">? Pass@2, Tool-Calling &amp; BidiFlip einfach erklärt</button>
+        <h2>Säulen-Tiefenanalyse: Code Hybrid · BFCL Tools · Bidirectional &amp; Perturbation</h2>
+        <button type="button" class="info-chip" data-tip="chart_bidi_detail">? Pass@2, Tool-Calling &amp; BidiFlip</button>
       </div>
-      <p class="section-desc">Blick unter die Motorhaube: Welche Programmiersprachen sitzen? Wann nutzt die KI Werkzeuge sauber? Und erkennt sie echte Ursache-Wirkung statt auswendig zu lernen?</p>
+      <p class="section-desc">Detailaufschlüsselung nach Programmiersprachen, BFCL-Kategorien (CAT-1..CAT-6) und kausalen Logik-Quartetten.</p>
       <div class="chart-grid-2" style="margin-bottom: 14px;">
         <div class="chart-box" id="code-detail-container"></div>
         <div class="chart-box" id="bfcl-detail-container"></div>
@@ -876,22 +900,22 @@ public static partial class ComparisonHtmlWriter
       <div class="chart-box" id="bidi-section-container"></div>
     </section>
 
-    <section class="card" id="sec-oneshot">
+    <section class="card tab-panel" id="sec-oneshot" data-tab-panel="oneshot">
       <div class="sec-head">
-        <h2>6. One-Shot Visual Showcase — Testbare Ergebnisse &amp; Manuelle Bewertung (OS-01..OS-06)</h2>
-        <button type="button" class="info-chip" data-tip="oneshot">? Wie bewerte ich die One-Shot Ergebnisse?</button>
+        <h2>One-Shot Visual Showcase — Testbare Ergebnisse &amp; Bewertung (OS-01..OS-06)</h2>
+        <button type="button" class="info-chip" data-tip="oneshot">? Bewertung erklärt</button>
       </div>
-      <p class="section-desc">Jedes generierte Web-Artefakt (Katzen-Portal, Rube-Goldberg, Keynote, Asteroids, PandaLight RPG) lässt sich direkt im Vollbild-Vorschaufenster testen. Ihre Bewertungen werden in der Desktop-App dauerhaft gespeichert oder können hier als Entwurf exportiert werden.</p>
+      <p class="section-desc">Jedes generierte Web-Artefakt lässt sich live im Vollbild testen und manuell bewerten (Browser-Entwurf exportierbar).</p>
       <div class="oneshot-toolbar" id="oneshot-toolbar"></div>
       <div id="oneshot-showcase-container"></div>
     </section>
 
-    <section class="card" id="sec-paired">
+    <section class="card tab-panel" id="sec-paired" data-tab-panel="paired">
       <div class="sec-head">
-        <h2>7. Lean-4 Paarvergleich (Beliebig A vs. B) &amp; 86-Task Diff-Heatmap</h2>
-        <button type="button" class="info-chip" data-tip="cliffs">? Wann ist A wirklich besser als B (kein Zufall)?</button>
+        <h2>Lean-4 Paarvergleich (Beliebig A vs. B) &amp; 86-Task Diff-Heatmap</h2>
+        <button type="button" class="info-chip" data-tip="cliffs">? Wann ist A echt besser als B?</button>
       </div>
-      <p class="section-desc">Direktes Duell zweier Läufe über exakt dieselben ausgeführten Aufgaben. Zeigt sofort, wo A gewinnt, wo B gewinnt — und ob der Vorsprung statistisch belastbar oder nur Rauschen ist.</p>
+      <p class="section-desc">Direktes Duell zweier Läufe über exakt dieselben ausgeführten Aufgaben inkl. Cliff’s δ, Holm-Korrektur und Aufgaben-Heatmap.</p>
       <div id="paired-section-container"></div>
     </section>
 
@@ -920,7 +944,7 @@ public static partial class ComparisonHtmlWriter
       <div class="enlarge-head">
         <div>
           <h3 id="enlarge-modal-title">Vergrößerte Ansicht</h3>
-          <div class="enlarge-sub" id="enlarge-modal-sub">Mausrad zum Zoomen · Im gezoomten Modus Raster per Maus ziehen</div>
+          <div class="enlarge-sub" id="enlarge-modal-sub">Mausrad zum Zoomen · Achsen bleiben sichtbar &amp; Skalenwerte passen sich live an</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <button type="button" class="btn btn-sm btn-accent" id="enlarge-help-btn" style="display:none">? Erklärung</button>
@@ -950,13 +974,13 @@ public static partial class ComparisonHtmlWriter
   <script>
   (() => {
     const DATA = JSON.parse(document.getElementById('pandabench-data').textContent);
-    const RULER_TIERS = [32768, 65536, 131072, 262144, 430080, 524288];
-    const RULER_LABELS = { 32768: '32k', 65536: '64k', 131072: '128k', 262144: '256k', 430080: '420k', 524288: '512k' };
+    const RULER_TIERS = [32768, 65536, 131072, 262144, 430080, 524288, 786432, 1048576];
+    const RULER_LABELS = { 32768: '32k', 65536: '64k', 131072: '128k', 262144: '256k', 430080: '420k', 524288: '512k', 786432: '768k', 1048576: '1M' };
     const REASON_RANK = { off: 0, minimal: 1, low: 2, medium: 3, high: 4, xhigh: 5, default: 10 };
-    const PALETTE = ['#38bdf8', '#10b981', '#a78bfa', '#f59e0b', '#f43f5e', '#f472b6', '#2dd4bf', '#fb923c'];
+    const PALETTE = ['#38bdf8', '#10b981', '#a78bfa', '#f59e0b', '#f43f5e', '#f472b6', '#2dd4bf', '#fb923c', '#818cf8', '#84cc16', '#06b6d4', '#e879f9'];
     const PILLAR_META = [
       { key: 'code', id: 'code_hybrid', name: 'Code Hybrid', color: '#38bdf8' },
-      { key: 'ruler', id: 'ruler_ctx', name: 'RULER 32k–512k', color: '#a78bfa' },
+      { key: 'ruler', id: 'ruler_ctx', name: 'RULER 32k–1M', color: '#a78bfa' },
       { key: 'bfcl', id: 'bfcl_tools', name: 'BFCL Tools', color: '#10b981' },
       { key: 'oneshot', id: 'oneshot_repo', name: 'One-Shot Repo', color: '#f59e0b' },
       { key: 'bidi', id: 'bidi_perturb', name: 'Bidi & Perturb', color: '#f43f5e' }
@@ -1082,28 +1106,28 @@ public static partial class ComparisonHtmlWriter
       },
       ruler: {
         cat: 'Die 5 Säulen',
-        title: 'Säule 2: RULER Langkontext (32k bis 512k)',
-        how: 'Testet 4 verschiedene Gedächtnis-Fähigkeiten (Fakten finden, Ketten verfolgen, Häufigkeiten zählen, Infos verknüpfen) über 6 Textlängen von 32k bis 512k Tokens.',
+        title: 'Säule 2: RULER Langkontext (32k bis 1M)',
+        how: 'Testet 4 verschiedene Gedächtnis-Fähigkeiten (Fakten finden, Ketten verfolgen, Häufigkeiten zählen, Infos verknüpfen) über bis zu 7 Textlängen von 32k bis 1M Tokens.',
         meaning: 'Viele KIs werben mit „256k“ oder „1 Mio Kontext“, vergessen aber ab 64k die Hälfte. RULER zeigt schonungslos, bis zu welcher Länge die KI wirklich zuverlässig bleibt.',
         noise: 'Unterschiede von 2–3 pp sind normales Rauschen. Ein Abfall um > 10 pp ab einer bestimmten Textlänge (das „Knee“) ist dagegen ein echtes Gedächtnis-Limit.',
         good: '≥ 80% über alle genutzten Kontextstufen, kein frühes „Knee“.',
-        formula: 'Logarithmisch gewichtete Fläche unter der 32k–512k Kurve (AUCC-6)'
+        formula: 'Logarithmisch gewichtete Fläche unter der 32k–1M Kurve (AUCC)'
       },
       aucc6: {
         cat: 'Die 5 Säulen',
-        title: 'RULER AUCC-6 & Abknickpunkt (Knee)',
-        how: 'Berechnet die Fläche unter der gesamten Langkontext-Kurve (32k → 512k). Jeder Verdopplungsschritt zählt gleich viel. „Knee“ markiert die erste Textlänge, ab der die Genauigkeit um mehr als 10 pp unter den 32k-Startwert fällt.',
-        meaning: 'Eine einzige Zahl für die gesamte Ausdauer im Langkontext: 100% heißt perfekte Erinnerung bis 512k; 40% heißt, das Modell bricht früh ein oder kann lange Stufen gar nicht laden.',
-        noise: 'Kleine Modelle mit nur 128k Kontext haben automatisch eine niedrigere AUCC-6 (weil 256k–512k als 0% zählen). Vergleiche sie in Sektion 3 direkt auf den gemeinsamen Stufen (32k–128k)!',
-        good: 'Hohe AUCC-6 und Knee = „keins“.',
-        formula: 'Trapez-Integral über log₂(32k..512k) normiert auf 0–100%'
+        title: 'RULER AUCC & Abknickpunkt (Knee)',
+        how: 'Berechnet die Fläche unter der gesamten Langkontext-Kurve (32k → 512k / 1M). Jeder Verdopplungsschritt zählt gleich viel. „Knee“ markiert die erste Textlänge, ab der die Genauigkeit um mehr als 10 pp unter den 32k-Startwert fällt.',
+        meaning: 'Eine einzige Zahl für die gesamte Ausdauer im Langkontext: 100% heißt perfekte Erinnerung bis 512k/1M; 40% heißt, das Modell bricht früh ein oder kann lange Stufen gar nicht laden.',
+        noise: 'Kleine Modelle mit nur 128k Kontext haben automatisch eine niedrigere AUCC (weil höhere Stufen als 0% zählen). Vergleiche sie in Sektion 3 direkt auf den gemeinsamen Stufen (32k–128k)!',
+        good: 'Hohe AUCC und Knee = „keins“.',
+        formula: 'Trapez-Integral über log₂(32k..1M) normiert auf 0–100%'
       },
       effctx: {
         cat: 'Die 5 Säulen',
         title: 'Effektiver Kontext (Eff. Ctx ≥ 80%)',
         how: 'Sucht die größte Kontextlänge, bis zu der das Modell auf ALLEN Stufen durchgehend mindestens 80% Genauigkeit hält.',
         meaning: 'Deine praxistaugliche „Sicherheits-Grenze“: Wenn hier 128k steht, kannst du PDFs/Codebasen bis ~128k Tokens reinwerfen und dich auf die Antworten verlassen.',
-        noise: 'Kein Rauschen, sondern eine harte Stufen-Grenze (32k, 64k, 128k, 256k, 420k, 512k). Fällt ein Wert knapp auf 79% statt 81%, springt Eff. Ctx eine Stufe runter — in der RULER-Kurve siehst du sofort, ob es knapp oder ein echter Absturz war.',
+        noise: 'Kein Rauschen, sondern eine harte Stufen-Grenze (32k, 64k, 128k, 256k, 420k, 512k, 768k, 1M). Fällt ein Wert knapp auf 79% statt 81%, springt Eff. Ctx eine Stufe runter — in der RULER-Kurve siehst du sofort, ob es knapp oder ein echter Absturz war.',
         good: 'Möglichst nah am maximalen Kontext des Modells.',
         formula: 'max { L | alle gemessenen Stufen ≤ L erreichen ≥ 80% }'
       },
@@ -1370,8 +1394,8 @@ public static partial class ComparisonHtmlWriter
       },
       chart_ruler_main: {
         cat: 'Grafiken & Kurven',
-        title: 'Grafik A: RULER Retention-Hauptkurve (32k → 512k)',
-        how: 'Auf der X-Achse wächst die Textlänge (von 32k bis 512k Tokens), auf der Y-Achse steht die Genauigkeit (0–100%). Die grünliche Zone oben markiert den zuverlässigen Bereich ≥ 80%.',
+        title: 'Grafik A: RULER Retention-Hauptkurve (32k → 1M)',
+        how: 'Auf der X-Achse wächst die Textlänge (von 32k bis 1M Tokens), auf der Y-Achse steht die Genauigkeit (0–100%). Die grünliche Zone oben markiert den zuverlässigen Bereich ≥ 80%.',
         meaning: 'Eine waagerechte Kurve ganz oben heißt: Das Modell behält auch bei riesigen Texten den Durchblick. Fällt die Kurve ab, wird die KI ab dieser Länge vergesslich. Symbole: ● gemessen, ◇ Modell-Limit erreicht, △ Server-Limit erreicht.',
         noise: 'Kleine Wellen von 2–4 pp zwischen Stufen sind normal. Ein Abfall um > 10 pp (besonders unter die 80%-Linie) zeigt ein echtes Langkontext-Limit.',
         good: 'Flache Kurve oberhalb der gestrichelten 80%-Linie bis zum Maximum.',
@@ -1384,7 +1408,7 @@ public static partial class ComparisonHtmlWriter
         meaning: 'Erklärt WARUM ein Modell im langen Kontext nachlässt: Manche KIs finden einzelne Fakten (MK-NIAH) perfekt, versagen aber beim Zählen (FREQ-AGG) oder Verknüpfen (QA-SYNTH).',
         noise: 'Pro Stufe & Familie gibt es nur eine Aufgabe — einzelne Sprünge von 25–50% sind dort diskrete Treffer/Fehltreffer. Achte vor allem auf den Trend über mehrere Stufen hinweg.',
         good: 'Alle 4 Linien bleiben stabil hoch statt früh auseinanderzufallen.',
-        formula: '4 RULER-Aufgabenfamilien separat geplottet über 32k..512k'
+        formula: '4 RULER-Aufgabenfamilien separat geplottet über 32k..1M'
       },
       chart_ruler_depth: {
         cat: 'Grafiken & Kurven',
@@ -1512,11 +1536,12 @@ public static partial class ComparisonHtmlWriter
     function expandBtn(title = 'Vergrößern') {
       return `<button type="button" class="expand-btn" title="${esc(title)}" aria-label="${esc(title)}">⤢</button>`;
     }
-    function wrapXyZoom(svgHtml) {
-      return `<div class="xy-zoom-stage" data-zoomed="0"><div class="xy-zoom-bar"><button type="button" class="xy-zbtn xy-reset-btn" data-zact="reset" title="Zoom zurücksetzen">↺ Reset</button><button type="button" class="xy-zbtn" data-zact="out" title="Herauszoomen">−</button><button type="button" class="xy-zbtn" data-zact="in" title="Hineinzoomen">+</button></div>${svgHtml}</div>`;
+    function makeZoomStageHtml(readout = 'Mausrad = Zoom · Ziehen = Pan') {
+      return `<div class="xy-zoom-stage" data-zoomed="0"><div class="xy-zoom-bar"><span class="xy-zoom-readout">${esc(readout)}</span><span class="xy-zoom-btns"><button type="button" class="xy-zbtn xy-reset-btn" data-zact="reset" title="Zoom zurücksetzen">↺ Reset</button><button type="button" class="xy-zbtn" data-zact="out" title="Herauszoomen">−</button><button type="button" class="xy-zbtn" data-zact="in" title="Hineinzoomen">+</button></span></div><div class="xy-svg-host"></div></div>`;
     }
 
     const state = {
+      activeTab: 'overview',
       groupBy: DATA.requestedDefaultGroupBy || 'Auto',
       scope: DATA.defaultScope || 'CompleteRuns',
       aggregate: 'Mean',
@@ -1525,6 +1550,13 @@ public static partial class ComparisonHtmlWriter
       reasonFilter: 'all',
       bestPerModelOnly: null,
       pinnedKeys: new Set(),
+      hiddenChartKeys: new Set(),
+      chartExtraKeys: new Set(),
+      hiddenRulerFamilies: new Set(),
+      hiddenPillars: new Set(),
+      showRulerGen: true,
+      showRulerPrefill: true,
+      showAllModelChips: false,
       lbPage: 1,
       lbPageSize: 25,
       search: '',
@@ -1545,6 +1577,17 @@ public static partial class ComparisonHtmlWriter
       pairRecordB: ''
     };
 
+    const ENLARGE_SPECS = new Map();
+    const ZOOM_VIEW_STATE = new Map();
+    let activeEnlargeKey = '';
+    let activeEnlargeHelpTopic = '';
+    let clipCounter = 0;
+    let suppressNextEnlargeUntil = 0;
+    let lastWindowScrollAt = 0;
+    let latestEntries = [];
+    let latestRawEntriesCount = 0;
+    let latestScopedRuns = [];
+
     function isBestPerModelActive(rawEntries) {
       if (state.bestPerModelOnly !== null) return state.bestPerModelOnly;
       const uniqModels = new Set(rawEntries.map(e => `${e.modelFamily}__${e.quant}`.toLowerCase())).size;
@@ -1561,24 +1604,33 @@ public static partial class ComparisonHtmlWriter
         seen.add(mk);
         collapsed.push(e);
       }
-      collapsed.forEach((e, idx) => { e.rank = idx + 1; });
+      collapsed.forEach((e, idx) => {
+        e.rank = idx + 1;
+        e.color = PALETTE[idx % PALETTE.length];
+      });
       return collapsed;
     }
 
-    function getFocusEntries(entries, defaultLimit) {
-      if (state.pinnedKeys.size > 0) {
-        const pinned = entries.filter(e => state.pinnedKeys.has(e.groupKey));
-        if (pinned.length > 0) return pinned.slice(0, Math.max(defaultLimit, 12));
+    function getChartPool(entries, maxDefault = 12) {
+      if (!entries.length) return [];
+      const hasPins = state.pinnedKeys.size > 0 && entries.some(e => state.pinnedKeys.has(e.groupKey));
+      if (hasPins) {
+        return entries.filter(e => state.pinnedKeys.has(e.groupKey)).slice(0, Math.max(maxDefault, 12));
       }
-      return entries.slice(0, defaultLimit);
+      if (entries.length <= maxDefault) return entries;
+      const picked = entries.filter((e, i) => i < maxDefault || state.chartExtraKeys.has(e.groupKey));
+      return picked.slice(0, Math.max(maxDefault, 16));
     }
 
-    function focusBadgeText(entries, defaultLimit) {
-      if (state.pinnedKeys.size > 0) {
-        const cnt = entries.filter(e => state.pinnedKeys.has(e.groupKey)).length;
-        if (cnt > 0) return `📌 ${cnt} angepinnt`;
-      }
-      return `Top ${Math.min(defaultLimit, entries.length)}`;
+    function getVisibleFromPool(pool) {
+      return pool.filter(e => !state.hiddenChartKeys.has(e.groupKey));
+    }
+
+    function focusBadgeText(pool) {
+      const vis = getVisibleFromPool(pool);
+      const hasPins = state.pinnedKeys.size > 0 && pool.some(e => state.pinnedKeys.has(e.groupKey));
+      if (hasPins) return `📌 ${vis.length}/${pool.length}`;
+      return `${vis.length}/${pool.length} aktiv`;
     }
 
     const DRAFT_KEY = 'pandabench_oneshot_drafts';
@@ -1636,7 +1688,21 @@ public static partial class ComparisonHtmlWriter
       if (!n || n <= 0) return '—';
       return n % 1024 === 0 ? (n / 1024) + 'k' : (n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n));
     }
+    function fmtRunShortTime(r) {
+      const raw = r && (r.completedAt || r.startedAt);
+      if (!raw) return '';
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}.${mm} ${hh}:${mi}`;
+    }
     function normReason(v) { return String(v || 'default').trim().toLowerCase() || 'default'; }
+    function shortEntryLabel(e) {
+      return `#${e.rank} ${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
+    }
 
     function roundEven(num, den) {
       if (!den) return 0;
@@ -1821,9 +1887,13 @@ public static partial class ComparisonHtmlWriter
       const entries = [];
       for (const [gk, runsRaw] of map.entries()) {
         const runs = [...runsRaw].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
-        const rep = state.aggregate === 'BestRun'
-          ? [...runs].sort((a, b) => effectiveCompositesForRun(b).harmonic - effectiveCompositesForRun(a).harmonic)[0]
-          : runs[0];
+        let rep = runs[0];
+        if (state.aggregate === 'BestRun') {
+          rep = [...runs].sort((a, b) => effectiveCompositesForRun(b).harmonic - effectiveCompositesForRun(a).harmonic)[0];
+        } else if (state.aggregate === 'Median' && runs.length >= 3) {
+          const byHarm = [...runs].sort((a, b) => effectiveCompositesForRun(a).harmonic - effectiveCompositesForRun(b).harmonic);
+          rep = byHarm[Math.floor(byHarm.length / 2)];
+        }
         const src = (state.aggregate === 'BestRun' || state.aggregate === 'LatestRun') ? [rep] : runs;
 
         const comps = src.map(effectiveCompositesForRun);
@@ -1878,7 +1948,17 @@ public static partial class ComparisonHtmlWriter
                   effCtxK = 256;
                   if (tiers[430080] >= 8000) {
                     effCtxK = 420;
-                    if (tiers[524288] >= 8000) effCtxK = 512;
+                    if (tiers[524288] >= 8000) {
+                      effCtxK = 512;
+                      if (tierInfo[786432] && tierInfo[786432].kind !== 'untested') {
+                        if (tiers[786432] >= 8000) {
+                          effCtxK = 768;
+                          if (tiers[1048576] >= 8000) effCtxK = 1024;
+                        }
+                      } else if (tiers[1048576] >= 8000) {
+                        effCtxK = 1024;
+                      }
+                    }
                   }
                 }
               }
@@ -1889,7 +1969,16 @@ public static partial class ComparisonHtmlWriter
         const meanThink = aggregateVals(src.map(r => (r.reasoningAnalytics && r.reasoningAnalytics.meanThinkingTokensPerItem) || 0), state.aggregate);
         const shareBps = aggregateVals(src.map(r => (r.reasoningAnalytics && r.reasoningAnalytics.thinkingTokenShareBps) || 0), state.aggregate);
         const genVals = src.map(r => r.meanGenTokPerSec).filter(v => v > 0);
-        const meanGen = genVals.length ? genVals.reduce((a, b) => a + b, 0) / genVals.length : null;
+        let meanGen = null;
+        if (genVals.length) {
+          if (state.aggregate === 'Median') {
+            const sg = [...genVals].sort((a, b) => a - b);
+            const mg = Math.floor(sg.length / 2);
+            meanGen = sg.length % 2 === 1 ? sg[mg] : (sg[mg - 1] + sg[mg]) / 2;
+          } else {
+            meanGen = genVals.reduce((a, b) => a + b, 0) / genVals.length;
+          }
+        }
 
         const uniq = arr => [...new Set(arr.filter(Boolean))];
         const backends = uniq(runs.map(r => r.backend));
@@ -1923,11 +2012,14 @@ public static partial class ComparisonHtmlWriter
       }
 
       entries.sort((a, b) => b.compHarm - a.compHarm || b.compArith - a.compArith || a.meanThink - b.meanThink);
-      entries.forEach((e, idx) => { e.rank = idx + 1; });
+      entries.forEach((e, idx) => {
+        e.rank = idx + 1;
+        e.color = PALETTE[idx % PALETTE.length];
+      });
       return entries;
     }
 
-    function monotoneSpline(points, yMin, yMax) {
+    function monotoneSpline(points, yMinLimit, yMaxLimit) {
       if (points.length === 0) return '';
       if (points.length === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
       if (points.length === 2) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)} L${points[1].x.toFixed(1)},${points[1].y.toFixed(1)}`;
@@ -1961,7 +2053,8 @@ public static partial class ComparisonHtmlWriter
           }
         }
       }
-      const clampY = y => Math.max(yMin, Math.min(yMax, y));
+      const lo = Math.min(yMinLimit, yMaxLimit), hi = Math.max(yMinLimit, yMaxLimit);
+      const clampY = y => Math.max(lo, Math.min(hi, y));
       let path = `M${points[0].x.toFixed(1)},${clampY(points[0].y).toFixed(1)}`;
       for (let i = 0; i < n - 1; i++) {
         const dx = (points[i + 1].x - points[i].x) / 3;
@@ -1979,6 +2072,76 @@ public static partial class ComparisonHtmlWriter
       if (bps >= 6500) return 'var(--accent)';
       if (bps >= 4000) return 'var(--amber)';
       return 'var(--rose)';
+    }
+
+    function toggleChartModel(groupKey, pool) {
+      if (!groupKey) return;
+      if (state.hiddenChartKeys.has(groupKey)) state.hiddenChartKeys.delete(groupKey);
+      else state.hiddenChartKeys.add(groupKey);
+      if (pool && pool.some(e => e.groupKey === groupKey)) state.chartExtraKeys.add(groupKey);
+      rerenderAfterVisibilityChange();
+    }
+
+    function soloChartModel(groupKey, pool) {
+      if (!groupKey || !pool || !pool.length) return;
+      const others = pool.filter(e => e.groupKey !== groupKey);
+      const alreadySolo = !state.hiddenChartKeys.has(groupKey) && others.every(e => state.hiddenChartKeys.has(e.groupKey));
+      if (alreadySolo) {
+        pool.forEach(e => state.hiddenChartKeys.delete(e.groupKey));
+      } else {
+        state.hiddenChartKeys.delete(groupKey);
+        others.forEach(e => state.hiddenChartKeys.add(e.groupKey));
+      }
+      rerenderAfterVisibilityChange();
+    }
+
+    function bindModelLegendToggles(rootEl, pool) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll('.legend-toggle[data-model-key]').forEach(btn => {
+        let clickTimer = null;
+        btn.addEventListener('click', ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const gk = btn.dataset.modelKey;
+          if (ev.altKey || ev.shiftKey) {
+            soloChartModel(gk, pool);
+            return;
+          }
+          if (clickTimer) clearTimeout(clickTimer);
+          clickTimer = setTimeout(() => {
+            clickTimer = null;
+            toggleChartModel(gk, pool);
+          }, 170);
+        });
+        btn.addEventListener('dblclick', ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+          soloChartModel(btn.dataset.modelKey, pool);
+        });
+      });
+      rootEl.querySelectorAll('[data-show-all-models]').forEach(btn => {
+        btn.addEventListener('click', ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pool.forEach(e => state.hiddenChartKeys.delete(e.groupKey));
+          rerenderAfterVisibilityChange();
+        });
+      });
+    }
+
+    function buildModelLegendHtml(pool, labelBuilder, extraRightHtml = '') {
+      const chips = pool.map(e => {
+        const off = state.hiddenChartKeys.has(e.groupKey);
+        const lbl = labelBuilder ? labelBuilder(e) : shortEntryLabel(e);
+        return `<button type="button" class="legend-toggle${off ? ' is-off' : ''}" data-model-key="${esc(e.groupKey)}" title="Klick: Ein-/Ausblenden · Doppelklick: Nur dieses Modell"><span class="legend-dot" style="background:${e.color};border-color:${e.color}"></span><span>${esc(lbl)}</span></button>`;
+      }).join('');
+      const meta = extraRightHtml ? `<span class="legend-meta">${extraRightHtml}</span>` : '';
+      return `<div class="legend">${chips}${meta}</div>`;
+    }
+
+    function renderAllHiddenSvg(width, height, title = 'Alle Modelle ausgeblendet') {
+      return `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;"><rect x="16" y="16" width="${width - 32}" height="${height - 32}" rx="10" fill="none" stroke="var(--border-strong)" stroke-dasharray="6,4" /><text x="${width / 2}" y="${height / 2 - 6}" fill="var(--text-muted)" font-size="13" font-weight="700" text-anchor="middle">${esc(title)}</text><text x="${width / 2}" y="${height / 2 + 14}" fill="var(--text-dim)" font-size="11" text-anchor="middle">Klicke unten auf ein Modell oder „Alle“ zum Einblenden</text></svg>`;
     }
 
     function renderExecKpis(entries, scopedRuns) {
@@ -2040,7 +2203,7 @@ public static partial class ComparisonHtmlWriter
       const uniqModels = new Set(rawEntries.map(e => `${e.modelFamily}__${e.quant}`.toLowerCase())).size;
       const bestActive = isBestPerModelActive(rawEntries);
       const compactHtml = rawEntries.length > uniqModels
-        ? `<div class="facet-group"><button type="button" class="reason-pill ${bestActive ? 'active-green' : ''}" id="toggle-best-per-model" data-tip-custom="<strong>Kompakt-Modus (Best-of je Modell)</strong><br/>Zeigt pro Modell nur die beste Konfiguration (${uniqModels} Zeilen statt ${rawEntries.length}). Perfekt für den schnellen Überblick bei 60+ Modellen — jederzeit mit 1 Klick wieder auf alle Konfigurationen umschaltbar.">🏆 Nur Best-of je Modell (${uniqModels} / ${rawEntries.length})</button></div>`
+        ? `<div class="facet-group"><button type="button" class="reason-pill ${bestActive ? 'active-green' : ''}" id="toggle-best-per-model" data-tip-custom="<strong>Kompakt-Modus (Best-of je Modell)</strong><br/>Zeigt pro Modell nur die beste Konfiguration (${uniqModels} Zeilen statt ${rawEntries.length}). Perfekt für den schnellen Überblick bei vielen Varianten — jederzeit umschaltbar.">🏆 Nur Best-of je Modell (${uniqModels} / ${rawEntries.length})</button></div>`
         : '';
 
       container.innerHTML = backendHtml + reasonHtml + compactHtml;
@@ -2056,6 +2219,110 @@ public static partial class ComparisonHtmlWriter
       }
     }
 
+    function renderModelVisibilityBar(entries) {
+      const bar = document.getElementById('model-visibility-bar');
+      if (!entries.length) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+      }
+      bar.style.display = 'flex';
+      const hasPins = state.pinnedKeys.size > 0 && entries.some(e => state.pinnedKeys.has(e.groupKey));
+      const pool = getChartPool(entries, 12);
+      const visCount = getVisibleFromPool(pool).length;
+      const showLimit = state.showAllModelChips ? entries.length : Math.min(entries.length, 12);
+      const chipEntries = entries.slice(0, showLimit);
+      for (const e of entries.slice(showLimit)) {
+        if (state.pinnedKeys.has(e.groupKey) || state.chartExtraKeys.has(e.groupKey)) {
+          chipEntries.push(e);
+        }
+      }
+
+      const chipsHtml = chipEntries.map(e => {
+        const isOff = state.hiddenChartKeys.has(e.groupKey);
+        const isOutsidePool = entries.length > 12 && !pool.some(p => p.groupKey === e.groupKey);
+        const dimmed = isOff || isOutsidePool;
+        return `<button type="button" class="vis-chip${dimmed ? ' is-hidden' : ''}" data-vis-chip="${esc(e.groupKey)}" title="Klick: In allen Grafiken ein-/ausblenden · Doppelklick: Solo"><span class="vis-chip-dot" style="background:${e.color};border-color:${e.color}"></span><span>#${e.rank} ${esc(e.modelFamily)} (${esc(e.quant)}) [${esc(e.reasoning)}]</span></button>`;
+      }).join('');
+
+      const moreChipsBtn = entries.length > 12
+        ? `<button type="button" class="btn btn-sm" id="vis-more-chips-btn">${state.showAllModelChips ? 'Weniger Chips' : `+ Alle ${entries.length} zeigen`}</button>`
+        : '';
+
+      bar.innerHTML = `
+        <div class="model-vis-head">
+          <span><strong>Modelle in Grafiken:</strong> <span class="mono">${visCount} / ${pool.length}</span> aktiv${hasPins ? ' (📌 Fokus)' : ''}</span>
+          <div class="model-vis-actions">
+            <button type="button" class="btn btn-sm" id="vis-all-btn">Alle</button>
+            ${entries.length > 5 ? '<button type="button" class="btn btn-sm" id="vis-top5-btn">Top 5</button>' : ''}
+            <button type="button" class="btn btn-sm" id="vis-none-btn">Keine</button>
+            ${hasPins ? '<button type="button" class="btn btn-sm btn-accent" id="vis-pins-btn">Nur 📌</button>' : ''}
+            ${moreChipsBtn}
+          </div>
+          <span class="model-vis-hint">Klick = Ein/Aus · Doppelklick = Solo</span>
+        </div>
+        <div class="model-vis-chips">${chipsHtml}</div>`;
+
+      bar.querySelector('#vis-all-btn').addEventListener('click', () => {
+        entries.forEach(e => state.hiddenChartKeys.delete(e.groupKey));
+        rerenderAfterVisibilityChange();
+      });
+      const top5Btn = bar.querySelector('#vis-top5-btn');
+      if (top5Btn) top5Btn.addEventListener('click', () => {
+        entries.forEach((e, idx) => {
+          if (idx < 5) state.hiddenChartKeys.delete(e.groupKey);
+          else state.hiddenChartKeys.add(e.groupKey);
+        });
+        rerenderAfterVisibilityChange();
+      });
+      bar.querySelector('#vis-none-btn').addEventListener('click', () => {
+        entries.forEach(e => state.hiddenChartKeys.add(e.groupKey));
+        rerenderAfterVisibilityChange();
+      });
+      const pinsBtn = bar.querySelector('#vis-pins-btn');
+      if (pinsBtn) pinsBtn.addEventListener('click', () => {
+        entries.forEach(e => {
+          if (state.pinnedKeys.has(e.groupKey)) state.hiddenChartKeys.delete(e.groupKey);
+          else state.hiddenChartKeys.add(e.groupKey);
+        });
+        rerenderAfterVisibilityChange();
+      });
+      const moreBtn = bar.querySelector('#vis-more-chips-btn');
+      if (moreBtn) moreBtn.addEventListener('click', () => {
+        state.showAllModelChips = !state.showAllModelChips;
+        renderModelVisibilityBar(entries);
+      });
+
+      bar.querySelectorAll('[data-vis-chip]').forEach(btn => {
+        let clickTimer = null;
+        btn.addEventListener('click', ev => {
+          const gk = btn.dataset.visChip;
+          if (!pool.some(p => p.groupKey === gk)) {
+            state.chartExtraKeys.add(gk);
+            state.hiddenChartKeys.delete(gk);
+            rerenderAfterVisibilityChange();
+            return;
+          }
+          if (ev.altKey || ev.shiftKey) {
+            soloChartModel(gk, pool);
+            return;
+          }
+          if (clickTimer) clearTimeout(clickTimer);
+          clickTimer = setTimeout(() => {
+            clickTimer = null;
+            toggleChartModel(gk, pool);
+          }, 170);
+        });
+        btn.addEventListener('dblclick', ev => {
+          ev.preventDefault();
+          if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+          const gk = btn.dataset.visChip;
+          state.chartExtraKeys.add(gk);
+          soloChartModel(gk, getChartPool(entries, 12));
+        });
+      });
+    }
+
     function renderPinFocusBar(entries) {
       const bar = document.getElementById('pin-focus-bar');
       const pinned = entries.filter(e => state.pinnedKeys.has(e.groupKey));
@@ -2066,7 +2333,7 @@ public static partial class ComparisonHtmlWriter
       }
       bar.classList.add('active');
       bar.innerHTML = `
-        <strong>📌 Fokus-Vergleich (${pinned.length} angepinnt — alle Grafiken folgen dieser Auswahl):</strong>
+        <strong>📌 Fokus (${pinned.length} angepinnt):</strong>
         ${pinned.map(e => `<span class="pin-chip">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] <button type="button" data-unpin="${esc(e.groupKey)}" title="Lösen">✕</button></span>`).join('')}
         <button type="button" class="btn btn-sm" id="clear-all-pins-btn" style="margin-left:auto">Alle lösen</button>`;
       bar.querySelectorAll('[data-unpin]').forEach(btn => {
@@ -2105,6 +2372,7 @@ public static partial class ComparisonHtmlWriter
 
       const rows = visible.map(e => {
         const isPinned = state.pinnedKeys.has(e.groupKey);
+        const isHidden = state.hiddenChartKeys.has(e.groupKey);
         const osBadge = (state.oneShotMode !== 'auto' && e.osReviewedCount > 0)
           ? `<span class="badge badge-sweet" style="font-size:0.65rem;padding:1px 5px">★${e.osReviewedCount}</span>`
           : '';
@@ -2115,10 +2383,11 @@ public static partial class ComparisonHtmlWriter
         const gapPp = Math.max(0, (e.compArith - e.compHarm) / 100);
         const harmTip = ` data-tip-custom="${esc(`<strong>Harmonic Composite: ${fmtPct(e.compHarm)}</strong><br/>Normaler Durchschnitt (Arith.): ${fmtPct(e.compArith)} (Abstand: −${gapPp.toFixed(1)} pp).<br/><b>Einordnung:</b> ${gapPp < 2.5 ? 'Sehr ausgeglichen über alle 5 Disziplinen.' : (gapPp < 7 ? 'Eine schwächere Säule zieht den Gesamtscore etwas herunter.' : 'Deutliche Schwachstelle in mindestens einer Säule — siehe Radar-Chart!')} <br/><b>Rauschen:</b> Abstände unter 2 pp zu anderen Modellen sind praktisch Gleichstand.`)}"`;
         return `
-          <tr class="${isPinned ? 'is-pinned' : ''}">
-            <td style="text-align:center"><button type="button" class="pin-row-btn ${isPinned ? 'pinned' : ''}" data-pin-key="${esc(e.groupKey)}" title="${isPinned ? 'Aus Fokus-Vergleich lösen' : 'Für Grafiken anpinnen'}">📌</button></td>
-            <td class="num mono"><strong>#${e.rank}</strong></td>
-            <td><strong>${esc(e.modelFamily)}</strong></td>
+          <tr class="${isPinned ? 'is-pinned' : ''}${isHidden ? ' is-chart-hidden' : ''}">
+            <td class="col-vis"><button type="button" class="vis-row-btn ${isHidden ? 'is-off' : 'is-on'}" data-vis-row="${esc(e.groupKey)}" title="${isHidden ? 'In Grafiken einblenden' : 'Aus Grafiken ausblenden'}">👁</button></td>
+            <td class="col-pin"><button type="button" class="pin-row-btn ${isPinned ? 'pinned' : ''}" data-pin-key="${esc(e.groupKey)}" title="${isPinned ? 'Aus Fokus-Vergleich lösen' : 'Für Grafiken anpinnen'}">📌</button></td>
+            <td class="col-rank num mono"><strong>#${e.rank}</strong></td>
+            <td class="col-model"><span class="legend-dot" style="background:${e.color};margin-right:6px;vertical-align:middle"></span><strong>${esc(e.modelFamily)}</strong></td>
             <td><span class="badge">${esc(e.quant)}</span></td>
             <td>${esc(e.backend)}</td>
             <td><span class="badge">${esc(e.kvCacheKey)}</span></td>
@@ -2139,9 +2408,9 @@ public static partial class ComparisonHtmlWriter
           </tr>`;
       }).join('');
 
-      const thSort = (col, label, tipKey, isNum = true) => {
+      const thSort = (col, label, tipKey, isNum = true, extraCls = '') => {
         const arrow = state.sortCol === col ? (state.sortAsc ? ' ▲' : ' ▼') : '';
-        return `<th class="${isNum ? 'num ' : ''}sortable" data-sort="${col}" data-tip="${tipKey}">${label}${arrow}</th>`;
+        return `<th class="${extraCls ? extraCls + ' ' : ''}${isNum ? 'num ' : ''}sortable" data-sort="${col}" data-tip="${tipKey}">${label}${arrow}</th>`;
       };
 
       const pagerHtml = sorted.length > 20 || totalUncollapsedCount > sorted.length
@@ -2162,9 +2431,10 @@ public static partial class ComparisonHtmlWriter
         <table>
           <thead>
             <tr>
-              <th style="text-align:center" data-tip-custom="<strong>Fokus-Pin 📌</strong><br/>Klicke 📌 bei 2–8 beliebigen Modellen, um Radar, RULER, Speed-Scatter &amp; Detail-Charts exakt auf diese Modelle zu fokussieren.">📌</th>
-              <th class="num" data-tip="rank">#</th>
-              ${thSort('modelFamily', 'Modell', 'model_col', false)}
+              <th class="col-vis" data-tip-custom="<strong>Grafik-Sichtbarkeit 👁</strong><br/>Einzelne Modelle gezielt in allen Grafiken aus- und einblenden.">👁</th>
+              <th class="col-pin" data-tip-custom="<strong>Fokus-Pin 📌</strong><br/>Klicke 📌 bei Modellen, um alle Diagramme auf genau diese Auswahl zu fokussieren.">📌</th>
+              <th class="col-rank num" data-tip="rank">#</th>
+              ${thSort('modelFamily', 'Modell', 'model_col', false, 'col-model')}
               <th data-tip="quant">Quant</th>
               <th data-tip="backend">Backend</th>
               <th data-tip="kv_cache">KV</th>
@@ -2196,6 +2466,12 @@ public static partial class ComparisonHtmlWriter
           renderLeaderboard(entries, totalUncollapsedCount);
         });
       });
+      el.querySelectorAll('[data-vis-row]').forEach(btn => {
+        btn.addEventListener('click', ev => {
+          ev.stopPropagation();
+          toggleChartModel(btn.dataset.visRow, entries);
+        });
+      });
       el.querySelectorAll('[data-pin-key]').forEach(btn => {
         btn.addEventListener('click', ev => {
           ev.stopPropagation();
@@ -2206,567 +2482,1205 @@ public static partial class ComparisonHtmlWriter
         });
       });
       const selSize = document.getElementById('lb-pagesize');
-      if (selSize) selSize.addEventListener('change', () => { state.lbPageSize = parseInt(selSize.value, 10) || 0; state.lbPage = 1; renderLeaderboard(entries, totalUncollapsedCount); });
+      if (selSize) {
+        selSize.addEventListener('mousedown', ev => ev.stopPropagation());
+        selSize.addEventListener('click', ev => ev.stopPropagation());
+        selSize.addEventListener('change', () => {
+          const parsed = Number(selSize.value);
+          state.lbPageSize = Number.isFinite(parsed) ? parsed : 25;
+          state.lbPage = 1;
+          renderLeaderboard(entries, totalUncollapsedCount);
+        });
+      }
       const prevBtn = document.getElementById('lb-prev');
       if (prevBtn) prevBtn.addEventListener('click', () => { state.lbPage = Math.max(1, state.lbPage - 1); renderLeaderboard(entries, totalUncollapsedCount); });
       const nextBtn = document.getElementById('lb-next');
       if (nextBtn) nextBtn.addEventListener('click', () => { state.lbPage = Math.min(totalPages, state.lbPage + 1); renderLeaderboard(entries, totalUncollapsedCount); });
     }
 
+    // Shared Inner-Zoom Chart Builders
+    function createRadarZoomSpec(pool, vis) {
+      const rw = 480, rh = 336, cx = rw / 2, cy = 166, rMaxPx = 110;
+      const axes = PILLAR_META;
+      const angleFor = i => (-Math.PI / 2) + (i * 2 * Math.PI / axes.length);
+      return {
+        stateKey: 'radar',
+        width: rw, height: rh,
+        padL: cx - rMaxPx, padR: rw - (cx + rMaxPx), padT: cy - rMaxPx, padB: rh - (cy + rMaxPx),
+        zoomAxes: 'radial',
+        baseDomain: { rMin: 0, rMax: 100 },
+        maxZoom: 10,
+        formatReadout: (view, sc) => sc > 1.02 ? `Skala ${Math.round(view.rMin)}–100% · ${Math.round(sc * 100)}%` : 'Mausrad = Zoom',
+        renderSvg: (view, clipId) => {
+          const span = Math.max(1, view.rMax - view.rMin);
+          const rForPct = p => Math.max(0, Math.min(1, (p - view.rMin) / span)) * rMaxPx;
+          const outerPoly = axes.map((_, i) => {
+            const a = angleFor(i);
+            return `${(cx + Math.cos(a) * (rMaxPx + 7)).toFixed(1)},${(cy + Math.sin(a) * (rMaxPx + 7)).toFixed(1)}`;
+          }).join(' ');
+          let svg = `<svg viewBox="0 0 ${rw} ${rh}" width="100%" style="max-width:${rw}px;height:auto;">`;
+          svg += `<defs><clipPath id="${clipId}"><polygon points="${outerPoly}" /></clipPath></defs>`;
+
+          // Clipped concentric grid rings + polygons + dots
+          svg += `<g clip-path="url(#${clipId})">`;
+          const ticks = computeNiceTicks(view.rMin, view.rMax, 4).major.filter(v => v > view.rMin + span * 0.06 && v < 99.9);
+          ticks.push(100);
+          ticks.forEach(pct => {
+            const r = rForPct(pct);
+            const pts = axes.map((_, i) => {
+              const a = angleFor(i);
+              return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
+            }).join(' ');
+            svg += `<polygon points="${pts}" fill="none" stroke="var(--grid-line)" stroke-width="${pct === 100 ? 1.4 : 1}" />`;
+            svg += `<text x="${cx + 4}" y="${(cy - r + 10).toFixed(1)}" fill="var(--text-dim)" font-size="9.5">${fmtAxisNum(pct, 1)}%</text>`;
+          });
+          if (view.rMin > 0.5) {
+            svg += `<text x="${cx}" y="${cy + 3}" fill="var(--text-dim)" font-size="9" text-anchor="middle">${fmtAxisNum(view.rMin, 1)}%</text>`;
+          }
+          if (!vis.length) {
+            svg += `<text x="${cx}" y="${cy}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+          } else {
+            vis.forEach(e => {
+              const coords = axes.map((ax, i) => {
+                const rawBps = ax.key === 'bidi' && !e.hasBidi ? 0 : (e[ax.key] || 0);
+                const pctVal = rawBps / 100;
+                const r = rForPct(pctVal);
+                const a = angleFor(i);
+                return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, rawBps, name: ax.name };
+              });
+              const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+              svg += `<polygon points="${polyPts}" fill="${e.color}" fill-opacity="0.14" stroke="${e.color}" stroke-width="2.2" />`;
+              coords.forEach(c => {
+                const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}]</strong><br/>${c.name}: <strong>${fmtPct(c.rawBps)}</strong><br/>Harmonic Composite: ${fmtPct(e.compHarm)}`);
+                svg += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.2" fill="${e.color}" stroke="var(--bg-card)" stroke-width="1.3" data-tip-custom="${tip}" style="cursor:help" />`;
+              });
+            });
+          }
+          svg += '</g>';
+
+          // Fixed outer spokes & pillar labels (never move on zoom)
+          axes.forEach((ax, i) => {
+            const a = angleFor(i);
+            const x2 = cx + Math.cos(a) * rMaxPx, y2 = cy + Math.sin(a) * rMaxPx;
+            const lx = cx + Math.cos(a) * (rMaxPx + 20), ly = cy + Math.sin(a) * (rMaxPx + 18);
+            const anchor = Math.cos(a) > 0.25 ? 'start' : (Math.cos(a) < -0.25 ? 'end' : 'middle');
+            svg += `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--grid-line)" />`;
+            svg += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" fill="var(--text)" font-size="11" font-weight="700" text-anchor="${anchor}">${esc(ax.name)}</text>`;
+          });
+          svg += '</svg>';
+          return svg;
+        }
+      };
+    }
+
+    function createPillarBarsZoomSpec(vis) {
+      const activeAxes = PILLAR_META.filter(p => !state.hiddenPillars.has(p.id));
+      const bw = 640, rowH = 54, padL = 220, padR = 24, padT = 16, padB = 28;
+      const bh = padT + Math.max(1, vis.length) * rowH + padB;
+      const plotW = bw - padL - padR, plotH = bh - padT - padB;
+      return {
+        stateKey: 'pillarBars',
+        width: bw, height: bh, padL, padR, padT, padB,
+        zoomAxes: 'x',
+        baseDomain: { xMin: 0, xMax: 100 },
+        maxZoom: 16,
+        formatReadout: (view, sc) => sc > 1.02 ? `X ${fmtAxisNum(view.xMin, 1)}–${fmtAxisNum(view.xMax, 1)}% · ${Math.round(sc * 100)}%` : 'Mausrad = X-Zoom · Ziehen = Pan',
+        renderSvg: (view, clipId) => {
+          const spanX = Math.max(1e-6, view.xMax - view.xMin);
+          const xForPct = p => padL + ((p - view.xMin) / spanX) * plotW;
+          const ticks = computeNiceTicks(view.xMin, view.xMax, 5);
+          let svg = `<svg viewBox="0 0 ${bw} ${bh}" width="100%" style="max-width:${bw}px;height:auto;">`;
+          svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+
+          // Clipped inner grid & bars
+          svg += `<g clip-path="url(#${clipId})">`;
+          ticks.minor.forEach(g => {
+            const x = xForPct(g);
+            svg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${bh - padB}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`;
+          });
+          ticks.major.forEach(g => {
+            const x = xForPct(g);
+            svg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${bh - padB}" stroke="var(--grid-line)" />`;
+          });
+          if (!vis.length) {
+            svg += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+          } else {
+            const x0 = xForPct(0);
+            vis.forEach((e, idx) => {
+              const y0 = padT + idx * rowH;
+              PILLAR_META.forEach((p, pi) => {
+                if (state.hiddenPillars.has(p.id)) return;
+                const val = p.key === 'bidi' && !e.hasBidi ? 0 : (e[p.key] || 0);
+                const valPct = val / 100;
+                const wBar = p.key === 'bidi' && !e.hasBidi ? 0 : Math.max(2, xForPct(valPct) - x0);
+                const visIdx = activeAxes.findIndex(a => a.id === p.id);
+                const stepY = activeAxes.length ? Math.min(8.5, 40 / activeAxes.length) : 8.5;
+                const by = y0 + 5 + (visIdx >= 0 ? visIdx : pi) * stepY;
+                const titleVal = p.key === 'bidi' && !e.hasBidi ? 'nicht gemessen' : fmtPct(val);
+                const label = `#${e.rank} ${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
+                const tip = esc(`<strong>${esc(label)}</strong><br/>${p.name}: <strong>${titleVal}</strong><br/>Harmonic ${fmtPct(e.compHarm)} vs Arithm. ${fmtPct(e.compArith)}`);
+                svg += `<rect x="${x0.toFixed(1)}" y="${by.toFixed(1)}" width="${wBar.toFixed(1)}" height="6.2" rx="2" fill="${p.color}" data-tip-custom="${tip}" style="cursor:help" />`;
+              });
+            });
+          }
+          svg += '</g>';
+
+          // Fixed axes & left model labels
+          svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${bh - padB}" stroke="var(--border-strong)" />`;
+          svg += `<line x1="${padL}" y1="${bh - padB}" x2="${bw - padR}" y2="${bh - padB}" stroke="var(--border-strong)" />`;
+          ticks.major.forEach(g => {
+            const x = xForPct(g);
+            svg += `<line x1="${x.toFixed(1)}" y1="${bh - padB}" x2="${x.toFixed(1)}" y2="${bh - padB + 4}" stroke="var(--border-strong)" />`;
+            svg += `<text x="${x.toFixed(1)}" y="${bh - 8}" fill="var(--text-dim)" font-size="10.2" text-anchor="middle">${fmtAxisNum(g, ticks.step)}%</text>`;
+          });
+          vis.forEach((e, idx) => {
+            const y0 = padT + idx * rowH;
+            const label = `#${e.rank} ${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
+            const gap = Math.max(0, e.compArith - e.compHarm);
+            svg += `<circle cx="10" cy="${y0 + 15}" r="4" fill="${e.color}" />`;
+            svg += `<text x="${padL - 8}" y="${y0 + 18}" fill="var(--text)" font-size="10.6" font-weight="600" text-anchor="end">${esc(label.length > 30 ? label.slice(0, 29) + '…' : label)}</text>`;
+            svg += `<text x="${padL - 8}" y="${y0 + 32}" fill="var(--text-dim)" font-size="9.4" text-anchor="end">Harm ${fmtPct1(e.compHarm)} · Gap −${(gap / 100).toFixed(1)} pp</text>`;
+          });
+          svg += '</svg>';
+          return svg;
+        }
+      };
+    }
+
+    function renderProfileCard(kind, targetBox, entries, isModal) {
+      const pool = getChartPool(entries, 12);
+      const vis = getVisibleFromPool(pool);
+      const helpTopic = kind === 'radar' ? 'chart_radar' : 'chart_pillar_bars';
+      const enlargeKey = kind === 'radar' ? 'radar' : 'pillar-bars';
+      if (!isModal) {
+        targetBox.classList.add('expandable');
+        targetBox.dataset.helpTopic = helpTopic;
+        targetBox.dataset.enlargeKey = enlargeKey;
+      }
+
+      if (kind === 'radar') {
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">5-Säulen-Radar (${focusBadgeText(pool)}) ${helpBtn('chart_radar')}</span><span class="chart-actions">${expandBtn('Radar vergrößern')}</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen Schwachstellen.</p>`;
+        const legHtml = buildModelLegendHtml(pool, e => `#${e.rank} ${e.displayName} [${e.reasoning}]`, vis.length < pool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle einblenden</button>` : '');
+        targetBox.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = Skala zoomen')}${legHtml}`;
+        mountInnerZoomChart(targetBox.querySelector('.xy-zoom-stage'), createRadarZoomSpec(pool, vis), {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'radar'
+        });
+        bindModelLegendToggles(targetBox, pool);
+      } else {
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Säulenvergleich &amp; Harmonic-Strafe (${focusBadgeText(pool)}) ${helpBtn('chart_pillar_bars')}</span><span class="chart-actions">${expandBtn('Säulenvergleich vergrößern')}</span></div><p class="chart-sub">Großer Gap (ab ~5 pp) zeigt, dass eine schwache Säule den Gesamtscore drückt.</p>`;
+        const pillarChips = PILLAR_META.map(p => {
+          const off = state.hiddenPillars.has(p.id);
+          return `<button type="button" class="legend-toggle${off ? ' is-off' : ''}" data-pillar-toggle="${esc(p.id)}" title="Säule ein-/ausblenden"><span class="legend-dot" style="background:${p.color};border-color:${p.color}"></span><span>${esc(p.name)}</span></button>`;
+        }).join('');
+        const modelChips = buildModelLegendHtml(pool, e => `#${e.rank} ${e.modelFamily} [${e.reasoning}]`, vis.length < pool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle</button>` : '');
+        targetBox.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = X-Zoom · Ziehen = Pan')}<div class="legend">${pillarChips}</div>${modelChips}`;
+        mountInnerZoomChart(targetBox.querySelector('.xy-zoom-stage'), createPillarBarsZoomSpec(vis), {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'pillarBars'
+        });
+        bindModelLegendToggles(targetBox, pool);
+        targetBox.querySelectorAll('[data-pillar-toggle]').forEach(btn => {
+          btn.addEventListener('click', ev => {
+            ev.preventDefault(); ev.stopPropagation();
+            const pid = btn.dataset.pillarToggle;
+            if (state.hiddenPillars.has(pid)) state.hiddenPillars.delete(pid);
+            else state.hiddenPillars.add(pid);
+            rerenderAfterVisibilityChange();
+          });
+        });
+      }
+    }
+
     function renderProfilesSection(entries) {
       const elRadar = document.getElementById('radar-container');
       const elBars = document.getElementById('pillar-bars-container');
-      const top = getFocusEntries(entries, 5);
-      if (!top.length) {
+      if (!entries.length) {
         elRadar.classList.remove('expandable');
         elBars.classList.remove('expandable');
         elRadar.innerHTML = '<div class="empty-state">Keine Daten für Radar-Profil.</div>';
         elBars.innerHTML = '<div class="empty-state">Keine Daten für Säulenvergleich.</div>';
+        ENLARGE_SPECS.delete('radar');
+        ENLARGE_SPECS.delete('pillar-bars');
         return;
       }
-      elRadar.classList.add('expandable');
-      elBars.classList.add('expandable');
-      elRadar.dataset.helpTopic = 'chart_radar';
-      elBars.dataset.helpTopic = 'chart_pillar_bars';
-
-      // 5-Axis Radar Chart
-      const rw = 460, rh = 340, cx = rw / 2, cy = 166, rMax = 112;
-      const axes = PILLAR_META;
-      const angleFor = i => (-Math.PI / 2) + (i * 2 * Math.PI / axes.length);
-      let rSvg = `<svg viewBox="0 0 ${rw} ${rh}" width="100%" style="max-width:${rw}px;height:auto;">`;
-      [25, 50, 75, 100].forEach(pct => {
-        const r = rMax * pct / 100;
-        const pts = axes.map((_, i) => {
-          const a = angleFor(i);
-          return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
-        }).join(' ');
-        rSvg += `<polygon points="${pts}" fill="none" stroke="var(--grid-line)" stroke-width="${pct === 100 ? 1.4 : 1}" />`;
-        rSvg += `<text x="${cx + 4}" y="${(cy - r + 10).toFixed(1)}" fill="var(--text-dim)" font-size="9.5">${pct}%</text>`;
+      renderProfileCard('radar', elRadar, entries, false);
+      renderProfileCard('pillar-bars', elBars, entries, false);
+      ENLARGE_SPECS.set('radar', {
+        title: '5-Säulen-Radar',
+        sub: 'Mausrad zum radialen Zoomen · Klick auf Legende blendet Modelle ein/aus',
+        helpTopic: 'chart_radar',
+        render: target => renderProfileCard('radar', target, latestEntries, true)
       });
-
-      axes.forEach((ax, i) => {
-        const a = angleFor(i);
-        const x2 = cx + Math.cos(a) * rMax, y2 = cy + Math.sin(a) * rMax;
-        const lx = cx + Math.cos(a) * (rMax + 20), ly = cy + Math.sin(a) * (rMax + 18);
-        const anchor = Math.cos(a) > 0.25 ? 'start' : (Math.cos(a) < -0.25 ? 'end' : 'middle');
-        rSvg += `<line x1="${cx}" y1="${cy}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--grid-line)" />`;
-        rSvg += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" fill="var(--text)" font-size="11" font-weight="700" text-anchor="${anchor}">${esc(ax.name)}</text>`;
+      ENLARGE_SPECS.set('pillar-bars', {
+        title: 'Säulenvergleich & Harmonic-Strafe',
+        sub: 'Mausrad = X-Zoom · Modellnamen links bleiben fixiert',
+        helpTopic: 'chart_pillar_bars',
+        render: target => renderProfileCard('pillar-bars', target, latestEntries, true)
       });
-
-      const radarLegend = [];
-      top.forEach((e, idx) => {
-        const color = PALETTE[idx % PALETTE.length];
-        const coords = axes.map((ax, i) => {
-          const val = ax.key === 'bidi' && !e.hasBidi ? 0 : (e[ax.key] || 0);
-          const frac = Math.max(0, Math.min(1, val / 10000));
-          const a = angleFor(i);
-          return { x: cx + Math.cos(a) * rMax * frac, y: cy + Math.sin(a) * rMax * frac, val, name: ax.name };
-        });
-        const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-        rSvg += `<polygon points="${polyPts}" fill="${color}" fill-opacity="0.14" stroke="${color}" stroke-width="2.2" />`;
-        coords.forEach(c => {
-          const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}]</strong><br/>${c.name}: <strong>${fmtPct(c.val)}</strong><br/>Harmonic Composite: ${fmtPct(e.compHarm)}`);
-          rSvg += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.2" fill="${color}" stroke="var(--bg-card)" stroke-width="1.3" data-tip-custom="${tip}" style="cursor:help" />`;
-        });
-        radarLegend.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>#${e.rank} ${esc(e.displayName)} [${esc(e.reasoning)}]</span>`);
-      });
-      rSvg += '</svg>';
-      elRadar.innerHTML = `<div class="chart-title"><span class="chart-title-left">5-Säulen Stärken-/Schwächen-Radar (${focusBadgeText(entries, 5)}) ${helpBtn('chart_radar')}</span><span class="chart-actions"><span class="badge badge-pareto" data-tip="chart_radar" style="cursor:pointer">Polygon-Fläche</span>${expandBtn('Radar vergrößern')}</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen sofort Schwachstellen. Klick vergrößert.</p>${wrapXyZoom(rSvg)}<div class="legend">${radarLegend.join('')}</div>`;
-
-      // Right Chart: 5-Pillar Bars + Harmonic vs Arithmetic Gap
-      const topBars = getFocusEntries(entries, 8);
-      const bw = 640, rowH = 54, padL = 215, padR = 52, padT = 22, padB = 26;
-      const bh = padT + topBars.length * rowH + padB;
-      const plotW = bw - padL - padR;
-      let bSvg = `<svg viewBox="0 0 ${bw} ${bh}" width="100%" style="max-width:${bw}px;height:auto;">`;
-      [0, 25, 50, 75, 100].forEach(g => {
-        const x = padL + (plotW * g / 100);
-        bSvg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${bh - padB}" stroke="var(--grid-line)" />`;
-        bSvg += `<text x="${x}" y="${bh - 8}" fill="var(--text-dim)" font-size="10.5" text-anchor="middle">${g}%</text>`;
-      });
-
-      topBars.forEach((e, idx) => {
-        const y0 = padT + idx * rowH;
-        const label = `#${e.rank} ${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
-        const gap = Math.max(0, e.compArith - e.compHarm);
-        bSvg += `<text x="${padL - 8}" y="${y0 + 18}" fill="var(--text)" font-size="10.8" font-weight="600" text-anchor="end">${esc(label.length > 32 ? label.slice(0, 31) + '…' : label)}</text>`;
-        bSvg += `<text x="${padL - 8}" y="${y0 + 32}" fill="var(--text-dim)" font-size="9.5" text-anchor="end">Harm ${fmtPct1(e.compHarm)} · Gap −${(gap/100).toFixed(1)} pp</text>`;
-        axes.forEach((p, pi) => {
-          const val = p.key === 'bidi' && !e.hasBidi ? 0 : (e[p.key] || 0);
-          const barW = p.key === 'bidi' && !e.hasBidi ? 0 : Math.max(2, (val / 10000) * plotW);
-          const by = y0 + 5 + pi * 8.5;
-          const titleVal = p.key === 'bidi' && !e.hasBidi ? 'nicht gemessen' : fmtPct(val);
-          const tip = esc(`<strong>${esc(label)}</strong><br/>${p.name}: <strong>${titleVal}</strong><br/>Harmonic ${fmtPct(e.compHarm)} vs Arithm. ${fmtPct(e.compArith)}`);
-          bSvg += `<rect x="${padL}" y="${by}" width="${barW.toFixed(1)}" height="6.2" rx="2.5" fill="${p.color}" data-tip-custom="${tip}" style="cursor:help" />`;
-        });
-      });
-      bSvg += '</svg>';
-      const barLegend = axes.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-      elBars.innerHTML = `<div class="chart-title"><span class="chart-title-left">Säulenvergleich &amp; Harmonic-Strafe (${focusBadgeText(entries, 8)}) ${helpBtn('chart_pillar_bars')}</span><span class="chart-actions"><span class="badge" data-tip="arithmetic" style="cursor:pointer">Gap = Arithm. − Harm.</span>${expandBtn('Säulenvergleich vergrößern')}</span></div><p class="chart-sub">Großer Gap (ab ~5 pp) verrät, dass mindestens eine schwache Disziplin den Gesamtscore drückt. Klick vergrößert.</p>${wrapXyZoom(bSvg)}<div class="legend">${barLegend}</div>`;
     }
 
     function renderRulerSection(entries) {
       const container = document.getElementById('ruler-charts-grid');
       const allWithRuler = entries.filter(e => e.rep && e.rep.rulerDiagnostics);
-      const withRuler = getFocusEntries(allWithRuler, 8);
-      if (!withRuler.length) {
-        container.innerHTML = '<div class="empty-state">Keine RULER 32k–512k Daten in den gefilterten Runs vorhanden.</div>';
+      if (!allWithRuler.length) {
+        container.innerHTML = '<div class="empty-state">Keine RULER 32k–1M Daten in den gefilterten Runs vorhanden.</div>';
+        ['ruler-a', 'ruler-b', 'ruler-c', 'ruler-d'].forEach(k => ENLARGE_SPECS.delete(k));
         return;
       }
 
-      if (!state.rulerFamilyRunId || !withRuler.some(e => e.rep.recordId === state.rulerFamilyRunId)) {
-        state.rulerFamilyRunId = withRuler[0].rep.recordId;
+      const rulerPool = getChartPool(allWithRuler, 12);
+      const visRuler = getVisibleFromPool(rulerPool);
+      if (!state.rulerFamilyRunId || !allWithRuler.some(e => e.rep.recordId === state.rulerFamilyRunId)) {
+        state.rulerFamilyRunId = (visRuler[0] || allWithRuler[0]).rep.recordId;
       }
 
       const showAll = state.rulerView === 'all';
-      const gridClass = showAll ? 'chart-grid-2' : '';
+      container.className = showAll ? 'chart-grid-2' : '';
 
-      // Chart A: Retention Main Spline
-      function buildRetentionCard() {
-        const width = 620, height = 290, padL = 52, padR = 26, padT = 22, padB = 38;
+      const rulerFamOpts = () => {
+        const counts = new Map();
+        return allWithRuler.map(e => {
+          const base = `${e.displayName} · ${e.backend} · ${e.kvCacheKey} [${e.reasoning}]`;
+          counts.set(base, (counts.get(base) || 0) + 1);
+          return { e, base };
+        }).map(({ e, base }) => {
+          const stamp = counts.get(base) > 1 ? ` · ${fmtRunShortTime(e.rep)}` : '';
+          return `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === state.rulerFamilyRunId ? ' selected' : ''}>#${e.rank} ${esc(base)}${esc(stamp)}</option>`;
+        }).join('');
+      };
+
+      const renderRulerA = (box, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_ruler_main';
+          box.dataset.enlargeKey = 'ruler-a';
+        }
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">A. RULER Retention-Hauptkurve (${focusBadgeText(rulerPool)}) ${helpBtn('chart_ruler_main')}</span><span class="chart-actions">${expandBtn('RULER Hauptkurve vergrößern')}</span></div><p class="chart-sub">Oberhalb der 80%-Linie bleibt die KI verlässlich · Symbole: ● gemessen · ◇ Modell-Limit · △ Server-Cap.</p>`;
+        const leg = buildModelLegendHtml(
+          rulerPool,
+          e => `#${e.rank} ${e.displayName} (${e.kvCacheKey} · ${e.reasoning} · Eff ${e.effCtxK}k)`,
+          visRuler.length < rulerPool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle</button>` : ''
+        );
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}${leg}`;
+
+        const width = 620, height = 290, padL = 52, padR = 24, padT = 18, padB = 36;
         const plotW = width - padL - padR, plotH = height - padT - padB;
-        const logMin = Math.log2(32768), logMax = Math.log2(524288);
-        const xFor = t => padL + ((Math.log2(t) - logMin) / (logMax - logMin)) * plotW;
-        const yFor = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * plotH;
+        const logMin = Math.log2(32768), logMax = Math.log2(1048576);
+        const spec = {
+          stateKey: 'rulerA',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: logMin - 0.14, xMax: logMax + 0.14, yMin: -4, yMax: 104 },
+          maxZoom: 20,
+          formatReadout: (view, sc) => {
+            if (sc <= 1.02) return 'Mausrad = XY-Zoom · Shift = nur X · Alt = nur Y';
+            const kLo = Math.max(32, Math.round(Math.pow(2, view.xMin) / 1024));
+            const kHi = Math.min(1024, Math.round(Math.pow(2, view.xMax) / 1024));
+            const yLo = Math.max(0, Math.round(view.yMin));
+            const yHi = Math.min(100, Math.round(view.yMax));
+            return `${kLo}k–${kHi}k · ${yLo}–${yHi}% (${Math.round(sc * 100)}%)`;
+          },
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xForLog = lg => padL + ((lg - view.xMin) / spanX) * plotW;
+            const xForTok = t => xForLog(Math.log2(t));
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * plotH;
+            const yForBps = bps => yForPct((bps || 0) / 100);
 
-        let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        svg += `<defs><linearGradient id="rulerAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${PALETTE[0]}" stop-opacity="0.24"/><stop offset="100%" stop-color="${PALETTE[0]}" stop-opacity="0.01"/></linearGradient></defs>`;
-        // 80%-100% effective zone
-        svg += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${(yFor(8000) - padT).toFixed(1)}" fill="var(--green)" fill-opacity="0.05" />`;
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
+            const xTickToks = computeNiceLog2ContextTicks(view.xMin, view.xMax, plotW);
 
-        [1000, 3000, 5000, 7000, 9000].forEach(v => {
-          const y = yFor(v);
-          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
-        });
-        [0, 2000, 4000, 6000, 8000, 10000].forEach(v => {
-          const y = yFor(v), is80 = v === 8000;
-          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="${is80 ? 'var(--amber)' : 'var(--grid-line)'}" ${is80 ? 'stroke-dasharray="5,4" stroke-width="1.5"' : ''} />`;
-          svg += `<text x="${padL - 8}" y="${y + 4}" fill="${is80 ? 'var(--amber)' : 'var(--text-muted)'}" font-size="10.5" text-anchor="end">${v / 100}%</text>`;
-        });
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath><linearGradient id="${clipId}-grad" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}"><stop offset="0%" stop-color="${(visRuler[0] && visRuler[0].color) || PALETTE[0]}" stop-opacity="0.24"/><stop offset="100%" stop-color="${(visRuler[0] && visRuler[0].color) || PALETTE[0]}" stop-opacity="0.01"/></linearGradient></defs>`;
 
-        RULER_TIERS.forEach(t => {
-          const x = xFor(t);
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${height - padB}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${x}" y="${height - 14}" fill="var(--text-muted)" font-size="10.8" font-weight="600" text-anchor="middle">${RULER_LABELS[t]}</text>`;
-        });
-
-        const legendItems = [];
-        withRuler.forEach((e, idx) => {
-          const color = PALETTE[idx % PALETTE.length];
-          const infoFor = t => (e.tierInfo && e.tierInfo[t]) ? e.tierInfo[t] : { kind: 'measured', score: e.tiers[t] || 0 };
-          const pts = RULER_TIERS.filter(t => infoFor(t).kind === 'measured').map(t => ({ t, x: xFor(t), y: yFor(infoFor(t).score), score: infoFor(t).score }));
-          if (pts.length >= 2) {
-            const pathD = monotoneSpline(pts, padT, padT + plotH);
-            if (idx === 0) {
-              const areaD = `${pathD} L${pts[pts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
-              svg += `<path d="${areaD}" fill="url(#rulerAreaGrad)" />`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            const y100 = yForPct(100), y80 = yForPct(80);
+            if (y80 > padT && y100 < padT + plotH) {
+              const zy = Math.max(padT, y100), zh = Math.max(0, Math.min(padT + plotH, y80) - zy);
+              svg += `<rect x="${padL}" y="${zy.toFixed(1)}" width="${plotW}" height="${zh.toFixed(1)}" fill="var(--green)" fill-opacity="0.06" />`;
             }
-            svg += `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" />`;
-          }
-          RULER_TIERS.forEach(t => {
-            const info = infoFor(t), cx = xFor(t);
-            const stat = (e.rep.rulerDiagnostics.tiers || []).find(x => x.tierTokens === t);
-            if (info.kind === 'measured') {
-              const cy = yFor(info.score);
-              const subTxt = stat ? `<br/>MK-NIAH: ${fmtPct1(stat.mkNiahBps)} · MV-HOP: ${fmtPct1(stat.mvHopBps)} · FREQ: ${fmtPct1(stat.freqAggBps)} · QA: ${fmtPct1(stat.qaSynthBps)}` : '';
-              const zoneTxt = info.score >= 8000 ? '✓ Über 80% — zuverlässig nutzbar' : (info.score >= 6000 ? '⚠ Unter 80% — erste Vergesslichkeit' : '✗ Stark abgefallen — nicht mehr verlässlich');
-              const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}</strong><br/>Ø Score: <strong>${fmtPct(info.score)}</strong> (${zoneTxt})${subTxt}`);
-              svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${color}" stroke="var(--bg-card)" stroke-width="1.4" data-tip-custom="${tip}" style="cursor:help" />`;
-            } else if (info.kind === 'skipped_model') {
-              const cy = yFor(450);
-              const dPts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${cy.toFixed(1)}`;
-              svg += `<polygon points="${dPts}" fill="var(--bg-card)" stroke="${color}" stroke-width="2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[t]}</strong><br/>Übersprungen (skipped_model): Modell-Limit n_ctx_train`)}" />`;
-            } else if (info.kind === 'skipped_server') {
-              const cy = yFor(450);
-              const tPts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)}`;
-              svg += `<polygon points="${tPts}" fill="var(--bg-card)" stroke="${color}" stroke-width="2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[t]}</strong><br/>Übersprungen (skipped_server): Server/VRAM-Deckel`)}" />`;
+            yTicks.minor.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`;
+            });
+            yTicks.major.forEach(v => {
+              const y = yForPct(v), is80 = Math.abs(v - 80) < 0.05;
+              svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + plotW}" y2="${y.toFixed(1)}" stroke="${is80 ? 'var(--amber)' : 'var(--grid-line)'}" ${is80 ? 'stroke-dasharray="5,4" stroke-width="1.5"' : ''} />`;
+            });
+            if (y80 >= padT && y80 <= padT + plotH && !yTicks.major.some(v => Math.abs(v - 80) < 0.05)) {
+              svg += `<line x1="${padL}" y1="${y80.toFixed(1)}" x2="${padL + plotW}" y2="${y80.toFixed(1)}" stroke="var(--amber)" stroke-dasharray="5,4" stroke-width="1.5" />`;
             }
-          });
-          const ceiling = e.rep.rulerDiagnostics.effectiveMaxContextSize;
-          if (ceiling && ceiling >= 32768 && ceiling <= 524288) {
-            const cx = xFor(ceiling);
-            svg += `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${height - padB}" stroke="${color}" stroke-dasharray="3,3" opacity="0.65" />`;
-          }
-          legendItems.push(`<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${esc(e.displayName)} (${esc(e.kvCacheKey)} · ${esc(e.reasoning)} · Eff ${e.effCtxK}k)</span>`);
-        });
-        svg += '</svg>';
-        const shapeKey = '<span class="legend-item" style="margin-left:auto">● Gemessen &nbsp; ◇ Modell-Limit (skipped_model) &nbsp; △ Server-Cap (skipped_server)</span>';
-        return `<div class="chart-box expandable" data-help-topic="chart_ruler_main"><div class="chart-title"><span class="chart-title-left">A. RULER Retention-Hauptkurve (32k → 512k · ${focusBadgeText(allWithRuler, 8)}) ${helpBtn('chart_ruler_main')}</span><span class="chart-actions"><span class="badge badge-warn" data-tip="effctx" style="cursor:pointer">80% Zielzone</span>${expandBtn('RULER Hauptkurve vergrößern')}</span></div><p class="chart-sub">Bleibt die Kurve oberhalb von 80%, behält die KI den Überblick. Zoom mit +/− oder Mausrad · Klick vergrößert.</p>${wrapXyZoom(svg)}<div class="legend">${legendItems.join('')}${shapeKey}</div></div>`;
-      }
+            xTickToks.forEach(t => {
+              const x = xForTok(t);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" />`;
+            });
 
-      // Chart B: 4-Families Sub-Curves for selected run
-      function buildFamiliesCard() {
-        const selEntry = withRuler.find(e => e.rep.recordId === state.rulerFamilyRunId) || withRuler[0];
+            if (!visRuler.length) {
+              svg += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+            } else {
+              const yTopLim = yForPct(100), yBotLim = yForPct(0);
+              visRuler.forEach((e, idx) => {
+                const infoFor = t => (e.tierInfo && e.tierInfo[t]) ? e.tierInfo[t] : { kind: 'measured', score: e.tiers[t] || 0 };
+                const pts = RULER_TIERS.filter(t => infoFor(t).kind === 'measured').map(t => ({ t, x: xForTok(t), y: yForBps(infoFor(t).score), score: infoFor(t).score }));
+                if (pts.length >= 2) {
+                  const pathD = monotoneSpline(pts, yTopLim, yBotLim);
+                  if (idx === 0) {
+                    const areaD = `${pathD} L${pts[pts.length - 1].x.toFixed(1)},${yBotLim.toFixed(1)} L${pts[0].x.toFixed(1)},${yBotLim.toFixed(1)} Z`;
+                    svg += `<path d="${areaD}" fill="url(#${clipId}-grad)" />`;
+                  }
+                  svg += `<path d="${pathD}" fill="none" stroke="${e.color}" stroke-width="2.5" stroke-linecap="round" />`;
+                }
+                RULER_TIERS.forEach(t => {
+                  const info = infoFor(t), cx = xForTok(t);
+                  const stat = (e.rep.rulerDiagnostics.tiers || []).find(x => x.tierTokens === t);
+                  if (info.kind === 'measured') {
+                    const cy = yForBps(info.score);
+                    const subTxt = stat ? `<br/>MK-NIAH: ${fmtPct1(stat.mkNiahBps)} · MV-HOP: ${fmtPct1(stat.mvHopBps)} · FREQ: ${fmtPct1(stat.freqAggBps)} · QA: ${fmtPct1(stat.qaSynthBps)}` : '';
+                    const zoneTxt = info.score >= 8000 ? '✓ Über 80% — zuverlässig' : (info.score >= 6000 ? '⚠ Unter 80% — Vergesslichkeit' : '✗ Stark abgefallen');
+                    const tip = esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}] @ ${RULER_LABELS[t]}</strong><br/>Ø Score: <strong>${fmtPct(info.score)}</strong> (${zoneTxt})${subTxt}`);
+                    svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="${e.color}" stroke="var(--bg-card)" stroke-width="1.4" data-tip-custom="${tip}" style="cursor:help" />`;
+                  } else if (info.kind === 'skipped_model') {
+                    const cy = yForPct(4.5);
+                    const dPts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + 5.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${cy.toFixed(1)}`;
+                    svg += `<polygon points="${dPts}" fill="var(--bg-card)" stroke="${e.color}" stroke-width="2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[t]}</strong><br/>Übersprungen (skipped_model): Modell-Limit n_ctx_train`)}" style="cursor:help" />`;
+                  } else if (info.kind === 'skipped_server') {
+                    const cy = yForPct(4.5);
+                    const tPts = `${cx.toFixed(1)},${(cy - 5.5).toFixed(1)} ${(cx + 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)} ${(cx - 5.5).toFixed(1)},${(cy + 4.5).toFixed(1)}`;
+                    svg += `<polygon points="${tPts}" fill="var(--bg-card)" stroke="${e.color}" stroke-width="2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[t]}</strong><br/>Übersprungen (skipped_server): Server/VRAM-Deckel`)}" style="cursor:help" />`;
+                  }
+                });
+                const ceiling = e.rep.rulerDiagnostics.effectiveMaxContextSize;
+                if (ceiling && ceiling >= 32768 && ceiling <= 1048576) {
+                  const cx = xForTok(ceiling);
+                  svg += `<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="${e.color}" stroke-dasharray="3,3" opacity="0.65" />`;
+                }
+              });
+            }
+            svg += '</g>';
+
+            // Fixed Axes & Dynamic Labels outside ClipPath
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v), is80 = Math.abs(v - 80) < 0.05;
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="${is80 ? 'var(--amber)' : 'var(--text-muted)'}" font-size="10.2" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            xTickToks.forEach(t => {
+              const x = xForTok(t);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${height - 13}" fill="var(--text-muted)" font-size="10.5" font-weight="600" text-anchor="middle">${fmtCtxLabel(t)}</text>`;
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'rulerA'
+        });
+        bindModelLegendToggles(box, rulerPool);
+      };
+
+      const renderRulerB = (box, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_ruler_families';
+          box.dataset.enlargeKey = 'ruler-b';
+        }
+        const selEntry = allWithRuler.find(e => e.rep.recordId === state.rulerFamilyRunId) || allWithRuler[0];
         const rd = selEntry.rep.rulerDiagnostics;
-        const width = 620, height = 270, padL = 52, padR = 26, padT = 18, padB = 36;
-        const plotW = width - padL - padR, plotH = height - padT - padB;
-        const logMin = Math.log2(32768), logMax = Math.log2(524288);
-        const xFor = t => padL + ((Math.log2(t) - logMin) / (logMax - logMin)) * plotW;
-        const yFor = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * plotH;
-
         const famDefs = [
-          { key: 'mkNiahBps', label: 'MK-NIAH (Multi-Key Needle)', color: '#38bdf8' },
-          { key: 'mvHopBps', label: 'MV-HOP (Multi-Value Variable Hop)', color: '#10b981' },
-          { key: 'freqAggBps', label: 'FREQ-AGG (Häufigkeits-Aggregation)', color: '#f59e0b' },
-          { key: 'qaSynthBps', label: 'QA-SYNTH (Dokument-Synthese)', color: '#f43f5e' }
+          { key: 'mkNiahBps', label: 'MK-NIAH (Needle)', color: '#38bdf8' },
+          { key: 'mvHopBps', label: 'MV-HOP (Hopping)', color: '#10b981' },
+          { key: 'freqAggBps', label: 'FREQ-AGG (Zählen)', color: '#f59e0b' },
+          { key: 'qaSynthBps', label: 'QA-SYNTH (Synthese)', color: '#f43f5e' }
         ];
         const execTiers = RULER_TIERS.map(t => (rd.tiers || []).find(x => x.tierTokens === t)).filter(x => x && x.executedCount > 0);
-        let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        [0, 2500, 5000, 7500, 10000].forEach(v => {
-          const y = yFor(v);
-          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${padL - 8}" y="${y + 4}" fill="var(--text-muted)" font-size="10.5" text-anchor="end">${v / 100}%</text>`;
-        });
-        RULER_TIERS.forEach(t => {
-          const x = xFor(t);
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${height - padB}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${x}" y="${height - 13}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle">${RULER_LABELS[t]}</text>`;
-        });
+        const selHtml = `<select class="ruler-fam-sel" style="width:auto;max-width:250px;padding:3px 7px;font-size:0.75rem">${rulerFamOpts()}</select>`;
+        const headHtml = isModal
+          ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:0.79rem;color:var(--text-muted)">Konfiguration wählen:</span>${selHtml}</div>`
+          : `<div class="chart-title"><span class="chart-title-left">B. 4-Familien-Detailkurven ${helpBtn('chart_ruler_families')}</span><span class="chart-actions">${selHtml}${expandBtn('4-Familien-Kurven vergrößern')}</span></div><p class="chart-sub">Zeigt für den gewählten Lauf, welche Gedächtnisfähigkeit zuerst nachgibt.</p>`;
+        const legHtml = `<div class="legend">${famDefs.map(f => {
+          const off = state.hiddenRulerFamilies.has(f.key);
+          return `<button type="button" class="legend-toggle${off ? ' is-off' : ''}" data-rfam="${f.key}" title="Familie ein-/ausblenden"><span class="legend-dot" style="background:${f.color};border-color:${f.color}"></span><span>${esc(f.label)}</span></button>`;
+        }).join('')}</div>`;
+        box.innerHTML = `${headHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}${legHtml}`;
 
-        famDefs.forEach(f => {
-          const pts = execTiers.map(st => ({ x: xFor(st.tierTokens), y: yFor(st[f.key] || 0), t: st.tierTokens, v: st[f.key] || 0 }));
-          if (pts.length >= 2) {
-            svg += `<path d="${monotoneSpline(pts, padT, padT + plotH)}" fill="none" stroke="${f.color}" stroke-width="2.3" />`;
+        const width = 620, height = 270, padL = 52, padR = 24, padT = 18, padB = 36;
+        const plotW = width - padL - padR, plotH = height - padT - padB;
+        const logMin = Math.log2(32768), logMax = Math.log2(1048576);
+        const spec = {
+          stateKey: 'rulerB',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: logMin - 0.14, xMax: logMax + 0.14, yMin: -4, yMax: 104 },
+          maxZoom: 20,
+          formatReadout: (view, sc) => sc > 1.02 ? `${Math.max(32, Math.round(Math.pow(2, view.xMin) / 1024))}k–${Math.min(1024, Math.round(Math.pow(2, view.xMax) / 1024))}k · ${Math.max(0, Math.round(view.yMin))}–${Math.min(100, Math.round(view.yMax))}% (${Math.round(sc * 100)}%)` : 'Mausrad = XY-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xForTok = t => padL + ((Math.log2(t) - view.xMin) / spanX) * plotW;
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * plotH;
+            const yForBps = bps => yForPct((bps || 0) / 100);
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
+            const xTickToks = computeNiceLog2ContextTicks(view.xMin, view.xMax, plotW);
+
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            yTicks.minor.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            yTicks.major.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line)" />`);
+            xTickToks.forEach(t => svg += `<line x1="${xForTok(t).toFixed(1)}" y1="${padT}" x2="${xForTok(t).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" />`);
+
+            const activeFams = famDefs.filter(f => !state.hiddenRulerFamilies.has(f.key));
+            if (!activeFams.length) {
+              svg += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Familien ausgeblendet</text>`;
+            } else {
+              const yTopLim = yForPct(100), yBotLim = yForPct(0);
+              activeFams.forEach(f => {
+                const pts = execTiers.map(st => ({ x: xForTok(st.tierTokens), y: yForBps(st[f.key] || 0), t: st.tierTokens, v: st[f.key] || 0 }));
+                if (pts.length >= 2) {
+                  svg += `<path d="${monotoneSpline(pts, yTopLim, yBotLim)}" fill="none" stroke="${f.color}" stroke-width="2.3" />`;
+                }
+                pts.forEach(p => {
+                  const tip = esc(`<strong>${f.label} @ ${RULER_LABELS[p.t]}</strong><br/>Score: <strong>${fmtPct(p.v)}</strong>`);
+                  svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${f.color}" stroke="var(--bg-card)" stroke-width="1.3" data-tip-custom="${tip}" style="cursor:help" />`;
+                });
+              });
+            }
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            xTickToks.forEach(t => {
+              const x = xForTok(t);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${height - 13}" fill="var(--text-muted)" font-size="10.5" font-weight="600" text-anchor="middle">${fmtCtxLabel(t)}</text>`;
+            });
+            svg += '</svg>';
+            return svg;
           }
-          pts.forEach(p => {
-            const tip = esc(`<strong>${f.label} @ ${RULER_LABELS[p.t]}</strong><br/>Score: <strong>${fmtPct(p.v)}</strong>`);
-            svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${f.color}" stroke="var(--bg-card)" stroke-width="1.3" data-tip-custom="${tip}" style="cursor:help" />`;
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'rulerB'
+        });
+        const selEl = box.querySelector('.ruler-fam-sel');
+        if (selEl) {
+          selEl.addEventListener('mousedown', ev => ev.stopPropagation());
+          selEl.addEventListener('click', ev => ev.stopPropagation());
+          selEl.addEventListener('change', () => {
+            state.rulerFamilyRunId = selEl.value;
+            renderRulerSection(latestEntries);
+            refreshActiveEnlargeModal();
+          });
+        }
+        box.querySelectorAll('[data-rfam]').forEach(btn => {
+          btn.addEventListener('click', ev => {
+            ev.preventDefault(); ev.stopPropagation();
+            const k = btn.dataset.rfam;
+            if (state.hiddenRulerFamilies.has(k)) state.hiddenRulerFamilies.delete(k);
+            else state.hiddenRulerFamilies.add(k);
+            renderRulerSection(latestEntries);
+            refreshActiveEnlargeModal();
           });
         });
-        svg += '</svg>';
+      };
 
-        const opts = allWithRuler.slice(0, 120).map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === selEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.backend)} · ${esc(e.kvCacheKey)} [${esc(e.reasoning)}]</option>`).join('');
-        const leg = famDefs.map(f => `<span class="legend-item"><span class="legend-dot" style="background:${f.color}"></span>${f.label}</span>`).join('');
-        return `<div class="chart-box expandable" data-help-topic="chart_ruler_families"><div class="chart-title"><span class="chart-title-left">B. 4-Familien-Detailkurven ${helpBtn('chart_ruler_families')}</span><span class="chart-actions"><select id="ruler-fam-select" style="width:auto;max-width:240px;padding:3px 7px;font-size:0.75rem">${opts}</select>${expandBtn('4-Familien-Kurven vergrößern')}</span></div><p class="chart-sub">Zeigt genau, woran das Gedächtnis zuerst scheitert: Fakten finden (MK), Ketten folgen (MV), Zählen (FREQ) oder Verknüpfen (QA).</p>${wrapXyZoom(svg)}<div class="legend">${leg}</div></div>`;
-      }
+      const renderRulerC = (box, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_ruler_depth';
+          box.dataset.enlargeKey = 'ruler-c';
+        }
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">C. Lost-in-the-Middle Tiefenkurve (${focusBadgeText(rulerPool)}) ${helpBtn('chart_ruler_depth')}</span><span class="chart-actions">${expandBtn('Tiefenkurve vergrößern')}</span></div><p class="chart-sub">Hängt die Kurve bei Q2/Q3 durch („U-Form“), vergisst die KI Infos aus der Mitte langer Dokumente.</p>`;
+        const leg = buildModelLegendHtml(
+          rulerPool,
+          e => `#${e.rank} ${e.displayName} [${e.reasoning}]`,
+          visRuler.length < rulerPool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle</button>` : ''
+        );
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}${leg}`;
 
-      // Chart C: Depth Quartiles Q1..Q4
-      function buildDepthCard() {
-        const width = 620, height = 240, padL = 52, padR = 26, padT = 18, padB = 34;
+        const width = 620, height = 250, padL = 52, padR = 24, padT = 18, padB = 34;
         const plotW = width - padL - padR, plotH = height - padT - padB;
-        const qLabels = ['Q1 (0–25% Anfang)', 'Q2 (25–50% Mitte)', 'Q3 (50–75% Mitte)', 'Q4 (75–100% Ende)'];
-        const xForQ = i => padL + (i / 3) * plotW;
-        const yFor = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * plotH;
-        let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        [0, 2500, 5000, 7500, 10000].forEach(v => {
-          const y = yFor(v);
-          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${padL - 8}" y="${y + 4}" fill="var(--text-muted)" font-size="10.5" text-anchor="end">${v / 100}%</text>`;
-        });
-        qLabels.forEach((ql, i) => {
-          const x = xForQ(i);
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${height - padB}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${x}" y="${height - 12}" fill="var(--text-muted)" font-size="10.2" text-anchor="${i === 0 ? 'start' : (i === 3 ? 'end' : 'middle')}">${ql}</text>`;
-        });
-        withRuler.slice(0, 6).forEach((e, idx) => {
-          const color = PALETTE[idx % PALETTE.length];
-          const dq = e.rep.rulerDiagnostics.depthQuartilesBps || [0, 0, 0, 0];
-          const pts = dq.map((v, i) => ({ x: xForQ(i), y: yFor(v), v, q: qLabels[i] }));
-          svg += `<path d="${monotoneSpline(pts, padT, padT + plotH)}" fill="none" stroke="${color}" stroke-width="2.2" />`;
-          pts.forEach(p => {
-            svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${color}" stroke="var(--bg-card)" stroke-width="1.2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}]</strong><br/>${p.q}: <strong>${fmtPct(p.v)}</strong>`)}" style="cursor:help" />`;
-          });
-        });
-        svg += '</svg>';
-        return `<div class="chart-box expandable" data-help-topic="chart_ruler_depth"><div class="chart-title"><span class="chart-title-left">C. Lost-in-the-Middle Tiefenkurve (MK-NIAH Q1–Q4) ${helpBtn('chart_ruler_depth')}</span><span class="chart-actions"><span class="badge" data-tip="chart_ruler_depth" style="cursor:pointer">Kontextposition</span>${expandBtn('Tiefenkurve vergrößern')}</span></div><p class="chart-sub">Hängt die Kurve bei Q2/Q3 durch („U-Form“), vergisst die KI Infos aus der Mitte langer Dokumente.</p>${wrapXyZoom(svg)}</div>`;
-      }
+        const qLabels = ['Q1 (0–25%)', 'Q2 (25–50%)', 'Q3 (50–75%)', 'Q4 (75–100%)'];
+        const spec = {
+          stateKey: 'rulerC',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: -0.22, xMax: 3.22, yMin: -4, yMax: 104 },
+          maxZoom: 16,
+          formatReadout: (view, sc) => sc > 1.02 ? `Y ${Math.max(0, Math.round(view.yMin))}–${Math.min(100, Math.round(view.yMax))}% · ${Math.round(sc * 100)}%` : 'Mausrad = XY-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xForQ = i => padL + ((i - view.xMin) / spanX) * plotW;
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * plotH;
+            const yForBps = bps => yForPct((bps || 0) / 100);
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
 
-      // Chart D: Prefill & Generation Speed Curves over 32k..512k
-      function buildSpeedCard() {
-        const width = 620, height = 240, padL = 56, padR = 54, padT = 18, padB = 34;
-        const plotW = width - padL - padR, plotH = height - padT - padB;
-        const logMin = Math.log2(32768), logMax = Math.log2(524288);
-        const xFor = t => padL + ((Math.log2(t) - logMin) / (logMax - logMin)) * plotW;
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            yTicks.minor.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            yTicks.major.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line)" />`);
+            qLabels.forEach((_, i) => svg += `<line x1="${xForQ(i).toFixed(1)}" y1="${padT}" x2="${xForQ(i).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" />`);
 
+            if (!visRuler.length) {
+              svg += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+            } else {
+              const yTopLim = yForPct(100), yBotLim = yForPct(0);
+              visRuler.forEach(e => {
+                const dq = e.rep.rulerDiagnostics.depthQuartilesBps || [0, 0, 0, 0];
+                const pts = dq.map((v, i) => ({ x: xForQ(i), y: yForBps(v), v, q: qLabels[i] }));
+                svg += `<path d="${monotoneSpline(pts, yTopLim, yBotLim)}" fill="none" stroke="${e.color}" stroke-width="2.2" />`;
+                pts.forEach(p => {
+                  svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="${e.color}" stroke="var(--bg-card)" stroke-width="1.2" data-tip-custom="${esc(`<strong>${esc(e.displayName)} [${esc(e.reasoning)}]</strong><br/>${p.q}: <strong>${fmtPct(p.v)}</strong>`)}" style="cursor:help" />`;
+                });
+              });
+            }
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            qLabels.forEach((ql, i) => {
+              const x = xForQ(i);
+              if (x >= padL - 2 && x <= padL + plotW + 2) {
+                svg += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+                svg += `<text x="${x.toFixed(1)}" y="${height - 12}" fill="var(--text-muted)" font-size="10.2" text-anchor="middle">${ql}</text>`;
+              }
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'rulerC'
+        });
+        bindModelLegendToggles(box, rulerPool);
+      };
+
+      const renderRulerD = (box, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_ruler_speed';
+          box.dataset.enlargeKey = 'ruler-d';
+        }
+        const scaleSrc = visRuler.length ? visRuler : allWithRuler;
         let maxGen = 20, maxPref = 200;
-        withRuler.forEach(e => (e.rep.rulerDiagnostics.tiers || []).forEach(st => {
+        scaleSrc.forEach(e => (e.rep.rulerDiagnostics.tiers || []).forEach(st => {
           if (st.meanGenTokPerSec > maxGen) maxGen = st.meanGenTokPerSec;
           if (st.meanPrefillTokPerSec > maxPref) maxPref = st.meanPrefillTokPerSec;
         }));
         maxGen = Math.ceil(maxGen * 1.15);
         maxPref = Math.ceil(maxPref * 1.15);
-        const yGen = v => padT + (1 - v / maxGen) * plotH;
-        const yPref = v => padT + (1 - v / maxPref) * plotH;
 
-        let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        [0, 0.25, 0.5, 0.75, 1].forEach(frac => {
-          const y = padT + (1 - frac) * plotH;
-          svg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${padL - 7}" y="${y + 4}" fill="var(--accent)" font-size="10" text-anchor="end">${Math.round(maxGen * frac)}</text>`;
-          svg += `<text x="${width - padR + 7}" y="${y + 4}" fill="var(--amber)" font-size="10" text-anchor="start">${Math.round(maxPref * frac)}</text>`;
-        });
-        RULER_TIERS.forEach(t => {
-          const x = xFor(t);
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${height - padB}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${x}" y="${height - 12}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle">${RULER_LABELS[t]}</text>`;
-        });
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">D. Durchsatz-Kurven (Gen &amp; Prefill tok/s · ${focusBadgeText(rulerPool)}) ${helpBtn('chart_ruler_speed')}</span><span class="chart-actions">${expandBtn('Durchsatz-Kurven vergrößern')}</span></div><p class="chart-sub">Links = Antwort-Schreibtempo (Gen) · Rechts = Prompt-Lesetempo (Prefill).</p>`;
+        const metricToggleHtml = `<div class="legend" style="margin-bottom:4px"><button type="button" class="legend-toggle${state.showRulerGen ? '' : ' is-off'}" data-rmetric="gen"><span class="legend-dot" style="background:var(--accent);border-color:var(--accent)"></span><span>Gen tok/s (—)</span></button><button type="button" class="legend-toggle${state.showRulerPrefill ? '' : ' is-off'}" data-rmetric="pref"><span class="legend-dot" style="background:var(--amber);border-color:var(--amber)"></span><span>Prefill tok/s (--)</span></button></div>`;
+        const leg = buildModelLegendHtml(
+          rulerPool,
+          e => `#${e.rank} ${e.displayName} [${e.reasoning}]`,
+          visRuler.length < rulerPool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle</button>` : ''
+        );
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}${metricToggleHtml}${leg}`;
 
-        withRuler.slice(0, 6).forEach((e, idx) => {
-          const color = PALETTE[idx % PALETTE.length];
-          const tiers = (e.rep.rulerDiagnostics.tiers || []).filter(st => st.executedCount > 0);
-          const genPts = tiers.filter(st => st.meanGenTokPerSec > 0).map(st => ({ x: xFor(st.tierTokens), y: yGen(st.meanGenTokPerSec), t: st.tierTokens, v: st.meanGenTokPerSec }));
-          const prefPts = tiers.filter(st => st.meanPrefillTokPerSec > 0).map(st => ({ x: xFor(st.tierTokens), y: yPref(st.meanPrefillTokPerSec), t: st.tierTokens, v: st.meanPrefillTokPerSec }));
-          if (genPts.length >= 2) svg += `<path d="${monotoneSpline(genPts, padT, padT + plotH)}" fill="none" stroke="${color}" stroke-width="2.3" />`;
-          if (prefPts.length >= 2) svg += `<path d="${monotoneSpline(prefPts, padT, padT + plotH)}" fill="none" stroke="${color}" stroke-width="1.6" stroke-dasharray="4,3" opacity="0.78" />`;
-          genPts.forEach(p => svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${color}" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Generation: <strong>${p.v.toFixed(1)} tok/s</strong>`)}" style="cursor:help" />`);
-          prefPts.forEach(p => svg += `<rect x="${(p.x - 3).toFixed(1)}" y="${(p.y - 3).toFixed(1)}" width="6" height="6" fill="var(--bg-card)" stroke="${color}" stroke-width="1.8" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Prefill (Prompt): <strong>${p.v.toFixed(0)} tok/s</strong>`)}" style="cursor:help" />`);
+        const width = 620, height = 250, padL = 56, padR = 58, padT = 22, padB = 34;
+        const plotW = width - padL - padR, plotH = height - padT - padB;
+        const logMin = Math.log2(32768), logMax = Math.log2(1048576);
+        const spec = {
+          stateKey: 'rulerD',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: logMin - 0.14, xMax: logMax + 0.14, yMin: -0.04, yMax: 1.04 },
+          maxZoom: 20,
+          formatReadout: (view, sc) => {
+            if (sc <= 1.02) return 'Mausrad = XY-Zoom · Ziehen = Pan';
+            const kLo = Math.max(32, Math.round(Math.pow(2, view.xMin) / 1024));
+            const kHi = Math.min(1024, Math.round(Math.pow(2, view.xMax) / 1024));
+            const gLo = Math.max(0, Math.round(view.yMin * maxGen));
+            const gHi = Math.min(maxGen, Math.round(view.yMax * maxGen));
+            return `${kLo}k–${kHi}k · Gen ${gLo}–${gHi} tok/s (${Math.round(sc * 100)}%)`;
+          },
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xForTok = t => padL + ((Math.log2(t) - view.xMin) / spanX) * plotW;
+            const yForNorm = n => padT + (1 - (n - view.yMin) / spanY) * plotH;
+            const yMinN = Math.max(0, view.yMin), yMaxN = Math.min(1, view.yMax);
+            const genTicks = computeNiceTicks(yMinN * maxGen, yMaxN * maxGen, 4);
+            const prefTicks = computeNiceTicks(yMinN * maxPref, yMaxN * maxPref, 4);
+            const xTickToks = computeNiceLog2ContextTicks(view.xMin, view.xMax, plotW);
+
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            genTicks.minor.forEach(g => svg += `<line x1="${padL}" y1="${yForNorm(g / maxGen).toFixed(1)}" x2="${padL + plotW}" y2="${yForNorm(g / maxGen).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            genTicks.major.forEach(g => svg += `<line x1="${padL}" y1="${yForNorm(g / maxGen).toFixed(1)}" x2="${padL + plotW}" y2="${yForNorm(g / maxGen).toFixed(1)}" stroke="var(--grid-line)" />`);
+            xTickToks.forEach(t => svg += `<line x1="${xForTok(t).toFixed(1)}" y1="${padT}" x2="${xForTok(t).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" />`);
+
+            if (!visRuler.length || (!state.showRulerGen && !state.showRulerPrefill)) {
+              svg += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Keine aktiven Kurven</text>`;
+            } else {
+              const yTopLim = yForNorm(1), yBotLim = yForNorm(0);
+              visRuler.forEach(e => {
+                const tiers = (e.rep.rulerDiagnostics.tiers || []).filter(st => st.executedCount > 0);
+                if (state.showRulerGen) {
+                  const genPts = tiers.filter(st => st.meanGenTokPerSec > 0).map(st => ({ x: xForTok(st.tierTokens), y: yForNorm(st.meanGenTokPerSec / maxGen), t: st.tierTokens, v: st.meanGenTokPerSec }));
+                  if (genPts.length >= 2) svg += `<path d="${monotoneSpline(genPts, yTopLim, yBotLim)}" fill="none" stroke="${e.color}" stroke-width="2.3" />`;
+                  genPts.forEach(p => svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${e.color}" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Generation: <strong>${p.v.toFixed(1)} tok/s</strong>`)}" style="cursor:help" />`);
+                }
+                if (state.showRulerPrefill) {
+                  const prefPts = tiers.filter(st => st.meanPrefillTokPerSec > 0).map(st => ({ x: xForTok(st.tierTokens), y: yForNorm(st.meanPrefillTokPerSec / maxPref), t: st.tierTokens, v: st.meanPrefillTokPerSec }));
+                  if (prefPts.length >= 2) svg += `<path d="${monotoneSpline(prefPts, yTopLim, yBotLim)}" fill="none" stroke="${e.color}" stroke-width="1.6" stroke-dasharray="4,3" opacity="0.78" />`;
+                  prefPts.forEach(p => svg += `<rect x="${(p.x - 3).toFixed(1)}" y="${(p.y - 3).toFixed(1)}" width="6" height="6" fill="var(--bg-card)" stroke="${e.color}" stroke-width="1.8" data-tip-custom="${esc(`<strong>${esc(e.displayName)} @ ${RULER_LABELS[p.t]}</strong><br/>Prefill (Prompt): <strong>${p.v.toFixed(0)} tok/s</strong>`)}" style="cursor:help" />`);
+                }
+              });
+            }
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL + plotW}" y1="${padT}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<text x="${padL - 4}" y="12" fill="var(--accent)" font-size="9.5" font-weight="700" text-anchor="end">Gen</text>`;
+            svg += `<text x="${padL + plotW + 4}" y="12" fill="var(--amber)" font-size="9.5" font-weight="700" text-anchor="start">Prefill</text>`;
+
+            genTicks.major.forEach(g => {
+              const y = yForNorm(g / maxGen);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--accent)" />`;
+              svg += `<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" fill="var(--accent)" font-size="9.8" text-anchor="end">${fmtAxisNum(g, genTicks.step)}</text>`;
+            });
+            prefTicks.major.forEach(p => {
+              const y = yForNorm(p / maxPref);
+              svg += `<line x1="${padL + plotW}" y1="${y.toFixed(1)}" x2="${padL + plotW + 4}" y2="${y.toFixed(1)}" stroke="var(--amber)" />`;
+              svg += `<text x="${padL + plotW + 7}" y="${(y + 4).toFixed(1)}" fill="var(--amber)" font-size="9.8" text-anchor="start">${fmtAxisNum(p, prefTicks.step)}</text>`;
+            });
+            xTickToks.forEach(t => {
+              const x = xForTok(t);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${height - 12}" fill="var(--text-muted)" font-size="10.2" text-anchor="middle">${fmtCtxLabel(t)}</text>`;
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'rulerD'
         });
-        svg += '</svg>';
-        return `<div class="chart-box expandable" data-help-topic="chart_ruler_speed"><div class="chart-title"><span class="chart-title-left">D. Durchsatz-Kurven über Kontext (Gen &amp; Prefill tok/s) ${helpBtn('chart_ruler_speed')}</span><span class="chart-actions"><span class="badge" data-tip="kv_cache" style="cursor:pointer">KV-Cache-Skalierung</span>${expandBtn('Durchsatz-Kurven vergrößern')}</span></div><p class="chart-sub">Durchgezogen (links) = Schreibtempo der Antwort · Gestrichelt (rechts) = Lesetempo beim Einlesen langer Texte.</p>${wrapXyZoom(svg)}</div>`;
+        bindModelLegendToggles(box, rulerPool);
+        box.querySelectorAll('[data-rmetric]').forEach(btn => {
+          btn.addEventListener('click', ev => {
+            ev.preventDefault(); ev.stopPropagation();
+            if (btn.dataset.rmetric === 'gen') state.showRulerGen = !state.showRulerGen;
+            else state.showRulerPrefill = !state.showRulerPrefill;
+            renderRulerSection(latestEntries);
+            refreshActiveEnlargeModal();
+          });
+        });
+      };
+
+      container.innerHTML = '';
+      if (showAll || state.rulerView === 'retention') {
+        const b = document.createElement('div');
+        container.appendChild(b);
+        renderRulerA(b, false);
+      }
+      if (showAll || state.rulerView === 'families') {
+        const b = document.createElement('div');
+        container.appendChild(b);
+        renderRulerB(b, false);
+      }
+      if (showAll || state.rulerView === 'depth') {
+        const b = document.createElement('div');
+        container.appendChild(b);
+        renderRulerC(b, false);
+      }
+      if (showAll || state.rulerView === 'speed') {
+        const b = document.createElement('div');
+        container.appendChild(b);
+        renderRulerD(b, false);
       }
 
-      const parts = [];
-      if (showAll || state.rulerView === 'retention') parts.push(buildRetentionCard());
-      if (showAll || state.rulerView === 'families') parts.push(buildFamiliesCard());
-      if (showAll || state.rulerView === 'depth') parts.push(buildDepthCard());
-      if (showAll || state.rulerView === 'speed') parts.push(buildSpeedCard());
-
-      container.className = gridClass;
-      container.innerHTML = parts.join('');
-
-      const famSel = document.getElementById('ruler-fam-select');
-      if (famSel) {
-        famSel.addEventListener('change', () => { state.rulerFamilyRunId = famSel.value; renderRulerSection(entries); initZoomPanIn(container); });
-      }
-      initZoomPanIn(container);
+      ENLARGE_SPECS.set('ruler-a', {
+        title: 'A. RULER Retention-Hauptkurve (32k → 1M)',
+        sub: 'Mausrad = XY-Zoom · Achsen bleiben fix & Skalenwerte aktualisieren sich · Legende klickbar',
+        helpTopic: 'chart_ruler_main',
+        render: target => renderRulerA(target, true)
+      });
+      ENLARGE_SPECS.set('ruler-b', {
+        title: 'B. RULER 4-Familien-Detailkurven',
+        sub: 'Mausrad = XY-Zoom · Konfiguration & Aufgabenfamilien direkt umschaltbar',
+        helpTopic: 'chart_ruler_families',
+        render: target => renderRulerB(target, true)
+      });
+      ENLARGE_SPECS.set('ruler-c', {
+        title: 'C. Lost-in-the-Middle Tiefenkurve (Q1–Q4)',
+        sub: 'Mausrad = XY-Zoom · Achsen bleiben fix & Modelle einzeln umschaltbar',
+        helpTopic: 'chart_ruler_depth',
+        render: target => renderRulerC(target, true)
+      });
+      ENLARGE_SPECS.set('ruler-d', {
+        title: 'D. Durchsatz-Kurven über Kontext (Gen & Prefill tok/s)',
+        sub: 'Mausrad = XY-Zoom · Linke (Gen) und rechte (Prefill) Achse skalieren synchron mit',
+        helpTopic: 'chart_ruler_speed',
+        render: target => renderRulerD(target, true)
+      });
     }
 
     function renderReasoningSection(entries) {
-      // 4A. Speed vs Harmonic Scatter (60+ model collision-safe & zoomable)
+      // 4A. Speed vs Harmonic Scatter
       const elSpeed = document.getElementById('speed-frontier-container');
-      const speedPts = entries.filter(e => e.meanGen > 0);
-      if (!speedPts.length) {
-        elSpeed.classList.remove('expandable');
-        elSpeed.innerHTML = '<div class="empty-state">Keine Geschwindigkeitsdaten (Gen tok/s) für Speed-vs-Score Scatter vorhanden.</div>';
-      } else {
-        elSpeed.classList.add('expandable');
-        elSpeed.dataset.helpTopic = 'chart_speed_scatter';
-        const w = 520, h = 250, padL = 52, padR = 24, padT = 20, padB = 38;
-        const pw = w - padL - padR, ph = h - padT - padB;
-        const maxGen = Math.max(20, Math.ceil(Math.max(...speedPts.map(e => e.meanGen)) * 1.15));
-        const maxThink = Math.max(100, ...speedPts.map(e => e.meanThink || 0));
-        const xFor = g => padL + (g / maxGen) * pw;
-        const yFor = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * ph;
-
-        const hasPins = state.pinnedKeys.size > 0 && speedPts.some(e => state.pinnedKeys.has(e.groupKey));
-        const fastest = [...speedPts].sort((a, b) => b.meanGen - a.meanGen)[0];
+      const allSpeedPts = entries.filter(e => e.meanGen > 0);
+      const renderSpeedScatterCard = (box, isModal) => {
+        if (!isModal) {
+          box.classList.add('expandable');
+          box.dataset.helpTopic = 'chart_speed_scatter';
+          box.dataset.enlargeKey = 'speed-scatter';
+        }
+        const legendPool = getChartPool(allSpeedPts, 12);
+        const visPts = allSpeedPts.filter(e => !state.hiddenChartKeys.has(e.groupKey));
+        const scaleSrc = visPts.length ? visPts : allSpeedPts;
+        const maxGen = Math.max(20, Math.ceil(Math.max(...scaleSrc.map(e => e.meanGen)) * 1.14));
+        const maxThink = Math.max(100, ...scaleSrc.map(e => e.meanThink || 0));
+        const hasPins = state.pinnedKeys.size > 0 && visPts.some(e => state.pinnedKeys.has(e.groupKey));
+        const fastest = visPts.length ? [...visPts].sort((a, b) => b.meanGen - a.meanGen)[0] : null;
         const highlightSet = new Set(
           hasPins
-            ? speedPts.filter(e => state.pinnedKeys.has(e.groupKey)).map(e => e.groupKey)
-            : speedPts.slice(0, 10).map(e => e.groupKey)
+            ? visPts.filter(e => state.pinnedKeys.has(e.groupKey)).map(e => e.groupKey)
+            : visPts.slice(0, 10).map(e => e.groupKey)
         );
         if (fastest) highlightSet.add(fastest.groupKey);
-        const dense = speedPts.length > 16;
+        const dense = visPts.length > 16;
 
-        let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
-        [1250, 3750, 6250, 8750].forEach(v => {
-          const y = yFor(v);
-          svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
-        });
-        [0.125, 0.375, 0.625, 0.875].forEach(f => {
-          const x = padL + f * pw;
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${h - padB}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
-        });
-        [0, 2500, 5000, 7500, 10000].forEach(v => {
-          const y = yFor(v);
-          svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${padL - 7}" y="${y + 4}" fill="var(--text-muted)" font-size="10" text-anchor="end">${v / 100}%</text>`;
-        });
-        [0, 0.25, 0.5, 0.75, 1].forEach(f => {
-          const x = padL + f * pw;
-          svg += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${h - padB}" stroke="var(--grid-line)" />`;
-          svg += `<text x="${x}" y="${h - 14}" fill="var(--text-muted)" font-size="10" text-anchor="middle">${Math.round(maxGen * f)} tok/s</text>`;
-        });
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Speed vs. Qualität Scatter (${visPts.length}/${allSpeedPts.length} Punkte) ${helpBtn('chart_speed_scatter')}</span><span class="chart-actions">${expandBtn('Speed-Scatter vergrößern')}</span></div><p class="chart-sub">Oben rechts = schnell &amp; schlau · Blasengröße = Think-Tokens · Zoom entzerrt Cluster &amp; zeigt Labels.</p>`;
+        const legHtml = buildModelLegendHtml(
+          legendPool,
+          e => `#${e.rank} ${e.modelFamily} [${e.reasoning}]`,
+          visPts.length < allSpeedPts.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle einblenden</button>` : ''
+        );
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}${legHtml}`;
 
-        // Draw non-highlighted points first so highlighted/pinned points render crisply on top
-        const orderedPts = [...speedPts].sort((a, b) => (highlightSet.has(a.groupKey) ? 1 : 0) - (highlightSet.has(b.groupKey) ? 1 : 0));
-        const placedLabels = [];
-        orderedPts.forEach((e, idx) => {
-          const isHi = highlightSet.has(e.groupKey);
-          const cx = xFor(e.meanGen), cy = yFor(e.compHarm);
-          const color = isHi ? PALETTE[idx % PALETTE.length] : 'var(--text-dim)';
-          const baseR = dense && !isHi ? 3.2 : 5.2;
-          const r = baseR + Math.sqrt((e.meanThink || 0) / maxThink) * (dense && !isHi ? 3.5 : 7.5);
-          const tip = esc(`<strong>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong><br/>Harmonic: <strong>${fmtPct(e.compHarm)}</strong><br/>Speed: <strong>${e.meanGen.toFixed(1)} tok/s</strong><br/>Think-Tok/Task: ${e.meanThink}`);
-          svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${color}" fill-opacity="${isHi ? '0.78' : '0.32'}" stroke="${color}" stroke-width="${isHi ? '1.8' : '1'}" data-tip-custom="${tip}" style="cursor:help" />`;
-          if (isHi) {
-            const anchor = cx > w - 125 ? 'end' : 'start';
-            const lx = anchor === 'end' ? cx - r - 4 : cx + r + 4;
-            let ly = cy + 3;
-            const collides = () => placedLabels.some(p => Math.abs(p.x - lx) < 76 && Math.abs(p.y - ly) < 11);
-            if (collides()) ly = cy - r - 3;
-            if (!collides() || placedLabels.length < 6) {
-              placedLabels.push({ x: lx, y: ly });
-              svg += `<text data-zp-lbl="1" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--text)" font-size="9.2" font-weight="600" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
+        const w = 520, h = 256, padL = 52, padR = 22, padT = 18, padB = 38;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const spec = {
+          stateKey: 'speedScatter',
+          width: w, height: h, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: -maxGen * 0.04, xMax: maxGen * 1.04, yMin: -4, yMax: 104 },
+          maxZoom: 20,
+          formatReadout: (view, sc) => sc > 1.02 ? `${Math.max(0, Math.round(view.xMin))}–${Math.round(view.xMax)} tok/s · ${Math.max(0, Math.round(view.yMin))}–${Math.min(100, Math.round(view.yMax))}% (${Math.round(sc * 100)}%)` : 'Mausrad = XY-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const sc = Math.max((maxGen * 1.08) / spanX, 108 / spanY);
+            const xFor = g => padL + ((g - view.xMin) / spanX) * pw;
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * ph;
+            const yForBps = bps => yForPct((bps || 0) / 100);
+            const xTicks = computeNiceTicks(Math.max(0, view.xMin), view.xMax, 5);
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
+
+            let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            yTicks.minor.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + pw}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            xTicks.minor.forEach(v => svg += `<line x1="${xFor(v).toFixed(1)}" y1="${padT}" x2="${xFor(v).toFixed(1)}" y2="${padT + ph}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            yTicks.major.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + pw}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line)" />`);
+            xTicks.major.forEach(v => svg += `<line x1="${xFor(v).toFixed(1)}" y1="${padT}" x2="${xFor(v).toFixed(1)}" y2="${padT + ph}" stroke="var(--grid-line)" />`);
+
+            if (!visPts.length) {
+              svg += `<text x="${padL + pw / 2}" y="${padT + ph / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+            } else {
+              const orderedPts = [...visPts].sort((a, b) => (highlightSet.has(a.groupKey) ? 1 : 0) - (highlightSet.has(b.groupKey) ? 1 : 0));
+              const placedLabels = [];
+              const rScale = sc > 1.05 ? (1 / Math.pow(sc, 0.35)) : 1;
+              orderedPts.forEach(e => {
+                const isHi = highlightSet.has(e.groupKey) || sc > 1.45;
+                const cx = xFor(e.meanGen), cy = yForBps(e.compHarm);
+                const inView = cx >= padL - 10 && cx <= padL + pw + 10 && cy >= padT - 10 && cy <= padT + ph + 10;
+                const color = isHi ? e.color : 'var(--text-dim)';
+                const baseR = (dense && !isHi ? 3.2 : 5.0) * rScale;
+                const r = baseR + Math.sqrt((e.meanThink || 0) / maxThink) * (dense && !isHi ? 3.2 : 6.8) * rScale;
+                const tip = esc(`<strong>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong><br/>Harmonic: <strong>${fmtPct(e.compHarm)}</strong><br/>Speed: <strong>${e.meanGen.toFixed(1)} tok/s</strong><br/>Think-Tok/Task: ${e.meanThink}`);
+                svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.max(2.5, r).toFixed(1)}" fill="${color}" fill-opacity="${isHi ? '0.80' : '0.36'}" stroke="${color}" stroke-width="${isHi ? '1.8' : '1'}" data-tip-custom="${tip}" style="cursor:help" />`;
+                if (isHi && inView) {
+                  const anchor = cx > padL + pw - 95 ? 'end' : 'start';
+                  const lx = anchor === 'end' ? cx - r - 4 : cx + r + 4;
+                  let ly = cy + 3;
+                  const collides = () => placedLabels.some(p => Math.abs(p.x - lx) < 72 && Math.abs(p.y - ly) < 11);
+                  if (collides()) ly = cy - r - 3;
+                  if (!collides() || placedLabels.length < 6) {
+                    placedLabels.push({ x: lx, y: ly });
+                    svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="var(--text)" font-size="9.2" font-weight="600" text-anchor="${anchor}">${esc(e.modelFamily.slice(0, 16))} [${esc(e.reasoning)}]</text>`;
+                  }
+                }
+              });
             }
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + ph}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + ph}" x2="${padL + pw}" y2="${padT + ph}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" fill="var(--text-muted)" font-size="10" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            xTicks.major.forEach(v => {
+              const x = xFor(v);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT + ph}" x2="${x.toFixed(1)}" y2="${padT + ph + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${h - 14}" fill="var(--text-muted)" font-size="10" text-anchor="middle">${fmtAxisNum(v, xTicks.step)} tok/s</text>`;
+            });
+            svg += '</svg>';
+            return svg;
           }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'speedScatter'
         });
-        svg += '</svg>';
-        elSpeed.innerHTML = `<div class="chart-title"><span class="chart-title-left">Speed vs. Qualität Effizienz-Scatter (${speedPts.length} Punkte) ${helpBtn('chart_speed_scatter')}</span><span class="chart-actions"><span class="badge" data-tip="thinktok" style="cursor:pointer">Blasengröße = Think-Tokens</span>${expandBtn('Speed-Scatter vergrößern')}</span></div><p class="chart-sub">Oben rechts = schnell UND schlau. Bei vielen Modellen einfach reinzoomen (+ / Mausrad) &amp; Raster verschieben.</p>${wrapXyZoom(svg)}`;
+        bindModelLegendToggles(box, legendPool);
+      };
+
+      if (!allSpeedPts.length) {
+        elSpeed.classList.remove('expandable');
+        elSpeed.innerHTML = '<div class="empty-state">Keine Geschwindigkeitsdaten (Gen tok/s) für Speed-vs-Score Scatter vorhanden.</div>';
+        ENLARGE_SPECS.delete('speed-scatter');
+      } else {
+        renderSpeedScatterCard(elSpeed, false);
+        ENLARGE_SPECS.set('speed-scatter', {
+          title: 'Speed vs. Qualität Effizienz-Scatter',
+          sub: 'Mausrad = XY-Zoom · Achsen aktualisieren sich & dichte Punktwolken zeigen Namen',
+          helpTopic: 'chart_speed_scatter',
+          render: target => renderSpeedScatterCard(target, true)
+        });
       }
 
       // 4B. Thinking Tokens per Pillar
       const elThinkP = document.getElementById('think-by-pillar-container');
-      const topT = getFocusEntries(entries, 6);
-      const hasThinkPillar = topT.some(e => e.rep && e.rep.reasoningAnalytics && Object.keys(e.rep.reasoningAnalytics.meanThinkingTokensByPillar || {}).length > 0);
+      const thinkPool = getChartPool(entries, 12);
+      const hasThinkPillar = thinkPool.some(e => e.rep && e.rep.reasoningAnalytics && Object.keys(e.rep.reasoningAnalytics.meanThinkingTokensByPillar || {}).length > 0);
+      const renderThinkPillarCard = (box, isModal) => {
+        if (!isModal) {
+          box.classList.add('expandable');
+          box.dataset.helpTopic = 'chart_think_pillar';
+          box.dataset.enlargeKey = 'think-pillar';
+        }
+        const visT = getVisibleFromPool(thinkPool);
+        const activeMeta = PILLAR_META.filter(pm => !state.hiddenPillars.has(pm.id));
+        const sums = visT.map(e => activeMeta.reduce((a, pm) => a + (((e.rep.reasoningAnalytics && e.rep.reasoningAnalytics.meanThinkingTokensByPillar) || {})[pm.id] || 0), 0));
+        const maxSum = Math.max(100, ...(sums.length ? sums : [100]));
+
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Thinking-Tokens je Säule (${focusBadgeText(thinkPool)}) ${helpBtn('chart_think_pillar')}</span><span class="chart-actions">${expandBtn('Thinking-Tokens vergrößern')}</span></div><p class="chart-sub">Zeigt, bei welchen Aufgaben ein Modell am längsten nachdenkt (Mausrad = X-Zoom).</p>`;
+        const pillarChips = `<div class="legend">${PILLAR_META.map(p => {
+          const off = state.hiddenPillars.has(p.id);
+          return `<button type="button" class="legend-toggle${off ? ' is-off' : ''}" data-pillar-toggle="${esc(p.id)}"><span class="legend-dot" style="background:${p.color};border-color:${p.color}"></span><span>${esc(p.name)}</span></button>`;
+        }).join('')}</div>`;
+        const modelChips = buildModelLegendHtml(thinkPool, e => `#${e.rank} ${e.modelFamily} [${e.reasoning}]`, visT.length < thinkPool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle</button>` : '');
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = X-Zoom · Ziehen = Pan')}${pillarChips}${modelChips}`;
+
+        const w = 520, rowH = 34, padL = 182, padR = 46, padT = 16, padB = 28;
+        const h = padT + Math.max(1, visT.length) * rowH + padB, pw = w - padL - padR, ph = h - padT - padB;
+        const spec = {
+          stateKey: 'thinkPillar',
+          width: w, height: h, padL, padR, padT, padB,
+          zoomAxes: 'x',
+          baseDomain: { xMin: 0, xMax: Math.ceil(maxSum * 1.1) },
+          maxZoom: 16,
+          formatReadout: (view, sc) => sc > 1.02 ? `${Math.round(view.xMin)}–${Math.round(view.xMax)} tok · ${Math.round(sc * 100)}%` : 'Mausrad = X-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const xForTok = t => padL + ((t - view.xMin) / spanX) * pw;
+            const xTicks = computeNiceTicks(view.xMin, view.xMax, 5);
+            let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            xTicks.minor.forEach(v => svg += `<line x1="${xForTok(v).toFixed(1)}" y1="${padT}" x2="${xForTok(v).toFixed(1)}" y2="${h - padB}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            xTicks.major.forEach(v => svg += `<line x1="${xForTok(v).toFixed(1)}" y1="${padT}" x2="${xForTok(v).toFixed(1)}" y2="${h - padB}" stroke="var(--grid-line)" />`);
+
+            if (!visT.length) {
+              svg += `<text x="${padL + pw / 2}" y="${padT + ph / 2}" fill="var(--text-muted)" font-size="12" font-weight="700" text-anchor="middle">Alle Modelle ausgeblendet</text>`;
+            } else {
+              visT.forEach((e, idx) => {
+                const y = padT + idx * rowH + 6;
+                const byP = (e.rep.reasoningAnalytics && e.rep.reasoningAnalytics.meanThinkingTokensByPillar) || {};
+                const label = `${e.modelFamily} [${e.reasoning}]`;
+                let accTok = 0;
+                PILLAR_META.forEach(pm => {
+                  if (state.hiddenPillars.has(pm.id)) return;
+                  const val = byP[pm.id] || 0;
+                  if (val <= 0) return;
+                  const xStart = xForTok(accTok), xEnd = xForTok(accTok + val);
+                  const segW = Math.max(2, xEnd - xStart);
+                  const tip = esc(`<strong>${esc(label)}</strong><br/>${pm.name}: <strong>${val} Think-Tok / Task</strong>`);
+                  svg += `<rect x="${xStart.toFixed(1)}" y="${y}" width="${segW.toFixed(1)}" height="16" rx="2" fill="${pm.color}" data-tip-custom="${tip}" style="cursor:help" />`;
+                  accTok += val;
+                });
+                const xTot = xForTok(sums[idx]);
+                svg += `<text x="${(xTot + 5).toFixed(1)}" y="${y + 12}" fill="var(--text-muted)" font-size="9.8">${sums[idx]}</text>`;
+              });
+            }
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${h - padB}" x2="${padL + pw}" y2="${h - padB}" stroke="var(--border-strong)" />`;
+            xTicks.major.forEach(v => {
+              const x = xForTok(v);
+              svg += `<line x1="${x.toFixed(1)}" y1="${h - padB}" x2="${x.toFixed(1)}" y2="${h - padB + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${h - 9}" fill="var(--text-dim)" font-size="9.8" text-anchor="middle">${fmtAxisNum(v, xTicks.step)}</text>`;
+            });
+            visT.forEach((e, idx) => {
+              const y = padT + idx * rowH + 6;
+              const label = `${e.modelFamily} [${e.reasoning}]`;
+              svg += `<circle cx="9" cy="${y + 8}" r="3.8" fill="${e.color}" />`;
+              svg += `<text x="${padL - 8}" y="${y + 12}" fill="var(--text)" font-size="10.0" text-anchor="end">${esc(label.length > 24 ? label.slice(0, 23) + '…' : label)}</text>`;
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'thinkPillar'
+        });
+        bindModelLegendToggles(box, thinkPool);
+        box.querySelectorAll('[data-pillar-toggle]').forEach(btn => {
+          btn.addEventListener('click', ev => {
+            ev.preventDefault(); ev.stopPropagation();
+            const pid = btn.dataset.pillarToggle;
+            if (state.hiddenPillars.has(pid)) state.hiddenPillars.delete(pid);
+            else state.hiddenPillars.add(pid);
+            rerenderAfterVisibilityChange();
+          });
+        });
+      };
+
       if (!hasThinkPillar) {
         elThinkP.classList.remove('expandable');
         elThinkP.innerHTML = '<div class="empty-state">Keine Thinking-Token-Aufschlüsselung pro Säule in den gewählten Läufen.</div>';
+        ENLARGE_SPECS.delete('think-pillar');
       } else {
-        elThinkP.classList.add('expandable');
-        elThinkP.dataset.helpTopic = 'chart_think_pillar';
-        const w = 520, rowH = 34, padL = 175, padR = 54, padT = 16, padB = 26;
-        const h = padT + topT.length * rowH + padB, pw = w - padL - padR;
-        const sums = topT.map(e => Object.values((e.rep.reasoningAnalytics && e.rep.reasoningAnalytics.meanThinkingTokensByPillar) || {}).reduce((a, b) => a + b, 0));
-        const maxSum = Math.max(100, ...sums);
-        let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;height:auto;">`;
-        topT.forEach((e, idx) => {
-          const y = padT + idx * rowH + 6;
-          const byP = (e.rep.reasoningAnalytics && e.rep.reasoningAnalytics.meanThinkingTokensByPillar) || {};
-          const label = `${e.modelFamily} [${e.reasoning}]`;
-          svg += `<text x="${padL - 8}" y="${y + 13}" fill="var(--text)" font-size="10.2" text-anchor="end">${esc(label.length > 26 ? label.slice(0, 25) + '…' : label)}</text>`;
-          let curX = padL;
-          PILLAR_META.forEach(pm => {
-            const val = byP[pm.id] || 0;
-            if (val <= 0) return;
-            const segW = (val / maxSum) * pw;
-            const tip = esc(`<strong>${esc(label)}</strong><br/>${pm.name}: <strong>${val} Think-Tok / Task</strong>`);
-            svg += `<rect x="${curX.toFixed(1)}" y="${y}" width="${Math.max(2, segW).toFixed(1)}" height="16" rx="2" fill="${pm.color}" data-tip-custom="${tip}" style="cursor:help" />`;
-            curX += segW;
-          });
-          svg += `<text x="${(curX + 6).toFixed(1)}" y="${y + 12}" fill="var(--text-muted)" font-size="10">${sums[idx]}</text>`;
+        renderThinkPillarCard(elThinkP, false);
+        ENLARGE_SPECS.set('think-pillar', {
+          title: 'Thinking-Tokens je Säule',
+          sub: 'Mausrad = X-Zoom · Modellnamen links bleiben fixiert',
+          helpTopic: 'chart_think_pillar',
+          render: target => renderThinkPillarCard(target, true)
         });
-        svg += '</svg>';
-        const leg = PILLAR_META.map(p => `<span class="legend-item"><span class="legend-dot" style="background:${p.color}"></span>${p.name}</span>`).join('');
-        elThinkP.innerHTML = `<div class="chart-title"><span class="chart-title-left">Thinking-Tokens je Säule (${focusBadgeText(entries, 6)}) ${helpBtn('chart_think_pillar')}</span><span class="chart-actions"><span class="badge" data-tip="thinktok" style="cursor:pointer">Rechenaufwand</span>${expandBtn('Thinking-Tokens vergrößern')}</span></div><p class="chart-sub">Zeigt auf einen Blick, bei welchen Aufgaben das Modell am längsten nachdenkt (und Zeit verbraucht).</p>${wrapXyZoom(svg)}<div class="legend">${leg}</div>`;
       }
 
-      // 4C. Multi-Reasoning Cohorts (Scalable Picker for 60+ models / 120+ cohorts!)
+      // 4C. Multi-Reasoning Cohorts
       const el = document.getElementById('reasoning-section-container');
       const allCohorts = (DATA.cohortsByScope && DATA.cohortsByScope[state.scope]) || [];
       const cohorts = allCohorts.filter(c => {
-        if (state.backendFilter !== 'all' && !String(c.displayName || '').toLowerCase().includes(state.backendFilter)) return false;
+        if (state.backendFilter !== 'all') {
+          const cb = String(c.backend || '').toLowerCase();
+          const cd = String(c.displayName || '').toLowerCase();
+          if (cb !== state.backendFilter && !cd.includes(state.backendFilter)) return false;
+        }
         const q = (state.cohortSearch || state.search || '').trim().toLowerCase();
-        return !q || String(c.displayName || '').toLowerCase().includes(q) || String(c.sweetSpotLevel || '').toLowerCase().includes(q);
+        return !q || String(c.displayName || '').toLowerCase().includes(q) || String(c.backend || '').toLowerCase().includes(q) || String(c.sweetSpotLevel || '').toLowerCase().includes(q);
       });
       if (!allCohorts.length) {
-        el.innerHTML = '<div class="empty-state">Noch keine Multi-Reasoning-Sweep-Kohorten (&ge; 2 Reasoning-Levels für exakt dasselbe Modell + Backend + KV-Cache) in diesem Scope vorhanden. Tipp: Mit „Reasoning-Sweep starten“ in der Desktop-App Stufen wie <code>off → low → medium → high</code> vergleichen.</div>';
+        el.innerHTML = '<div class="empty-state">Noch keine Multi-Reasoning-Sweep-Kohorten (&ge; 2 Reasoning-Levels für exakt dasselbe Modell + Backend + KV-Cache) in diesem Scope vorhanden.</div>';
+        ENLARGE_SPECS.delete('cohort-scale');
+        ENLARGE_SPECS.delete('cohort-pareto');
         return;
       }
       if (!cohorts.length) {
         el.innerHTML = '<div class="empty-state">Keine Reasoning-Kohorte passt zum aktuellen Filter/Backend.</div>';
+        ENLARGE_SPECS.delete('cohort-scale');
+        ENLARGE_SPECS.delete('cohort-pareto');
         return;
       }
 
-      const cohortKeyOf = (c, i) => c.cohortKey || c.displayName || String(i);
+      const cohortKeyOf = (c, i) => c.cohortKey || `${c.displayName || 'cohort'}__${i}`;
       if (!state.selectedCohortKey || !cohorts.some((c, i) => cohortKeyOf(c, i) === state.selectedCohortKey)) {
         state.selectedCohortKey = cohortKeyOf(cohorts[0], 0);
       }
       const activeCohort = cohorts.find((c, i) => cohortKeyOf(c, i) === state.selectedCohortKey) || cohorts[0];
 
-      const renderSingleCohort = c => {
+      const renderCohortScaleCard = (box, c, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_reasoning_scale';
+          box.dataset.enlargeKey = 'cohort-scale';
+        }
+        const pts = c.points || [];
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson Band ${helpBtn('chart_reasoning_scale')}</span><span class="chart-actions">${expandBtn('Scaling Curve vergrößern')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>`;
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}`;
+
+        const width = 500, height = 250, padL = 48, padR = 24, padT = 20, padB = 34;
+        const plotW = width - padL - padR, plotH = height - padT - padB;
+        const xMaxBase = Math.max(0.28, pts.length - 1 + 0.28);
+        const spec = {
+          stateKey: 'cohortScale',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: -0.28, xMax: xMaxBase, yMin: -4, yMax: 104 },
+          maxZoom: 16,
+          formatReadout: (view, sc) => sc > 1.02 ? `Y ${Math.max(0, Math.round(view.yMin))}–${Math.min(100, Math.round(view.yMax))}% · ${Math.round(sc * 100)}%` : 'Mausrad = XY-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xScale = i => padL + ((i - view.xMin) / spanX) * plotW;
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * plotH;
+            const yScale = bps => yForPct((bps || 0) / 100);
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
+
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            yTicks.minor.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            yTicks.major.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line)" />`);
+            pts.forEach((_, i) => svg += `<line x1="${xScale(i).toFixed(1)}" y1="${padT}" x2="${xScale(i).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" stroke-opacity="0.65" />`);
+            if (pts.length >= 2) {
+              const upper = pts.map((p, i) => `${xScale(i).toFixed(1)},${yScale(p.wilsonUpperBps || p.compositeHarmonicBps).toFixed(1)}`);
+              const lower = [...pts].reverse().map((p, i) => `${xScale(pts.length - 1 - i).toFixed(1)},${yScale(p.wilsonLowerBps || p.compositeHarmonicBps).toFixed(1)}`);
+              svg += `<polygon points="${upper.concat(lower).join(' ')}" fill="var(--accent)" fill-opacity="0.12" />`;
+              const sPts = pts.map((p, i) => ({ x: xScale(i), y: yScale(p.compositeHarmonicBps) }));
+              svg += `<path d="${monotoneSpline(sPts, yForPct(100), yForPct(0))}" fill="none" stroke="var(--accent)" stroke-width="2.6" />`;
+            }
+            pts.forEach((p, i) => {
+              const cx = xScale(i), cy = yScale(p.compositeHarmonicBps);
+              const fill = p.isRecommendedSweetSpot ? 'var(--green)' : (p.isParetoOptimal ? 'var(--accent)' : 'var(--text-muted)');
+              const tip = esc(`<strong>${esc(p.displayLabel)}</strong><br/>Harmonic: <strong>${fmtPct(p.compositeHarmonicBps)}</strong><br/>Δ vs Basis: ${(p.deltaVsBaselineHarmonicBps / 100).toFixed(2)} pp<br/>Think-Tok: ${p.meanThinkingTokensPerItem}<br/>Holm p: ${(p.holmAdjustedPValueVsBaselineBps / 10000).toFixed(4)}`);
+              svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.2 : 4.5}" fill="${fill}" stroke="var(--bg-card)" stroke-width="1.4" data-tip-custom="${tip}" style="cursor:help" />`;
+            });
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 6}" y="${(y + 4).toFixed(1)}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            pts.forEach((p, i) => {
+              const cx = xScale(i);
+              if (cx >= padL - 2 && cx <= padL + plotW + 2) {
+                svg += `<line x1="${cx.toFixed(1)}" y1="${padT + plotH}" x2="${cx.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+                svg += `<text x="${cx.toFixed(1)}" y="${height - 12}" fill="var(--text-muted)" font-size="10.4" text-anchor="middle">${esc(p.reasoningLevel)}</text>`;
+              }
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'cohortScale'
+        });
+      };
+
+      const renderCohortParetoCard = (box, c, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_pareto';
+          box.dataset.enlargeKey = 'cohort-pareto';
+        }
         const pts = c.points || [];
         const maxTok = Math.max(100, ...pts.map(p => p.meanThinkingTokensPerItem || 0));
-        const width = 500, height = 250, padL = 48, padR = 44, padT = 22, padB = 34;
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span><span class="chart-actions">${expandBtn('Pareto Frontier vergrößern')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung · ★ ist die sparsamste Einstellung bei praktisch voller Qualität.</p>`;
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = XY-Zoom · Ziehen = Pan')}`;
+
+        const width = 500, height = 250, padL = 48, padR = 24, padT = 20, padB = 38;
         const plotW = width - padL - padR, plotH = height - padT - padB;
-        const xScale = i => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2);
-        const yScale = bps => padT + (1 - Math.max(0, Math.min(10000, bps)) / 10000) * plotH;
-        const xTok = tok => padL + (tok / maxTok) * plotW;
+        const spec = {
+          stateKey: 'cohortPareto',
+          width, height, padL, padR, padT, padB,
+          zoomAxes: 'xy',
+          baseDomain: { xMin: -maxTok * 0.05, xMax: maxTok * 1.08, yMin: -4, yMax: 104 },
+          maxZoom: 20,
+          formatReadout: (view, sc) => sc > 1.02 ? `${Math.max(0, Math.round(view.xMin))}–${Math.round(view.xMax)} tok · ${Math.max(0, Math.round(view.yMin))}–${Math.min(100, Math.round(view.yMax))}% (${Math.round(sc * 100)}%)` : 'Mausrad = XY-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const spanY = Math.max(1e-6, view.yMax - view.yMin);
+            const xTok = tok => padL + ((tok - view.xMin) / spanX) * plotW;
+            const yForPct = p => padT + (1 - (p - view.yMin) / spanY) * plotH;
+            const yScale = bps => yForPct((bps || 0) / 100);
+            const xTicks = computeNiceTicks(Math.max(0, view.xMin), view.xMax, 5);
+            const yTicks = computeNiceTicks(Math.max(0, view.yMin), Math.min(100, view.yMax), 5);
 
-        let curveSvg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        [1250, 3750, 6250, 8750].forEach(v => {
-          const y = yScale(v);
-          curveSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
-        });
-        [0, 2500, 5000, 7500, 10000].forEach(v => {
-          const y = yScale(v);
-          curveSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          curveSvg += `<text x="${padL - 6}" y="${y + 4}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${v / 100}%</text>`;
-        });
-        pts.forEach((_, i) => {
-          const x = xScale(i);
-          curveSvg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${height - padB}" stroke="var(--grid-line)" stroke-opacity="0.65" />`;
-        });
-        if (pts.length >= 2) {
-          const upper = pts.map((p, i) => `${xScale(i).toFixed(1)},${yScale(p.wilsonUpperBps || p.compositeHarmonicBps).toFixed(1)}`);
-          const lower = [...pts].reverse().map((p, i) => `${xScale(pts.length - 1 - i).toFixed(1)},${yScale(p.wilsonLowerBps || p.compositeHarmonicBps).toFixed(1)}`);
-          curveSvg += `<polygon points="${upper.concat(lower).join(' ')}" fill="var(--accent)" fill-opacity="0.12" />`;
-          const sPts = pts.map((p, i) => ({ x: xScale(i), y: yScale(p.compositeHarmonicBps) }));
-          curveSvg += `<path d="${monotoneSpline(sPts, padT, padT + plotH)}" fill="none" stroke="var(--accent)" stroke-width="2.6" />`;
-        }
-        pts.forEach((p, i) => {
-          const cx = xScale(i), cy = yScale(p.compositeHarmonicBps);
-          const fill = p.isRecommendedSweetSpot ? 'var(--green)' : (p.isParetoOptimal ? 'var(--accent)' : 'var(--text-muted)');
-          const tip = esc(`<strong>${esc(p.displayLabel)}</strong><br/>Harmonic: <strong>${fmtPct(p.compositeHarmonicBps)}</strong><br/>Δ vs Basis: ${(p.deltaVsBaselineHarmonicBps/100).toFixed(2)} pp<br/>Think-Tok: ${p.meanThinkingTokensPerItem}<br/>Holm p: ${(p.holmAdjustedPValueVsBaselineBps/10000).toFixed(4)}`);
-          curveSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.2 : 4.5}" fill="${fill}" stroke="var(--bg-card)" stroke-width="1.4" data-tip-custom="${tip}" style="cursor:help" />`;
-          curveSvg += `<text x="${cx.toFixed(1)}" y="${height - 12}" fill="var(--text-muted)" font-size="10.5" text-anchor="middle">${esc(p.reasoningLevel)}</text>`;
-        });
-        curveSvg += '</svg>';
+            let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            yTicks.minor.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            xTicks.minor.forEach(v => svg += `<line x1="${xTok(v).toFixed(1)}" y1="${padT}" x2="${xTok(v).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            yTicks.major.forEach(v => svg += `<line x1="${padL}" y1="${yForPct(v).toFixed(1)}" x2="${padL + plotW}" y2="${yForPct(v).toFixed(1)}" stroke="var(--grid-line)" />`);
+            xTicks.major.forEach(v => svg += `<line x1="${xTok(v).toFixed(1)}" y1="${padT}" x2="${xTok(v).toFixed(1)}" y2="${padT + plotH}" stroke="var(--grid-line)" />`);
 
-        let paretoSvg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="max-width:${width}px;height:auto;">`;
-        [1250, 3750, 6250, 8750].forEach(v => {
-          const y = yScale(v);
-          paretoSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" stroke-opacity="0.45" stroke-dasharray="2,3" />`;
-        });
-        [0, 0.25, 0.5, 0.75, 1].forEach(f => {
-          const x = padL + f * plotW;
-          paretoSvg += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${height - padB}" stroke="var(--grid-line)" stroke-opacity="0.7" />`;
-        });
-        [0, 2500, 5000, 7500, 10000].forEach(v => {
-          const y = yScale(v);
-          paretoSvg += `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="var(--grid-line)" />`;
-          paretoSvg += `<text x="${padL - 6}" y="${y + 4}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${v / 100}%</text>`;
-        });
-        const paretoPts = pts.filter(p => p.isParetoOptimal).sort((a, b) => a.meanThinkingTokensPerItem - b.meanThinkingTokensPerItem);
-        if (paretoPts.length >= 2) {
-          const pLine = paretoPts.map(p => `${xTok(p.meanThinkingTokensPerItem).toFixed(1)},${yScale(p.compositeHarmonicBps).toFixed(1)}`).join(' ');
-          paretoSvg += `<polyline fill="none" stroke="var(--green)" stroke-width="2" stroke-dasharray="4,3" points="${pLine}" />`;
-        }
-        const placedParetoLabels = [];
-        pts.forEach(p => {
-          const cx = xTok(p.meanThinkingTokensPerItem), cy = yScale(p.compositeHarmonicBps);
-          const fill = p.isRecommendedSweetSpot ? 'var(--green)' : (p.isParetoOptimal ? 'var(--accent)' : 'var(--amber)');
-          const nearRight = cx > width - 95;
-          const lblX = nearRight ? cx - 8 : cx + 8;
-          const anchor = nearRight ? 'end' : 'start';
-          let lblY = cy < padT + 14 ? cy + 13 : cy - 7;
-          for (let attempt = 0; attempt < 8; attempt++) {
-            const collides = placedParetoLabels.some(pl => Math.abs(pl.x - lblX) < 58 && Math.abs(pl.y - lblY) < 12);
-            if (!collides) break;
-            lblY = (attempt % 2 === 0) ? (lblY - 12) : (lblY + 13);
-            lblY = Math.max(padT + 10, Math.min(padT + plotH - 4, lblY));
+            const paretoPts = pts.filter(p => p.isParetoOptimal).sort((a, b) => a.meanThinkingTokensPerItem - b.meanThinkingTokensPerItem);
+            if (paretoPts.length >= 2) {
+              const pLine = paretoPts.map(p => `${xTok(p.meanThinkingTokensPerItem).toFixed(1)},${yScale(p.compositeHarmonicBps).toFixed(1)}`).join(' ');
+              svg += `<polyline fill="none" stroke="var(--green)" stroke-width="2" stroke-dasharray="4,3" points="${pLine}" />`;
+            }
+            const placedParetoLabels = [];
+            pts.forEach(p => {
+              const cx = xTok(p.meanThinkingTokensPerItem), cy = yScale(p.compositeHarmonicBps);
+              const fill = p.isRecommendedSweetSpot ? 'var(--green)' : (p.isParetoOptimal ? 'var(--accent)' : 'var(--amber)');
+              const nearRight = cx > padL + plotW - 75;
+              const lblX = nearRight ? cx - 8 : cx + 8;
+              const anchor = nearRight ? 'end' : 'start';
+              let lblY = cy < padT + 14 ? cy + 13 : cy - 7;
+              for (let attempt = 0; attempt < 8; attempt++) {
+                const collides = placedParetoLabels.some(pl => Math.abs(pl.x - lblX) < 56 && Math.abs(pl.y - lblY) < 12);
+                if (!collides) break;
+                lblY = (attempt % 2 === 0) ? (lblY - 12) : (lblY + 13);
+                lblY = Math.max(padT + 10, Math.min(padT + plotH - 4, lblY));
+              }
+              placedParetoLabels.push({ x: lblX, y: lblY });
+              const tip = esc(`<strong>${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★ Sweet-Spot' : (p.isParetoOptimal ? ' (Pareto)' : '')}</strong><br/>${p.meanThinkingTokensPerItem} Think-Tok → <strong>${fmtPct(p.compositeHarmonicBps)}</strong>`);
+              svg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.5 : 4.5}" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
+              svg += `<text x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" fill="var(--text)" font-size="10" text-anchor="${anchor}">${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★' : ''}</text>`;
+            });
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--border-strong)" />`;
+            yTicks.major.forEach(v => {
+              const y = yForPct(v);
+              svg += `<line x1="${padL - 4}" y1="${y.toFixed(1)}" x2="${padL}" y2="${y.toFixed(1)}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${padL - 6}" y="${(y + 4).toFixed(1)}" fill="var(--text-muted)" font-size="10.2" text-anchor="end">${fmtAxisNum(v, yTicks.step)}%</text>`;
+            });
+            xTicks.major.forEach(v => {
+              const x = xTok(v);
+              svg += `<line x1="${x.toFixed(1)}" y1="${padT + plotH}" x2="${x.toFixed(1)}" y2="${padT + plotH + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${height - 16}" fill="var(--text-muted)" font-size="9.8" text-anchor="middle">${fmtAxisNum(v, xTicks.step)}</text>`;
+            });
+            svg += `<text x="${padL + plotW / 2}" y="${height - 3}" fill="var(--text-dim)" font-size="9.2" text-anchor="middle">Think-Tokens / Task</text>`;
+            svg += '</svg>';
+            return svg;
           }
-          placedParetoLabels.push({ x: lblX, y: lblY });
-          const tip = esc(`<strong>${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★ Sweet-Spot' : (p.isParetoOptimal ? ' (Pareto)' : '')}</strong><br/>${p.meanThinkingTokensPerItem} Think-Tok → <strong>${fmtPct(p.compositeHarmonicBps)}</strong>`);
-          paretoSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${p.isRecommendedSweetSpot ? 6.5 : 4.5}" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
-          paretoSvg += `<text data-zp-lbl="1" x="${lblX.toFixed(1)}" y="${lblY.toFixed(1)}" fill="var(--text)" font-size="10" text-anchor="${anchor}">${esc(p.reasoningLevel)}${p.isRecommendedSweetSpot ? ' ★' : ''}</text>`;
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'cohortPareto'
         });
-        paretoSvg += `<text x="${padL + plotW / 2}" y="${height - 10}" fill="var(--text-muted)" font-size="10.2" text-anchor="middle">Mean Thinking Tokens / Item (max ${maxTok})</text>`;
-        paretoSvg += '</svg>';
-
-        const rows = pts.map(p => {
-          const badges = [];
-          if (p.isRecommendedSweetSpot) badges.push('<span class="badge badge-sweet">★ Sweet-Spot</span>');
-          else if (p.isParetoOptimal) badges.push('<span class="badge badge-pareto">Pareto</span>');
-          const sig = p.reasoningLevel !== c.baselineLevel && p.holmAdjustedPValueVsBaselineBps <= 500
-            ? `<span class="badge badge-sig">p=${(p.holmAdjustedPValueVsBaselineBps / 10000).toFixed(4)}</span>`
-            : `p=${(p.holmAdjustedPValueVsBaselineBps / 10000).toFixed(4)}`;
-          return `<tr><td><strong>${esc(p.displayLabel)}</strong></td><td>${badges.join(' ') || '—'}</td><td class="num mono"><strong>${fmtPct(p.compositeHarmonicBps)}</strong></td><td class="num mono">${(p.deltaVsBaselineHarmonicBps / 100).toFixed(2)} pp</td><td class="num mono">${p.meanThinkingTokensPerItem}</td><td class="num mono">${fmtPct(p.thinkingTokenShareBps)}</td><td class="num mono">${p.compositeHarmonicBpsPer1kThinkingTokens}</td><td class="num mono">${sig}</td><td class="num mono">${p.thinkingLoopCount} / ${p.truncatedInThinkingCount}</td></tr>`;
-        }).join('');
-
-        return `
-          <div>
-            <h3 style="margin: 0 0 10px; font-size: 0.96rem;">${esc(c.displayName)} · Empfehlung: <span class="badge badge-sweet" data-tip="pareto" style="cursor:pointer">★ ${esc(c.sweetSpotLevel)}</span></h3>
-            <div class="chart-grid-2" style="margin-bottom: 12px;">
-              <div class="chart-box expandable" data-help-topic="chart_reasoning_scale"><div class="chart-title"><span class="chart-title-left">Scaling Curve (off → xhigh) + 95% Wilson CI Band ${helpBtn('chart_reasoning_scale')}</span><span class="chart-actions">${expandBtn('Scaling Curve vergrößern')}</span></div><p class="chart-sub">Bleibt die nächste Stufe im schattierten Band (< 2 pp Plus), ist der Zuwachs meist nur Rauschen.</p>${wrapXyZoom(curveSvg)}</div>
-              <div class="chart-box expandable" data-help-topic="chart_pareto"><div class="chart-title"><span class="chart-title-left">Thinking-Token Pareto Frontier ${helpBtn('chart_pareto')}</span><span class="chart-actions">${expandBtn('Pareto Frontier vergrößern')}</span></div><p class="chart-sub">Grüne Linie = beste Preis-Leistung. ★ ist die schnellste Einstellung mit praktisch voller Qualität.</p>${wrapXyZoom(paretoSvg)}</div>
-            </div>
-            <div class="chart-box expandable" data-help-topic="pareto">
-              <div class="chart-title"><span class="chart-title-left">Reasoning-Stufen Detailtabelle (${esc(c.displayName)}) ${helpBtn('pareto')}</span><span class="chart-actions">${expandBtn('Reasoning-Tabelle vergrößern')}</span></div>
-              <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
-            </div>
-          </div>`;
       };
+
+      const pts = activeCohort.points || [];
+      const rows = pts.map(p => {
+        const badges = [];
+        if (p.isRecommendedSweetSpot) badges.push('<span class="badge badge-sweet">★ Sweet-Spot</span>');
+        else if (p.isParetoOptimal) badges.push('<span class="badge badge-pareto">Pareto</span>');
+        const sig = p.reasoningLevel !== activeCohort.baselineLevel && p.holmAdjustedPValueVsBaselineBps <= 500
+          ? `<span class="badge badge-sig">p=${(p.holmAdjustedPValueVsBaselineBps / 10000).toFixed(4)}</span>`
+          : `p=${(p.holmAdjustedPValueVsBaselineBps / 10000).toFixed(4)}`;
+        return `<tr><td><strong>${esc(p.displayLabel)}</strong></td><td>${badges.join(' ') || '—'}</td><td class="num mono"><strong>${fmtPct(p.compositeHarmonicBps)}</strong></td><td class="num mono">${(p.deltaVsBaselineHarmonicBps / 100).toFixed(2)} pp</td><td class="num mono">${p.meanThinkingTokensPerItem}</td><td class="num mono">${fmtPct(p.thinkingTokenShareBps)}</td><td class="num mono">${p.compositeHarmonicBpsPer1kThinkingTokens}</td><td class="num mono">${sig}</td><td class="num mono">${p.thinkingLoopCount} / ${p.truncatedInThinkingCount}</td></tr>`;
+      }).join('');
 
       const pickerBar = cohorts.length > 1
         ? `<div class="cohort-picker-bar">
@@ -2794,94 +3708,136 @@ public static partial class ComparisonHtmlWriter
           }).join('')}</tbody></table></div>`
         : '';
 
-      el.innerHTML = pickerBar + summaryTable + renderSingleCohort(activeCohort);
+      el.innerHTML = `${pickerBar}${summaryTable}
+        <div>
+          <h3 style="margin: 0 0 10px; font-size: 0.95rem;">${esc(activeCohort.displayName)} · Empfehlung: <span class="badge badge-sweet" data-tip="pareto" style="cursor:pointer">★ ${esc(activeCohort.sweetSpotLevel)}</span></h3>
+          <div class="chart-grid-2" style="margin-bottom: 12px;">
+            <div id="cohort-scale-box"></div>
+            <div id="cohort-pareto-box"></div>
+          </div>
+          <div class="chart-box expandable" data-help-topic="pareto">
+            <div class="chart-title"><span class="chart-title-left">Reasoning-Stufen Detailtabelle (${esc(activeCohort.displayName)}) ${helpBtn('pareto')}</span><span class="chart-actions">${expandBtn('Reasoning-Tabelle vergrößern')}</span></div>
+            <div class="table-wrap"><table><thead><tr><th data-tip="reasoning_level">Level</th><th data-tip="pareto">Status</th><th class="num" data-tip="harmonic">Harmonic</th><th class="num" data-tip="delta_pp">Δ vs Basis</th><th class="num" data-tip="thinktok">Think Tok</th><th class="num" data-tip="think_share">Share</th><th class="num" data-tip="think_efficiency">bps / 1k Think</th><th class="num" data-tip="holm_p">Holm p</th><th class="num" data-tip="loops_trunc">Loops / Trunc</th></tr></thead><tbody>${rows}</tbody></table></div>
+          </div>
+        </div>`;
+
+      const scaleBox = document.getElementById('cohort-scale-box');
+      const paretoBox = document.getElementById('cohort-pareto-box');
+      renderCohortScaleCard(scaleBox, activeCohort, false);
+      renderCohortParetoCard(paretoBox, activeCohort, false);
+
+      ENLARGE_SPECS.set('cohort-scale', {
+        title: `Scaling Curve (${activeCohort.displayName})`,
+        sub: 'Mausrad = XY-Zoom · Achsen & Stufen-Labels bleiben fix',
+        helpTopic: 'chart_reasoning_scale',
+        render: target => renderCohortScaleCard(target, activeCohort, true)
+      });
+      ENLARGE_SPECS.set('cohort-pareto', {
+        title: `Thinking-Token Pareto Frontier (${activeCohort.displayName})`,
+        sub: 'Mausrad = XY-Zoom · Achsen & Think-Token-Skala passen sich live an',
+        helpTopic: 'chart_pareto',
+        render: target => renderCohortParetoCard(target, activeCohort, true)
+      });
 
       const cSel = document.getElementById('cohort-select');
-      if (cSel) cSel.addEventListener('change', () => { state.selectedCohortKey = cSel.value; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); });
+      if (cSel) {
+        cSel.addEventListener('mousedown', ev => ev.stopPropagation());
+        cSel.addEventListener('click', ev => ev.stopPropagation());
+        cSel.addEventListener('change', () => { state.selectedCohortKey = cSel.value; renderReasoningSection(latestEntries); });
+      }
       const cSearch = document.getElementById('cohort-search');
       if (cSearch) cSearch.addEventListener('input', () => {
         const pos = cSearch.selectionStart ?? cSearch.value.length;
         state.cohortSearch = cSearch.value;
-        renderReasoningSection(entries);
+        renderReasoningSection(latestEntries);
         const nxt = document.getElementById('cohort-search');
         if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
       });
       const cSumBtn = document.getElementById('toggle-cohorts-summary-btn');
-      if (cSumBtn) cSumBtn.addEventListener('click', () => { state.showAllCohortsSummary = !state.showAllCohortsSummary; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); });
-      el.querySelectorAll('[data-pick-cohort]').forEach(tr => tr.addEventListener('click', () => { state.selectedCohortKey = tr.dataset.pickCohort; renderReasoningSection(entries); initZoomPanIn(document.getElementById('sec-reasoning')); }));
-      initZoomPanIn(document.getElementById('sec-reasoning'));
+      if (cSumBtn) cSumBtn.addEventListener('click', () => { state.showAllCohortsSummary = !state.showAllCohortsSummary; renderReasoningSection(latestEntries); });
+      el.querySelectorAll('[data-pick-cohort]').forEach(tr => tr.addEventListener('click', () => { state.selectedCohortKey = tr.dataset.pickCohort; renderReasoningSection(latestEntries); }));
     }
 
     function renderPillarsDeepSection(entries) {
       // 5A. Code Hybrid Detail
       const elCode = document.getElementById('code-detail-container');
       const allCode = entries.filter(e => e.rep && e.rep.codeDiagnostics);
-      const withCode = getFocusEntries(allCode, 6);
-      if (!withCode.length) {
+      const codePool = getChartPool(allCode, 8);
+      const withCode = getVisibleFromPool(codePool);
+      if (!allCode.length) {
         elCode.classList.remove('expandable');
         elCode.innerHTML = '<div class="empty-state">Keine Code-Hybrid-Diagnosen vorhanden.</div>';
       } else {
         elCode.classList.add('expandable');
         elCode.dataset.helpTopic = 'chart_code_detail';
         const langSet = [...new Set(withCode.flatMap(e => Object.keys(e.rep.codeDiagnostics.byLanguageBps || {})))].sort();
-        const rows = withCode.map(e => {
-          const cd = e.rep.codeDiagnostics;
-          const langBadges = langSet.map(l => {
-            const v = cd.byLanguageBps[l];
-            return v !== undefined ? `<span class="badge" style="margin:1px 2px">${esc(l)}: ${fmtPct1(v)}</span>` : '';
-          }).join('');
-          return `
-            <div style="padding:8px 0;border-bottom:1px solid var(--border)">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong style="font-size:0.82rem">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
-                <span class="mono" style="font-size:0.78rem">Pass@1 <strong>${fmtPct1(cd.passAt1Bps)}</strong> → Pass@2 <strong>${fmtPct1(cd.passAt2Bps)}</strong> (Rep. ${cd.selfRepairedCount})</span>
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
-                <div class="cell-bar-track" style="height:7px"><div class="cell-bar-fill" style="width:${(cd.passAt1Bps/100).toFixed(1)}%;background:var(--accent)"></div></div>
-                <div class="cell-bar-track" style="height:7px"><div class="cell-bar-fill" style="width:${(cd.passAt2Bps/100).toFixed(1)}%;background:var(--green)"></div></div>
-              </div>
-              <div>${langBadges}</div>
-            </div>`;
-        }).join('');
-        elCode.innerHTML = `<div class="chart-title"><span class="chart-title-left">5A. Code Hybrid — Pass@1 vs. Pass@2 (${focusBadgeText(allCode, 6)}) ${helpBtn('chart_code_detail')}</span><span class="chart-actions"><span class="badge badge-pareto" data-tip="code" style="cursor:pointer">T1–T4</span>${expandBtn('Code-Details vergrößern')}</span></div><p class="chart-sub">Blau = klappt beim ersten Schuss (Pass@1), Grün = nach automatischer Fehlerkorrektur (Pass@2).</p>${rows}`;
+        const rows = withCode.length
+          ? withCode.map(e => {
+              const cd = e.rep.codeDiagnostics;
+              const langBadges = langSet.map(l => {
+                const v = cd.byLanguageBps[l];
+                return v !== undefined ? `<span class="badge" style="margin:1px 2px">${esc(l)}: ${fmtPct1(v)}</span>` : '';
+              }).join('');
+              return `
+                <div style="padding:8px 0;border-bottom:1px solid var(--border)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                    <strong style="font-size:0.82rem"><span class="legend-dot" style="background:${e.color};margin-right:5px"></span>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
+                    <span class="mono" style="font-size:0.78rem">Pass@1 <strong>${fmtPct1(cd.passAt1Bps)}</strong> → Pass@2 <strong>${fmtPct1(cd.passAt2Bps)}</strong> (Rep. ${cd.selfRepairedCount})</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+                    <div class="cell-bar-track" style="height:7px"><div class="cell-bar-fill" style="width:${(cd.passAt1Bps / 100).toFixed(1)}%;background:var(--accent)"></div></div>
+                    <div class="cell-bar-track" style="height:7px"><div class="cell-bar-fill" style="width:${(cd.passAt2Bps / 100).toFixed(1)}%;background:var(--green)"></div></div>
+                  </div>
+                  <div>${langBadges}</div>
+                </div>`;
+            }).join('')
+          : '<div class="empty-state">Alle Modelle ausgeblendet.</div>';
+        const leg = buildModelLegendHtml(codePool, e => `#${e.rank} ${e.modelFamily} [${e.reasoning}]`);
+        elCode.innerHTML = `<div class="chart-title"><span class="chart-title-left">5A. Code Hybrid — Pass@1 vs. Pass@2 (${focusBadgeText(codePool)}) ${helpBtn('chart_code_detail')}</span><span class="chart-actions">${expandBtn('Code-Details vergrößern')}</span></div><p class="chart-sub">Blau = erster Versuch (Pass@1), Grün = nach automatischer Fehlerkorrektur (Pass@2).</p>${rows}${leg}`;
+        bindModelLegendToggles(elCode, codePool);
       }
 
       // 5B. BFCL Tools Detail
       const elBfcl = document.getElementById('bfcl-detail-container');
       const allBfcl = entries.filter(e => e.rep && e.rep.bfclDiagnostics);
-      const withBfcl = getFocusEntries(allBfcl, 6);
-      if (!withBfcl.length) {
+      const bfclPool = getChartPool(allBfcl, 8);
+      const withBfcl = getVisibleFromPool(bfclPool);
+      if (!allBfcl.length) {
         elBfcl.classList.remove('expandable');
         elBfcl.innerHTML = '<div class="empty-state">Keine BFCL Tool-Calling Diagnosen vorhanden.</div>';
       } else {
         elBfcl.classList.add('expandable');
         elBfcl.dataset.helpTopic = 'chart_bfcl_detail';
-        const rows = withBfcl.map(e => {
-          const bd = e.rep.bfclDiagnostics;
-          const cats = Object.entries(bd.byCategoryBps || {}).sort((a, b) => a[0].localeCompare(b[0]));
-          const catBars = cats.map(([cat, bps]) => {
-            const plain = BFCL_CAT_PLAIN[cat] || 'Tool-Calling-Kategorie';
-            const cTip = esc(`<strong>${esc(cat)}: ${fmtPct1(bps)}</strong><br/>${plain}<br/><b>Einordnung:</b> Jede Kategorie hat 4 Aufgaben (1 Aufgabe = 25%).`);
-            return `
-            <div style="display:grid;grid-template-columns:56px 1fr 48px;gap:6px;align-items:center;font-size:0.73rem;cursor:help" data-tip-custom="${cTip}">
-              <span class="mono">${esc(cat)}</span>
-              <div class="cell-bar-track" style="height:5px"><div class="cell-bar-fill" style="width:${(bps/100).toFixed(1)}%;background:${scoreColorCss(bps)}"></div></div>
-              <span class="mono" style="text-align:right">${fmtPct1(bps)}</span>
-            </div>`;
-          }).join('');
-          return `
-            <div style="padding:8px 0;border-bottom:1px solid var(--border)">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong style="font-size:0.82rem">${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
-                <span style="font-size:0.74rem"><span class="badge" data-tip="chart_bfcl_detail" style="cursor:help">Nat ${bd.nativeToolCallItems} / Fallb ${bd.textFallbackToolCallItems}</span> <span class="badge badge-sweet" data-tip="bfcl" style="cursor:help">Abst ${bd.abstentionPassCount}/${bd.abstentionTotalCount}</span></span>
-              </div>
-              ${catBars}
-            </div>`;
-        }).join('');
-        elBfcl.innerHTML = `<div class="chart-title"><span class="chart-title-left">5B. BFCL Tool Calling — CAT-1..CAT-6 (${focusBadgeText(allBfcl, 6)}) ${helpBtn('chart_bfcl_detail')}</span><span class="chart-actions"><span class="badge badge-sweet" data-tip="bfcl" style="cursor:pointer">Sandbox</span>${expandBtn('BFCL-Details vergrößern')}</span></div><p class="chart-sub">Hover über CAT-1..CAT-6 erklärt jede Kategorie. Abstention = ehrlich nachfragen statt halluzinieren.</p>${rows}`;
+        const rows = withBfcl.length
+          ? withBfcl.map(e => {
+              const bd = e.rep.bfclDiagnostics;
+              const cats = Object.entries(bd.byCategoryBps || {}).sort((a, b) => a[0].localeCompare(b[0]));
+              const catBars = cats.map(([cat, bps]) => {
+                const plain = BFCL_CAT_PLAIN[cat] || 'Tool-Calling-Kategorie';
+                const cTip = esc(`<strong>${esc(cat)}: ${fmtPct1(bps)}</strong><br/>${plain}<br/><b>Einordnung:</b> Jede Kategorie hat 4 Aufgaben (1 Aufgabe = 25%).`);
+                return `
+                <div style="display:grid;grid-template-columns:56px 1fr 48px;gap:6px;align-items:center;font-size:0.73rem;cursor:help" data-tip-custom="${cTip}">
+                  <span class="mono">${esc(cat)}</span>
+                  <div class="cell-bar-track" style="height:5px"><div class="cell-bar-fill" style="width:${(bps / 100).toFixed(1)}%;background:${scoreColorCss(bps)}"></div></div>
+                  <span class="mono" style="text-align:right">${fmtPct1(bps)}</span>
+                </div>`;
+              }).join('');
+              return `
+                <div style="padding:8px 0;border-bottom:1px solid var(--border)">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                    <strong style="font-size:0.82rem"><span class="legend-dot" style="background:${e.color};margin-right:5px"></span>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}]</strong>
+                    <span style="font-size:0.74rem"><span class="badge" data-tip="chart_bfcl_detail" style="cursor:help">Nat ${bd.nativeToolCallItems} / Fallb ${bd.textFallbackToolCallItems}</span> <span class="badge badge-sweet" data-tip="bfcl" style="cursor:help">Abst ${bd.abstentionPassCount}/${bd.abstentionTotalCount}</span></span>
+                  </div>
+                  ${catBars}
+                </div>`;
+            }).join('')
+          : '<div class="empty-state">Alle Modelle ausgeblendet.</div>';
+        const leg = buildModelLegendHtml(bfclPool, e => `#${e.rank} ${e.modelFamily} [${e.reasoning}]`);
+        elBfcl.innerHTML = `<div class="chart-title"><span class="chart-title-left">5B. BFCL Tool Calling — CAT-1..CAT-6 (${focusBadgeText(bfclPool)}) ${helpBtn('chart_bfcl_detail')}</span><span class="chart-actions">${expandBtn('BFCL-Details vergrößern')}</span></div><p class="chart-sub">Hover über CAT-1..CAT-6 erklärt jede Kategorie · Abstention = ehrlich nachfragen statt raten.</p>${rows}${leg}`;
+        bindModelLegendToggles(elBfcl, bfclPool);
       }
 
-      // 5C. BidiFlip + Interactive Quartet Matrix (capped table + selectable Quartet Run for 60+ models)
+      // 5C. BidiFlip + Interactive Quartet Matrix
       const elBidi = document.getElementById('bidi-section-container');
       const allBidi = entries.filter(e => e.rep && e.rep.bidiPerturbDiagnostics);
       if (!allBidi.length) {
@@ -2892,12 +3848,13 @@ public static partial class ComparisonHtmlWriter
       elBidi.classList.add('expandable');
       elBidi.dataset.helpTopic = 'chart_bidi_detail';
 
-      const bidiVisible = state.bidiShowAll ? allBidi : getFocusEntries(allBidi, 15);
+      const bidiPool = state.bidiShowAll ? allBidi : getChartPool(allBidi, 15);
+      const bidiVisible = getVisibleFromPool(bidiPool);
       const bRows = bidiVisible.map(e => {
         const b = e.rep.bidiPerturbDiagnostics;
         return `
           <tr>
-            <td><strong>${esc(e.displayName)}</strong> · ${esc(e.backend)} <span class="badge">${esc(e.reasoning)}</span></td>
+            <td><span class="legend-dot" style="background:${e.color};margin-right:5px"></span><strong>${esc(e.displayName)}</strong> · ${esc(e.backend)} <span class="badge">${esc(e.reasoning)}</span></td>
             <td class="num mono"><strong>${fmtPct(b.pillarScoreBps)}</strong></td>
             <td class="num mono">${b.fullPassCount}/${b.totalQuartets}</td>
             <td class="num mono">${fmtPct(b.canonicalForwardBps)}</td>
@@ -2910,9 +3867,9 @@ public static partial class ComparisonHtmlWriter
       }).join('');
 
       if (!state.bidiQuartetRunId || !allBidi.some(e => e.rep.recordId === state.bidiQuartetRunId)) {
-        state.bidiQuartetRunId = bidiVisible[0].rep.recordId;
+        state.bidiQuartetRunId = (bidiVisible[0] || allBidi[0]).rep.recordId;
       }
-      const qEntry = allBidi.find(e => e.rep.recordId === state.bidiQuartetRunId) || bidiVisible[0];
+      const qEntry = allBidi.find(e => e.rep.recordId === state.bidiQuartetRunId) || allBidi[0];
       const topB = qEntry.rep.bidiPerturbDiagnostics;
       const qCards = (topB.quartets || []).map(q => {
         const leg = (name, ok, exp, act) => {
@@ -2938,11 +3895,19 @@ public static partial class ComparisonHtmlWriter
       const bidiMoreBtn = allBidi.length > 15
         ? `<button type="button" class="btn btn-sm" id="bidi-toggle-all-btn">${state.bidiShowAll ? 'Nur Top 15 zeigen' : `Alle ${allBidi.length} Zeilen zeigen`}</button>`
         : '';
-      const qSelectOpts = allBidi.slice(0, 120).map(e => `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === qEntry.rep.recordId ? ' selected' : ''}>${esc(e.displayName)} · ${esc(e.backend)} [${esc(e.reasoning)}] (${fmtPct1(e.rep.bidiPerturbDiagnostics.pillarScoreBps)})</option>`).join('');
+      const bidiCounts = new Map();
+      const qSelectOpts = allBidi.map(e => {
+        const base = `${e.displayName} · ${e.backend} [${e.reasoning}] (${fmtPct1(e.rep.bidiPerturbDiagnostics.pillarScoreBps)})`;
+        bidiCounts.set(base, (bidiCounts.get(base) || 0) + 1);
+        return { e, base };
+      }).map(({ e, base }) => {
+        const stamp = bidiCounts.get(base) > 1 ? ` · ${fmtRunShortTime(e.rep)}` : '';
+        return `<option value="${esc(e.rep.recordId)}"${e.rep.recordId === qEntry.rep.recordId ? ' selected' : ''}>#${e.rank} ${esc(base)}${esc(stamp)}</option>`;
+      }).join('');
 
       elBidi.innerHTML = `
-        <div class="chart-title"><span class="chart-title-left">5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip · ${bidiVisible.length}/${allBidi.length}) ${helpBtn('chart_bidi_detail')}</span><span class="chart-actions">${bidiMoreBtn}<span class="badge badge-rose" style="border-color:#f43f5e;cursor:pointer" data-tip="bidi">FWD-Gated</span>${expandBtn('BidiFlip vergrößern')}</span></div>
-        <p class="chart-sub">Prüft echtes logisches Verstehen: vorwärts (FWD), rückwärts (INV), geänderte Ursache (True Flip) und Stabilität gegen Fülltext (False-Flip möglichst 0%).</p>
+        <div class="chart-title"><span class="chart-title-left">5C. Bidirectional &amp; Perturbation Reasoning (BidiFlip · ${bidiVisible.length}/${allBidi.length}) ${helpBtn('chart_bidi_detail')}</span><span class="chart-actions">${bidiMoreBtn}${expandBtn('BidiFlip vergrößern')}</span></div>
+        <p class="chart-sub">Prüft logisches Verstehen: vorwärts (FWD), rückwärts (INV), geänderte Ursache (True Flip) &amp; Fülltext-Stabilität.</p>
         <div class="table-wrap" style="margin-bottom:12px;">
           <table>
             <thead>
@@ -2958,19 +3923,23 @@ public static partial class ComparisonHtmlWriter
                 <th class="num" data-tip="bidi_grounded">Grounded Bidi</th>
               </tr>
             </thead>
-            <tbody>${bRows}</tbody>
+            <tbody>${bRows || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted)">Alle Modelle ausgeblendet.</td></tr>'}</tbody>
           </table>
         </div>
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <span style="font-size:0.80rem;font-weight:700;">Quartett-Detailmatrix — Hovern für Erwartung vs. Antwort:</span>
-          <select id="bidi-quartet-select" style="width:auto;max-width:360px;padding:4px 8px;font-size:0.76rem">${qSelectOpts}</select>
+          <select id="bidi-quartet-select" style="width:auto;max-width:380px;padding:4px 8px;font-size:0.76rem">${qSelectOpts}</select>
         </div>
         <div class="quartet-grid">${qCards}</div>`;
 
       const bToggle = document.getElementById('bidi-toggle-all-btn');
-      if (bToggle) bToggle.addEventListener('click', ev => { ev.stopPropagation(); state.bidiShowAll = !state.bidiShowAll; renderPillarsDeepSection(entries); });
+      if (bToggle) bToggle.addEventListener('click', ev => { ev.stopPropagation(); state.bidiShowAll = !state.bidiShowAll; renderPillarsDeepSection(latestEntries); });
       const qSel = document.getElementById('bidi-quartet-select');
-      if (qSel) qSel.addEventListener('change', () => { state.bidiQuartetRunId = qSel.value; renderPillarsDeepSection(entries); });
+      if (qSel) {
+        qSel.addEventListener('mousedown', ev => ev.stopPropagation());
+        qSel.addEventListener('click', ev => ev.stopPropagation());
+        qSel.addEventListener('change', () => { state.bidiQuartetRunId = qSel.value; renderPillarsDeepSection(latestEntries); });
+      }
     }
 
     function renderOneShotShowcase(scopedRuns) {
@@ -2986,17 +3955,33 @@ public static partial class ComparisonHtmlWriter
       const osQ = state.osRunSearch.trim().toLowerCase();
       const runs = !osQ ? allOsRuns : allOsRuns.filter(r => `${r.modelFamily} ${r.quant} ${r.backend} ${r.effectiveReasoningLevel}`.toLowerCase().includes(osQ));
       const list = runs.length ? runs : allOsRuns;
-      if (!state.oneShotRunId || !list.some(r => r.recordId === state.oneShotRunId)) {
+      if (!state.oneShotRunId || !allOsRuns.some(r => r.recordId === state.oneShotRunId)) {
         state.oneShotRunId = list[0].recordId;
       }
-      const runA = list.find(r => r.recordId === state.oneShotRunId) || list[0];
+      if (state.oneShotCompareId === state.oneShotRunId || (state.oneShotCompareId && !allOsRuns.some(r => r.recordId === state.oneShotCompareId))) {
+        state.oneShotCompareId = '';
+      }
+      const runA = allOsRuns.find(r => r.recordId === state.oneShotRunId) || list[0];
       const runB = state.oneShotCompareId ? allOsRuns.find(r => r.recordId === state.oneShotCompareId) : null;
 
-      const optA = list.map(r => {
+      const listA = list.some(r => r.recordId === runA.recordId) ? list : [runA, ...list];
+      const baseCounts = new Map();
+      allOsRuns.forEach(r => {
+        const k = `${r.modelFamily} (${r.quant}) · ${r.backend} [${r.effectiveReasoningLevel}]`;
+        baseCounts.set(k, (baseCounts.get(k) || 0) + 1);
+      });
+      const osLabel = r => {
+        const k = `${r.modelFamily} (${r.quant}) · ${r.backend} [${r.effectiveReasoningLevel}]`;
+        return baseCounts.get(k) > 1 ? `${k} · ${fmtRunShortTime(r)}` : k;
+      };
+
+      const optA = listA.map(r => {
         const eff = effectiveOneShotForRun(r);
-        return `<option value="${esc(r.recordId)}"${r.recordId === runA.recordId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} [${esc(r.effectiveReasoningLevel)}] — ${fmtPct(eff.score)} (${eff.reviewed}/${eff.total} ★)</option>`;
+        return `<option value="${esc(r.recordId)}"${r.recordId === runA.recordId ? ' selected' : ''}>${esc(osLabel(r))} — ${fmtPct(eff.score)} (${eff.reviewed}/${eff.total} ★)</option>`;
       }).join('');
-      const optB = `<option value="">Kein Side-by-Side Vergleich</option>` + list.filter(r => r.recordId !== runA.recordId).map(r => `<option value="${esc(r.recordId)}"${runB && r.recordId === runB.recordId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} [${esc(r.effectiveReasoningLevel)}]</option>`).join('');
+      const listB = list.filter(r => r.recordId !== runA.recordId);
+      if (runB && !listB.some(r => r.recordId === runB.recordId)) listB.unshift(runB);
+      const optB = `<option value="">Kein Side-by-Side Vergleich</option>` + listB.map(r => `<option value="${esc(r.recordId)}"${runB && r.recordId === runB.recordId ? ' selected' : ''}>${esc(osLabel(r))}</option>`).join('');
 
       const osSearchField = allOsRuns.length > 10
         ? `<div class="control-field" style="min-width:170px;flex:0.45;"><label for="os-run-search">Läufe filtern (${list.length}/${allOsRuns.length})</label><input type="search" id="os-run-search" placeholder="Modell / Backend..." value="${esc(state.osRunSearch)}" /></div>`
@@ -3019,12 +4004,19 @@ public static partial class ComparisonHtmlWriter
       if (osSearchEl) osSearchEl.addEventListener('input', e => {
         const pos = e.target.selectionStart ?? e.target.value.length;
         state.osRunSearch = e.target.value;
-        renderOneShotShowcase(scopedRuns);
+        renderOneShotShowcase(latestScopedRuns);
         const nxt = document.getElementById('os-run-search');
         if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
       });
-      document.getElementById('os-run-a').addEventListener('change', e => { state.oneShotRunId = e.target.value; renderOneShotShowcase(scopedRuns); });
-      document.getElementById('os-run-b').addEventListener('change', e => { state.oneShotCompareId = e.target.value; renderOneShotShowcase(scopedRuns); });
+      document.getElementById('os-run-a').addEventListener('change', e => {
+        state.oneShotRunId = e.target.value;
+        if (state.oneShotCompareId === state.oneShotRunId) state.oneShotCompareId = '';
+        renderOneShotShowcase(latestScopedRuns);
+      });
+      document.getElementById('os-run-b').addEventListener('change', e => {
+        state.oneShotCompareId = e.target.value;
+        renderOneShotShowcase(latestScopedRuns);
+      });
       document.getElementById('export-draft-reviews-btn').addEventListener('click', () => {
         const drafts = loadDrafts()[runA.recordId] || {};
         const merged = { ...(runA.oneShotDiagnostics && runA.oneShotDiagnostics.manualReviews ? runA.oneShotDiagnostics.manualReviews : {}), ...drafts };
@@ -3078,10 +4070,10 @@ public static partial class ComparisonHtmlWriter
                 <span class="badge badge-sweet mono">${fmtPct(rev.overallScoreBps)}</span>
               </div>
               <div class="os-dim-grid">
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Optik &amp; Design (0–10)</strong><br/>Sieht das Ergebnis ansprechend, modern und stimmig aus — oder billig/kaputt?">Optik<br/><strong>${rev.visualDesignScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Funktion &amp; Spielbarkeit (0–10)</strong><br/>Funktioniert alles flüssig beim Klicken/Spielen ohne Hänger oder Bugs?">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Kreativität &amp; Ideen (0–10)</strong><br/>Originelle Details, Humor, liebevolle Gestaltung statt Standard-Schablone?">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Prompt-Treue (0–10)</strong><br/>Wurden wirklich alle gewünschten Features aus der Aufgabenstellung umgesetzt?">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Optik &amp; Design (0–10)</strong><br/>Sieht das Ergebnis ansprechend, modern und stimmig aus?">Optik<br/><strong>${rev.visualDesignScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Funktion &amp; Spielbarkeit (0–10)</strong><br/>Funktioniert alles flüssig ohne Hänger oder Bugs?">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Kreativität &amp; Ideen (0–10)</strong><br/>Originelle Details, Humor und liebevolle Gestaltung?">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Prompt-Treue (0–10)</strong><br/>Wurden alle gewünschten Features umgesetzt?">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
               </div>
               ${rev.notes ? `<div style="margin-top:6px;color:var(--text-muted)">„${esc(rev.notes)}“</div>` : ''}
             </div>`
@@ -3093,10 +4085,10 @@ public static partial class ComparisonHtmlWriter
           actionBtns.push(`<button type="button" class="btn btn-sm btn-primary os-play-btn" data-task="${esc(cat.id)}" data-title="${esc(cat.title)}" data-url-a="${esc(entryUrlA)}" data-url-b="${esc(entryUrlB)}">▶ Live testen ${entryUrlB ? '(A vs B)' : '(Modal)'}</button>`);
           actionBtns.push(`<a class="btn btn-sm" href="${esc(entryUrlA)}" target="_blank" rel="noopener">↗ Neuer Tab</a>`);
           if (isFileMultiFile) {
-            actionBtns.push(`<span class="badge badge-warn" data-tip-custom="<strong>ES-Module CORS-Hinweis (file:)</strong><br/>Dieses Projekt nutzt ES6-Module. Beim direkten Öffnen über <code>file:</code> blockieren Browser Modul-Imports per CORS.<br/>Bitte über <strong>One-Shot Studio ★</strong> in der PandaBench-App (lokaler HTTP-Server) oder über <code>start_pandalight_server.bat</code> im Run-Ordner starten.">⚠ HTTP/Server-Start nötig</span>`);
+            actionBtns.push(`<span class="badge badge-warn" data-tip-custom="<strong>ES-Module CORS-Hinweis (file:)</strong><br/>Dieses Projekt nutzt ES6-Module. Beim Öffnen über <code>file:</code> blockieren Browser Modul-Imports per CORS.<br/>Bitte über <strong>One-Shot Studio ★</strong> in der PandaBench-App oder <code>start_pandalight_server.bat</code> starten.">⚠ HTTP-Start nötig</span>`);
           }
         } else if (!isHtml && art && art.relativeEntryPath && relRootA) {
-          actionBtns.push(`<span class="pill-badge mono" style="font-size:0.71rem" data-tip-custom="${esc(`<strong>Natives C++20 Executable</strong><br/>In der Desktop-App unter „One-Shot Studio &amp; Bewertung“ direkt per 1-Klick starten.<br/>Relativer Pfad: ${relRootA}/${art.relativeEntryPath}`)}">🎮 skategame.exe bereit (Start in App)</span>`);
+          actionBtns.push(`<span class="pill-badge mono" style="font-size:0.71rem" data-tip-custom="${esc(`<strong>Natives C++20 Executable</strong><br/>In der Desktop-App direkt per 1-Klick startbar.<br/>Relativer Pfad: ${relRootA}/${art.relativeEntryPath}`)}">🎮 skategame.exe bereit (Start in App)</span>`);
         } else if (!isHtml && art && art.relativeSourcePath && relRootA) {
           actionBtns.push(`<a class="btn btn-sm" href="${esc(`${relRootA}/${art.relativeSourcePath}`)}" target="_blank" rel="noopener">📄 skategame.cpp</a>`);
         }
@@ -3127,7 +4119,7 @@ public static partial class ComparisonHtmlWriter
                     <label>Kreativität (0–10): <input type="number" min="0" max="10" value="${c0}" class="df-c" style="width:55px;padding:3px" /></label>
                     <label>Treue (0–10): <input type="number" min="0" max="10" value="${p0}" class="df-p" style="width:55px;padding:3px" /></label>
                   </div>
-                  <input type="text" placeholder="Notiz / Kritik (z. B. Optik top, Physik hängt)..." value="${esc(rev ? rev.notes : '')}" class="df-n" style="padding:5px;font-size:0.76rem" />
+                  <input type="text" placeholder="Notiz / Kritik..." value="${esc(rev ? rev.notes : '')}" class="df-n" style="padding:5px;font-size:0.76rem" />
                   <button type="button" class="btn btn-sm btn-accent df-save" data-task="${esc(cat.id)}">✓ Entwurf übernehmen</button>
                 </div>
               </details>
@@ -3247,7 +4239,6 @@ public static partial class ComparisonHtmlWriter
         });
       }
 
-      // Holm-Bonferroni
       const idxOrder = rawPillars.map((p, i) => ({ i, p: p.exactSignPValueBps })).sort((a, b) => a.p - b.p);
       let prevAdj = 0;
       idxOrder.forEach((item, rank) => {
@@ -3286,6 +4277,7 @@ public static partial class ComparisonHtmlWriter
       const el = document.getElementById('paired-section-container');
       if (scopedRuns.length < 2) {
         el.innerHTML = '<div class="empty-state">Mindestens 2 Runs im aktuellen Scope erforderlich für paarweise Lean-4-Statistik.</div>';
+        ENLARGE_SPECS.delete('pair-butterfly');
         return;
       }
 
@@ -3298,10 +4290,19 @@ public static partial class ComparisonHtmlWriter
         state.pairRecordB = (pool.find(r => r.recordId !== state.pairRecordA) || scopedRuns.find(r => r.recordId !== state.pairRecordA) || scopedRuns[0]).recordId;
       }
 
+      const baseCounts = new Map();
+      scopedRuns.forEach(r => {
+        const k = `${r.modelFamily} (${r.quant}) · ${r.backend} · ${r.kvCacheKey} [${r.effectiveReasoningLevel}]`;
+        baseCounts.set(k, (baseCounts.get(k) || 0) + 1);
+      });
       const optsFor = selId => {
         const hasSel = pool.some(r => r.recordId === selId);
         const list = hasSel ? pool : [scopedRuns.find(r => r.recordId === selId), ...pool].filter(Boolean);
-        return list.map(r => `<option value="${esc(r.recordId)}"${r.recordId === selId ? ' selected' : ''}>${esc(r.modelFamily)} (${esc(r.quant)}) · ${esc(r.backend)} · ${esc(r.kvCacheKey)} [${esc(r.effectiveReasoningLevel)}] (${fmtPct(effectiveCompositesForRun(r).harmonic)})</option>`).join('');
+        return list.map(r => {
+          const base = `${r.modelFamily} (${r.quant}) · ${r.backend} · ${r.kvCacheKey} [${r.effectiveReasoningLevel}]`;
+          const stamp = baseCounts.get(base) > 1 ? ` · ${fmtRunShortTime(r)}` : '';
+          return `<option value="${esc(r.recordId)}"${r.recordId === selId ? ' selected' : ''}>${esc(base)}${esc(stamp)} (${fmtPct(effectiveCompositesForRun(r).harmonic)})</option>`;
+        }).join('');
       };
 
       const curA = scopedRuns.find(r => r.recordId === state.pairRecordA) || scopedRuns[0];
@@ -3318,7 +4319,7 @@ public static partial class ComparisonHtmlWriter
       el.innerHTML = `
         <div class="pair-selectors">
           ${pairSearchField}
-          <div class="control-field"><label for="pair-run-a">Konfiguration A (Links/Rechts +)</label><select id="pair-run-a">${optsFor(state.pairRecordA)}</select></div>
+          <div class="control-field"><label for="pair-run-a">Konfiguration A (+)</label><select id="pair-run-a">${optsFor(state.pairRecordA)}</select></div>
           <div class="control-field"><label for="pair-run-b">Konfiguration B (Baseline −)</label><select id="pair-run-b">${optsFor(state.pairRecordB)}</select></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn" id="pair-swap-btn">⇄ A ↔ B</button>
@@ -3331,57 +4332,115 @@ public static partial class ComparisonHtmlWriter
       if (pSearchEl) pSearchEl.addEventListener('input', e => {
         const pos = e.target.selectionStart ?? e.target.value.length;
         state.pairRunSearch = e.target.value;
-        renderPairedSection(scopedRuns);
+        renderPairedSection(latestScopedRuns);
         const nxt = document.getElementById('pair-run-search');
         if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch {} }
       });
-      document.getElementById('pair-run-a').addEventListener('change', e => { state.pairRecordA = e.target.value; renderPairedSection(scopedRuns); });
-      document.getElementById('pair-run-b').addEventListener('change', e => { state.pairRecordB = e.target.value; renderPairedSection(scopedRuns); });
-      document.getElementById('pair-swap-btn').addEventListener('click', () => { [state.pairRecordA, state.pairRecordB] = [state.pairRecordB, state.pairRecordA]; renderPairedSection(scopedRuns); });
+      document.getElementById('pair-run-a').addEventListener('change', e => {
+        const nextA = e.target.value;
+        if (nextA === state.pairRecordB) state.pairRecordB = state.pairRecordA;
+        state.pairRecordA = nextA;
+        renderPairedSection(latestScopedRuns);
+      });
+      document.getElementById('pair-run-b').addEventListener('change', e => {
+        const nextB = e.target.value;
+        if (nextB === state.pairRecordA) state.pairRecordA = state.pairRecordB;
+        state.pairRecordB = nextB;
+        renderPairedSection(latestScopedRuns);
+      });
+      document.getElementById('pair-swap-btn').addEventListener('click', () => { [state.pairRecordA, state.pairRecordB] = [state.pairRecordB, state.pairRecordA]; renderPairedSection(latestScopedRuns); });
       const pBackBtn = document.getElementById('pair-backend-btn');
-      if (pBackBtn && otherBackendMatch) pBackBtn.addEventListener('click', () => { state.pairRecordB = otherBackendMatch.recordId; renderPairedSection(scopedRuns); });
+      if (pBackBtn && otherBackendMatch) pBackBtn.addEventListener('click', () => { state.pairRecordB = otherBackendMatch.recordId; renderPairedSection(latestScopedRuns); });
 
       const recA = scopedRuns.find(r => r.recordId === state.pairRecordA) || scopedRuns[0];
       const recB = scopedRuns.find(r => r.recordId === state.pairRecordB) || scopedRuns[1];
       const p = computeDynamicPair(recA, recB);
 
-      // Diverging Butterfly SVG Chart
       const pcs = p.pillarComparisons || [];
-      const bw = 660, padL = 140, padR = 64, labelGap = 58, padT = 22, padB = 26, rowH = 38;
-      const bh = padT + Math.max(1, pcs.length) * rowH + padB;
-      const halfW = (bw - padL - padR - labelGap * 2) / 2;
-      const midX = padL + labelGap + halfW;
-      const maxAbs = Math.max(1500, ...pcs.map(x => Math.abs(x.meanDiffBps)));
-      let bSvg = `<svg viewBox="0 0 ${bw} ${bh}" width="100%" style="max-width:${bw}px;height:auto;">`;
-      bSvg += `<line x1="${midX}" y1="${padT - 6}" x2="${midX}" y2="${bh - padB}" stroke="var(--border-strong)" stroke-width="1.5" />`;
-      bSvg += `<text x="${midX - 8}" y="14" fill="var(--rose-text)" font-size="10" text-anchor="end">← B besser</text>`;
-      bSvg += `<text x="${midX + 8}" y="14" fill="var(--green-text)" font-size="10" text-anchor="start">A besser →</text>`;
+      const renderButterflyCard = (box, isModal) => {
+        if (!isModal) {
+          box.className = 'chart-box expandable';
+          box.dataset.helpTopic = 'chart_butterfly';
+          box.dataset.enlargeKey = 'pair-butterfly';
+        }
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="chart-actions"><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span>${expandBtn('Butterfly vergrößern')}</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>`;
+        box.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = X-Zoom · Ziehen = Pan')}`;
 
-      pcs.forEach((pc, idx) => {
-        const y = padT + idx * rowH + 6;
-        const barW = (Math.abs(pc.meanDiffBps) / maxAbs) * halfW;
-        const isPos = pc.meanDiffBps >= 0;
-        const bx = isPos ? midX : midX - barW;
-        const fill = isPos ? 'var(--green)' : 'var(--rose)';
-        const sig = pc.holmAdjustedPValueBps <= 500 ? ' ★' : '';
-        const absDiffPp = Math.abs(pc.meanDiffBps) / 100;
-        const relHint = pc.holmAdjustedPValueBps <= 500
-          ? '★ Statistisch belastbarer Unterschied (kein Rauschen)'
-          : (absDiffPp < 2.5 ? 'Unter 2,5 pp — praktisch Gleichstand / Messrauschen' : 'Optischer Trend, aber bei dieser Aufgabenzahl statistisch noch nicht gesichert (Holm p > 0.05)');
-        const tip = esc(`<strong>${esc(pc.displayName)}</strong><br/>A: ${fmtPct(pc.meanScoreABps)} vs B: ${fmtPct(pc.meanScoreBBps)}<br/>Diff: ${(pc.meanDiffBps >= 0 ? '+' : '') + (pc.meanDiffBps/100).toFixed(2)} pp<br/>Holm p: ${(pc.holmAdjustedPValueBps/10000).toFixed(4)} · Cliff's δ: ${(pc.cliffsDeltaBps/10000).toFixed(3)}<br/><b>Einordnung:</b> ${relHint}`);
-        bSvg += `<text x="${padL - 8}" y="${y + 15}" fill="var(--text)" font-size="10.8" font-weight="600" text-anchor="end">${esc(pc.displayName)}${sig}</text>`;
-        bSvg += `<rect x="${bx.toFixed(1)}" y="${y}" width="${Math.max(2, barW).toFixed(1)}" height="18" rx="3" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
-        const lx = isPos ? bx + Math.max(2, barW) + 6 : bx - 6;
-        const anchor = isPos ? 'start' : 'end';
-        bSvg += `<text x="${lx.toFixed(1)}" y="${y + 13}" fill="var(--text-muted)" font-size="10" class="mono" text-anchor="${anchor}">${(pc.meanDiffBps >= 0 ? '+' : '') + (pc.meanDiffBps / 100).toFixed(1)} pp</text>`;
-      });
-      bSvg += '</svg>';
+        const bw = 640, padL = 148, padR = 26, padT = 22, padB = 28, rowH = 38;
+        const bh = padT + Math.max(1, pcs.length) * rowH + padB;
+        const plotW = bw - padL - padR, plotH = bh - padT - padB;
+        const maxAbsPp = Math.max(16, Math.ceil(Math.max(...pcs.map(x => Math.abs(x.meanDiffBps) / 100), 10) * 1.25));
+        const spec = {
+          stateKey: 'pairButterfly',
+          width: bw, height: bh, padL, padR, padT, padB,
+          zoomAxes: 'x',
+          baseDomain: { xMin: -maxAbsPp, xMax: maxAbsPp },
+          maxZoom: 16,
+          formatReadout: (view, sc) => sc > 1.02 ? `${fmtAxisNum(view.xMin, 1)} bis ${fmtAxisNum(view.xMax, 1)} pp · ${Math.round(sc * 100)}%` : 'Mausrad = X-Zoom · Ziehen = Pan',
+          renderSvg: (view, clipId) => {
+            const spanX = Math.max(1e-6, view.xMax - view.xMin);
+            const xForPp = pp => padL + ((pp - view.xMin) / spanX) * plotW;
+            const ticks = computeNiceTicks(view.xMin, view.xMax, 6);
+            const midX = xForPp(0);
 
-      // Heatmap
+            let svg = `<svg viewBox="0 0 ${bw} ${bh}" width="100%" style="max-width:${bw}px;height:auto;">`;
+            svg += `<defs><clipPath id="${clipId}"><rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" /></clipPath></defs>`;
+            svg += `<g clip-path="url(#${clipId})">`;
+            ticks.minor.forEach(v => svg += `<line x1="${xForPp(v).toFixed(1)}" y1="${padT}" x2="${xForPp(v).toFixed(1)}" y2="${bh - padB}" stroke="var(--grid-line-minor)" stroke-dasharray="2,3" />`);
+            ticks.major.forEach(v => svg += `<line x1="${xForPp(v).toFixed(1)}" y1="${padT}" x2="${xForPp(v).toFixed(1)}" y2="${bh - padB}" stroke="var(--grid-line)" />`);
+            svg += `<line x1="${midX.toFixed(1)}" y1="${padT}" x2="${midX.toFixed(1)}" y2="${bh - padB}" stroke="var(--border-strong)" stroke-width="1.5" />`;
+
+            pcs.forEach((pc, idx) => {
+              const y = padT + idx * rowH + 6;
+              const diffPp = pc.meanDiffBps / 100;
+              const xVal = xForPp(diffPp);
+              const isPos = diffPp >= 0;
+              const bx = Math.min(midX, xVal);
+              const barW = Math.max(2, Math.abs(xVal - midX));
+              const fill = isPos ? 'var(--green)' : 'var(--rose)';
+              const sig = pc.holmAdjustedPValueBps <= 500 ? ' ★' : '';
+              const absDiffPp = Math.abs(diffPp);
+              const relHint = pc.holmAdjustedPValueBps <= 500
+                ? '★ Statistisch belastbarer Unterschied (kein Rauschen)'
+                : (absDiffPp < 2.5 ? 'Unter 2,5 pp — praktisch Gleichstand / Messrauschen' : 'Optischer Trend, aber statistisch noch nicht gesichert (Holm p > 0.05)');
+              const tip = esc(`<strong>${esc(pc.displayName)}${sig}</strong><br/>A: ${fmtPct(pc.meanScoreABps)} vs B: ${fmtPct(pc.meanScoreBBps)}<br/>Diff: ${(diffPp >= 0 ? '+' : '') + diffPp.toFixed(2)} pp<br/>Holm p: ${(pc.holmAdjustedPValueBps / 10000).toFixed(4)} · Cliff's δ: ${(pc.cliffsDeltaBps / 10000).toFixed(3)}<br/><b>Einordnung:</b> ${relHint}`);
+              svg += `<rect x="${bx.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="18" rx="3" fill="${fill}" data-tip-custom="${tip}" style="cursor:help" />`;
+              const lx = isPos ? bx + barW + 6 : bx - 6;
+              const anchor = isPos ? 'start' : 'end';
+              svg += `<text x="${lx.toFixed(1)}" y="${y + 13}" fill="var(--text-muted)" font-size="10" class="mono" text-anchor="${anchor}">${(diffPp >= 0 ? '+' : '') + diffPp.toFixed(1)} pp</text>`;
+            });
+            svg += '</g>';
+
+            svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${bh - padB}" stroke="var(--border-strong)" />`;
+            svg += `<line x1="${padL}" y1="${bh - padB}" x2="${bw - padR}" y2="${bh - padB}" stroke="var(--border-strong)" />`;
+            if (midX >= padL + 35 && midX <= padL + plotW - 35) {
+              svg += `<text x="${(midX - 8).toFixed(1)}" y="14" fill="var(--rose-text)" font-size="9.8" text-anchor="end">← B besser</text>`;
+              svg += `<text x="${(midX + 8).toFixed(1)}" y="14" fill="var(--green-text)" font-size="9.8" text-anchor="start">A besser →</text>`;
+            }
+            ticks.major.forEach(v => {
+              const x = xForPp(v);
+              svg += `<line x1="${x.toFixed(1)}" y1="${bh - padB}" x2="${x.toFixed(1)}" y2="${bh - padB + 4}" stroke="var(--border-strong)" />`;
+              svg += `<text x="${x.toFixed(1)}" y="${bh - 9}" fill="var(--text-dim)" font-size="9.8" text-anchor="middle">${v > 0 ? '+' : ''}${fmtAxisNum(v, ticks.step)}</text>`;
+            });
+            pcs.forEach((pc, idx) => {
+              const y = padT + idx * rowH + 6;
+              const sig = pc.holmAdjustedPValueBps <= 500 ? ' ★' : '';
+              svg += `<text x="${padL - 8}" y="${y + 13}" fill="var(--text)" font-size="10.6" font-weight="600" text-anchor="end">${esc(pc.displayName)}${sig}</text>`;
+            });
+            svg += '</svg>';
+            return svg;
+          }
+        };
+        mountInnerZoomChart(box.querySelector('.xy-zoom-stage'), spec, {
+          wheelAlwaysZooms: isModal,
+          chartKey: (isModal ? 'modal-' : '') + 'pairButterfly'
+        });
+      };
+
       const hmGroups = PILLAR_META.map(pm => {
         const items = (p.itemDiffs || []).filter(d => d.pillarId.toLowerCase() === pm.id);
         if (!items.length) return '';
-        const cells = items.map((it, idx) => {
+        const cells = items.map(it => {
           const bg = it.diffBps > 0 ? 'rgba(16,185,129,0.75)' : (it.diffBps < 0 ? 'rgba(244,63,94,0.78)' : (it.scoreABps >= 8500 ? 'rgba(56,189,248,0.28)' : 'rgba(148,163,184,0.22)'));
           const fg = it.diffBps !== 0 ? '#ffffff' : 'var(--text)';
           const sym = it.diffBps > 0 ? '+' : (it.diffBps < 0 ? '−' : '·');
@@ -3409,10 +4468,10 @@ public static partial class ComparisonHtmlWriter
       const plainSummary = p.sharedExecutedItems === 0
         ? 'Keine gemeinsamen Aufgaben vorhanden — daher kein fairer Direktvergleich möglich.'
         : (p.exactSignPValueBps <= 500
-          ? `✅ <strong>Klartext:</strong> ${leader} ist hier um <strong>${absOverallPp.toFixed(1)} Prozentpunkte</strong> besser — und der Vorteil ist statistisch abgesichert (p=${(p.exactSignPValueBps/10000).toFixed(4)}, kein bloßes Rauschen).`
+          ? `✅ <strong>Klartext:</strong> ${leader} ist hier um <strong>${absOverallPp.toFixed(1)} Prozentpunkte</strong> besser — und der Vorteil ist statistisch abgesichert (p=${(p.exactSignPValueBps / 10000).toFixed(4)}, kein bloßes Rauschen).`
           : (absOverallPp < 2.0
-            ? `⚖️ <strong>Klartext:</strong> Nur ${absOverallPp.toFixed(1)} Prozentpunkte Unterschied (p=${(p.exactSignPValueBps/10000).toFixed(4)}) — das liegt voll im normalen Messrauschen. Im Alltag sind beide praktisch gleich stark.`
-            : `🔍 <strong>Klartext:</strong> ${leader} liegt zwar um ${absOverallPp.toFixed(1)} Prozentpunkte vorne, aber der Vorzeichentest (p=${(p.exactSignPValueBps/10000).toFixed(4)}, Bilanz ${p.winsA} vs. ${p.winsB}) ist noch nicht sicher unter 0.05 — schau in die Heatmap rechts, ob einzelne große Ausreißer den Schnitt ziehen.`));
+            ? `⚖️ <strong>Klartext:</strong> Nur ${absOverallPp.toFixed(1)} Prozentpunkte Unterschied (p=${(p.exactSignPValueBps / 10000).toFixed(4)}) — das liegt voll im normalen Messrauschen. Im Alltag sind beide praktisch gleich stark.`
+            : `🔍 <strong>Klartext:</strong> ${leader} liegt zwar um ${absOverallPp.toFixed(1)} Prozentpunkte vorne, aber der Vorzeichentest (p=${(p.exactSignPValueBps / 10000).toFixed(4)}, Bilanz ${p.winsA} vs. ${p.winsB}) ist noch nicht sicher unter 0.05 — schau in die Heatmap rechts.`));
 
       document.getElementById('pair-detail').innerHTML = `
         <div class="verdict-box">
@@ -3424,8 +4483,8 @@ public static partial class ComparisonHtmlWriter
           <div style="color:var(--text-muted);margin-top:6px;font-size:0.78rem;">Gemeinsame Aufgaben: ${p.sharedExecutedItems} · Ausgeschlossen (Ctx-Skip): ${p.excludedContextSkippedItems} · Bilanz A/B/Gleich: ${p.winsA}/${p.winsB}/${p.ties} · Think-Tok A vs B: ${p.meanThinkingTokensA} vs ${p.meanThinkingTokensB} (${p.meanThinkingTokensDiff >= 0 ? '+' : ''}${p.meanThinkingTokensDiff})</div>
         </div>
         <div class="chart-grid-2" style="margin-bottom:12px;">
-          <div class="chart-box expandable" data-help-topic="chart_butterfly"><div class="chart-title"><span class="chart-title-left">Säulen-Delta Butterfly-Diagramm (A − B) ${helpBtn('chart_butterfly')}</span><span class="chart-actions"><span class="badge" data-tip="holm_p" style="cursor:pointer">★ = p_Holm ≤ 0.05</span>${expandBtn('Butterfly vergrößern')}</span></div><p class="chart-sub">Grün rechts = A besser · Rot links = B besser · Kurze Balken (< 2–3 pp) sind meist Rauschen.</p>${wrapXyZoom(bSvg)}</div>
-          <div class="chart-box expandable" data-help-topic="chart_heatmap"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="chart-actions"><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span>${expandBtn('Heatmap vergrößern')}</span></div><p class="chart-sub">Jedes Kästchen ist 1 einzelne Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
+          <div id="pair-butterfly-box"></div>
+          <div class="chart-box expandable" data-help-topic="chart_heatmap"><div class="chart-title"><span class="chart-title-left">Item-Level Diff-Heatmap (+ = A gewinnt · − = B gewinnt) ${helpBtn('chart_heatmap')}</span><span class="chart-actions"><span class="badge" data-tip="shared_items" style="cursor:pointer">${p.sharedExecutedItems} Items</span>${expandBtn('Heatmap vergrößern')}</span></div><p class="chart-sub">Jedes Kästchen ist 1 Aufgabe — hovern zeigt Score A vs. B und Denkzeit.</p><div style="margin-top:6px">${hmGroups || '<div class="empty-state">Keine Item-Diffs im Archiv-Bundle enthalten.</div>'}</div></div>
         </div>
         <div class="chart-box expandable" data-help-topic="verdict_explain">
           <div class="chart-title"><span class="chart-title-left">Paarvergleich Statistik-Tabelle (A vs. B je Säule) ${helpBtn('verdict_explain')}</span><span class="chart-actions">${expandBtn('Paarvergleich-Tabelle vergrößern')}</span></div>
@@ -3436,7 +4495,15 @@ public static partial class ComparisonHtmlWriter
             </table>
           </div>
         </div>`;
-      initZoomPanIn(document.getElementById('pair-detail'));
+
+      const bfBox = document.getElementById('pair-butterfly-box');
+      renderButterflyCard(bfBox, false);
+      ENLARGE_SPECS.set('pair-butterfly', {
+        title: 'Säulen-Delta Butterfly-Diagramm (A − B)',
+        sub: 'Mausrad = X-Zoom · Säulennamen links bleiben fixiert & pp-Skala aktualisiert sich',
+        helpTopic: 'chart_butterfly',
+        render: target => renderButterflyCard(target, true)
+      });
     }
 
     // Preview Modal Logic
@@ -3625,205 +4692,381 @@ public static partial class ComparisonHtmlWriter
       }
     });
 
-    // Interactive SVG X-Y Zoom & Pan Engine (with direct wheel zoom, drag-pan & auto-appearing Reset button)
-    let suppressNextEnlargeUntil = 0;
-    let lastWindowScrollAt = 0;
+    // True Inner Plot-Area Zoom & Pan Engine (axes stay fixed while inner grid & axis numbers update live)
     window.addEventListener('scroll', () => { lastWindowScrollAt = Date.now(); }, { passive: true });
 
-    function initZoomPanIn(rootEl, opts = {}) {
-      if (!rootEl) return;
-      const wheelAlwaysZooms = Boolean(opts.wheelAlwaysZooms);
-      rootEl.querySelectorAll('.xy-zoom-stage').forEach(stage => {
-        if (stage.dataset.zpBound === '1') return;
-        const svg = stage.querySelector('svg');
-        if (!svg) return;
-        const vbAttr = (svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
-        if (vbAttr.length !== 4 || vbAttr.some(n => !Number.isFinite(n))) return;
-        stage.dataset.zpBound = '1';
-
-        const orig = { x: vbAttr[0], y: vbAttr[1], w: vbAttr[2], h: vbAttr[3] };
-        svg.dataset.origViewBox = `${orig.x} ${orig.y} ${orig.w} ${orig.h}`;
-        const cur = { x: orig.x, y: orig.y, w: orig.w, h: orig.h };
-        const resetBtn = stage.querySelector('.xy-reset-btn');
-        const MIN_SCALE = 1.0;
-        const MAX_SCALE = 8.0;
-
-        // Remember original marker radii & point-label font sizes so zooming in separates dense clusters
-        const circles = [...svg.querySelectorAll('circle')];
-        circles.forEach(c => {
-          if (!c.dataset.origR) c.dataset.origR = c.getAttribute('r') || '4.5';
-        });
-        const pointLabels = [...svg.querySelectorAll('text[data-zp-lbl="1"]')];
-        pointLabels.forEach(t => {
-          if (!t.dataset.origFs) t.dataset.origFs = t.getAttribute('font-size') || '10';
-        });
-
-        function currentScale() { return orig.w / cur.w; }
-        function clientToFrac(clientX, clientY) {
-          const ctm = svg.getScreenCTM && svg.getScreenCTM();
-          if (ctm && ctm.a > 0 && ctm.d > 0) {
-            const pt = svg.createSVGPoint();
-            pt.x = clientX; pt.y = clientY;
-            const p = pt.matrixTransform(ctm.inverse());
-            return {
-              fx: Math.max(0, Math.min(1, (p.x - cur.x) / cur.w)),
-              fy: Math.max(0, Math.min(1, (p.y - cur.y) / cur.h))
-            };
-          }
-          const rect = svg.getBoundingClientRect();
-          return {
-            fx: rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0.5,
-            fy: rect.height > 0 ? Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)) : 0.5
-          };
-        }
-        function clampViewBox() {
-          cur.w = Math.max(orig.w / MAX_SCALE, Math.min(orig.w / MIN_SCALE, cur.w));
-          cur.h = Math.max(orig.h / MAX_SCALE, Math.min(orig.h / MIN_SCALE, cur.h));
-          const maxX = orig.x + orig.w - cur.w;
-          const maxY = orig.y + orig.h - cur.h;
-          cur.x = Math.max(orig.x, Math.min(maxX, cur.x));
-          cur.y = Math.max(orig.y, Math.min(maxY, cur.y));
-        }
-        function applyViewBox() {
-          clampViewBox();
-          svg.setAttribute('viewBox', `${cur.x.toFixed(2)} ${cur.y.toFixed(2)} ${cur.w.toFixed(2)} ${cur.h.toFixed(2)}`);
-          const sc = currentScale();
-          const zoomed = sc > 1.015;
-          stage.dataset.zoomed = zoomed ? '1' : '0';
-          const rFactor = zoomed ? (1 / Math.pow(sc, 0.58)) : 1;
-          const fsFactor = zoomed ? (1 / Math.pow(sc, 0.52)) : 1;
-          circles.forEach(c => {
-            const baseR = parseFloat(c.dataset.origR || '4.5');
-            if (Number.isFinite(baseR)) c.setAttribute('r', (baseR * rFactor).toFixed(2));
-          });
-          pointLabels.forEach(t => {
-            const baseFs = parseFloat(t.dataset.origFs || '10');
-            if (Number.isFinite(baseFs)) t.setAttribute('font-size', (baseFs * fsFactor).toFixed(2));
-          });
-          if (resetBtn) {
-            resetBtn.textContent = zoomed ? `↺ Reset (${Math.round(sc * 100)}%)` : '↺ Reset';
-          }
-        }
-        function zoomAround(factor, fracX = 0.5, fracY = 0.5) {
-          const oldW = cur.w, oldH = cur.h;
-          const targetScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, currentScale() * factor));
-          cur.w = orig.w / targetScale;
-          cur.h = orig.h / targetScale;
-          cur.x += (oldW - cur.w) * fracX;
-          cur.y += (oldH - cur.h) * fracY;
-          applyViewBox();
-        }
-        function resetZoom() {
-          cur.x = orig.x; cur.y = orig.y; cur.w = orig.w; cur.h = orig.h;
-          applyViewBox();
-        }
-
-        stage.addEventListener('dragstart', ev => ev.preventDefault());
-
-        stage.querySelectorAll('.xy-zbtn').forEach(btn => {
-          btn.addEventListener('click', ev => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            suppressNextEnlargeUntil = Date.now() + 250;
-            const act = btn.dataset.zact;
-            if (act === 'in') zoomAround(1.45, 0.5, 0.5);
-            else if (act === 'out') zoomAround(1 / 1.45, 0.5, 0.5);
-            else if (act === 'reset') resetZoom();
-          });
-        });
-
-        stage.addEventListener('wheel', ev => {
-          const isZoomed = currentScale() > 1.015;
-          const wantsZoomIn = ev.deltaY < 0;
-          const recentlyScrollingPage = (Date.now() - lastWindowScrollAt) < 220;
-          if (!wheelAlwaysZooms && !isZoomed && !ev.ctrlKey && !ev.shiftKey) {
-            // At 100%: wheel-down scrolls the page normally; wheel-up zooms directly into the X-Y diagram!
-            if (!wantsZoomIn || recentlyScrollingPage) return;
-          }
-          ev.preventDefault();
-          ev.stopPropagation();
-          const { fx, fy } = clientToFrac(ev.clientX, ev.clientY);
-          const factor = ev.deltaY < 0 ? 1.28 : (1 / 1.28);
-          zoomAround(factor, fx, fy);
-        }, { passive: false });
-
-        stage.addEventListener('dblclick', ev => {
-          const el = asElement(ev.target);
-          if (el && el.closest('.xy-zoom-bar')) return;
-          ev.preventDefault();
-          ev.stopPropagation();
-          suppressNextEnlargeUntil = Date.now() + 350;
-          const { fx, fy } = clientToFrac(ev.clientX, ev.clientY);
-          if (currentScale() > 1.015) resetZoom();
-          else zoomAround(2.0, fx, fy);
-        });
-
-        let dragging = false, moved = false, startClientX = 0, startClientY = 0, startVx = 0, startVy = 0, startPxPerUnitX = 1, startPxPerUnitY = 1;
-        stage.addEventListener('pointerdown', ev => {
-          const el = asElement(ev.target);
-          if (ev.button !== 0 || (el && el.closest('.xy-zoom-bar'))) return;
-          if (currentScale() <= 1.015) return;
-          ev.preventDefault();
-          dragging = true; moved = false;
-          startClientX = ev.clientX; startClientY = ev.clientY;
-          startVx = cur.x; startVy = cur.y;
-          const ctm0 = svg.getScreenCTM && svg.getScreenCTM();
-          if (ctm0 && ctm0.a > 0 && ctm0.d > 0) {
-            startPxPerUnitX = ctm0.a;
-            startPxPerUnitY = ctm0.d;
-          } else {
-            const rect = svg.getBoundingClientRect();
-            startPxPerUnitX = rect.width > 0 ? (rect.width / cur.w) : 1;
-            startPxPerUnitY = rect.height > 0 ? (rect.height / cur.h) : 1;
-          }
-          stage.classList.add('dragging');
-          tooltip.classList.remove('visible');
-          try { stage.setPointerCapture(ev.pointerId); } catch {}
-        });
-        stage.addEventListener('pointermove', ev => {
-          if (!dragging) return;
-          ev.preventDefault();
-          const dxPx = ev.clientX - startClientX, dyPx = ev.clientY - startClientY;
-          if (Math.hypot(dxPx, dyPx) > 3) moved = true;
-          cur.x = startVx - dxPx / startPxPerUnitX;
-          cur.y = startVy - dyPx / startPxPerUnitY;
-          applyViewBox();
-        });
-        const endDrag = ev => {
-          if (!dragging) return;
-          dragging = false;
-          stage.classList.remove('dragging');
-          try { stage.releasePointerCapture(ev.pointerId); } catch {}
-          suppressNextEnlargeUntil = Date.now() + 350;
-        };
-        stage.addEventListener('pointerup', endDrag);
-        stage.addEventListener('pointercancel', endDrag);
-      });
+    function computeNiceTicks(min, max, targetCount = 5) {
+      const span = max - min;
+      if (!Number.isFinite(span) || span <= 0) return { major: [min], minor: [], step: 1 };
+      const roughStep = span / Math.max(2, targetCount);
+      const pow10 = Math.pow(10, Math.floor(Math.log10(roughStep)));
+      const frac = roughStep / pow10;
+      let niceFrac = 1;
+      if (frac <= 1.15) niceFrac = 1;
+      else if (frac <= 2.2) niceFrac = 2;
+      else if (frac <= 2.8) niceFrac = 2.5;
+      else if (frac <= 5.5) niceFrac = 5;
+      else niceFrac = 10;
+      const step = niceFrac * pow10;
+      const eps = step * 1e-6;
+      const first = Math.ceil((min - eps) / step) * step;
+      const major = [];
+      for (let v = first; v <= max + eps && major.length < 32; v += step) {
+        const clean = Math.abs(v) < eps ? 0 : Number(v.toPrecision(10));
+        if (clean >= min - eps && clean <= max + eps) major.push(clean);
+      }
+      const minor = [];
+      const half = step / 2;
+      const firstMin = Math.ceil((min - eps) / half) * half;
+      for (let v = firstMin; v <= max + eps && minor.length < 64; v += half) {
+        const clean = Math.abs(v) < eps ? 0 : Number(v.toPrecision(10));
+        if (major.some(m => Math.abs(m - clean) < half * 0.1)) continue;
+        if (clean > min + eps && clean < max - eps) minor.push(clean);
+      }
+      return { major, minor, step };
     }
 
-    // SuperCalc-Style Click-to-Enlarge Field Modal
+    function fmtAxisNum(v, step) {
+      if (Math.abs(v) < 1e-9) return '0';
+      if (Math.abs(v - Math.round(v)) < 1e-5) return String(Math.round(v));
+      const s = Math.abs(step || 1);
+      if (s >= 1) return v.toFixed(1).replace(/\.0$/, '');
+      const exp = Math.ceil(-Math.log10(s));
+      const norm = s * Math.pow(10, exp);
+      const dec = Math.min(3, Math.max(1, exp + (Math.abs(norm - 2.5) < 0.08 ? 1 : 0)));
+      return v.toFixed(dec);
+    }
+
+    function fmtCtxLabel(tok) {
+      if (RULER_LABELS[tok]) return RULER_LABELS[tok];
+      const k = tok / 1024;
+      if (Math.abs(k - Math.round(k)) < 0.05) return `${Math.round(k)}k`;
+      return `${k.toFixed(1)}k`;
+    }
+
+    function computeNiceLog2ContextTicks(xMinLog, xMaxLog, plotW) {
+      const spanLog = xMaxLog - xMinLog;
+      if (xMinLog <= 15.05 && xMaxLog >= Math.log2(RULER_TIERS[RULER_TIERS.length - 1]) - 0.05) return RULER_TIERS;
+      const tokMin = Math.pow(2, xMinLog), tokMax = Math.pow(2, xMaxLog);
+      const candidates = [
+        32768, 40960, 49152, 57344, 65536, 81920, 98304, 114688,
+        131072, 163840, 196608, 229376, 262144, 327680, 393216, 430080, 458752, 524288,
+        655360, 786432, 917504, 1048576
+      ];
+      let inRange = candidates.filter(t => t >= tokMin * 0.995 && t <= tokMax * 1.005);
+      if (inRange.length < 2) {
+        const kTicks = computeNiceTicks(tokMin / 1024, tokMax / 1024, 5).major;
+        inRange = kTicks.map(k => Math.round(k * 1024)).filter(t => t >= 1024);
+      }
+      const xPx = t => ((Math.log2(t) - xMinLog) / Math.max(1e-6, spanLog)) * plotW;
+      const out = [];
+      for (const t of inRange) {
+        const px = xPx(t);
+        if (!out.length) { out.push(t); continue; }
+        const prev = out[out.length - 1];
+        if (px - xPx(prev) >= 44) {
+          out.push(t);
+        } else if (RULER_TIERS.includes(t) && !RULER_TIERS.includes(prev)) {
+          out[out.length - 1] = t;
+        }
+      }
+      return out;
+    }
+
+    function hideActiveTooltip() {
+      currentTipTarget = null;
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+    }
+
+    function mountInnerZoomChart(stageEl, spec, opts = {}) {
+      if (!stageEl || !spec) return;
+      const wheelAlwaysZooms = Boolean(opts.wheelAlwaysZooms);
+      const chartKey = opts.chartKey || '';
+      const width = spec.width, height = spec.height;
+      const padL = spec.padL, padR = spec.padR, padT = spec.padT, padB = spec.padB;
+      const plotW = Math.max(1, width - padL - padR);
+      const plotH = Math.max(1, height - padT - padB);
+      const base = spec.baseDomain;
+      const zoomAxes = spec.zoomAxes || 'xy';
+      const maxZoom = spec.maxZoom || 20;
+
+      const makeBaseView = () => zoomAxes === 'radial'
+        ? { rMin: base.rMin, rMax: base.rMax }
+        : (zoomAxes === 'x'
+          ? { xMin: base.xMin, xMax: base.xMax }
+          : { xMin: base.xMin, xMax: base.xMax, yMin: base.yMin, yMax: base.yMax });
+
+      let view = makeBaseView();
+      if (chartKey && ZOOM_VIEW_STATE.has(chartKey)) {
+        const saved = ZOOM_VIEW_STATE.get(chartKey);
+        const sameBase = saved && saved.baseSig === JSON.stringify(base);
+        if (sameBase && saved.view) {
+          view = { ...saved.view };
+        }
+      }
+
+      const svgHost = stageEl.querySelector('.xy-svg-host');
+      const resetBtn = stageEl.querySelector('.xy-reset-btn');
+      const readoutEl = stageEl.querySelector('.xy-zoom-readout');
+      const clipId = `pb-clip-${++clipCounter}`;
+
+      function currentScale() {
+        if (zoomAxes === 'radial') {
+          return (base.rMax - base.rMin) / Math.max(1e-6, view.rMax - view.rMin);
+        }
+        const sx = (base.xMax - base.xMin) / Math.max(1e-9, view.xMax - view.xMin);
+        if (zoomAxes === 'x') return sx;
+        const sy = (base.yMax - base.yMin) / Math.max(1e-9, view.yMax - view.yMin);
+        return Math.max(sx, sy);
+      }
+
+      function saveViewState() {
+        if (!chartKey) return;
+        ZOOM_VIEW_STATE.set(chartKey, { baseSig: JSON.stringify(base), view: { ...view } });
+      }
+
+      function renderView() {
+        if (svgHost) svgHost.innerHTML = spec.renderSvg(view, clipId);
+        const sc = currentScale();
+        const zoomed = sc > 1.015;
+        stageEl.dataset.zoomed = zoomed ? '1' : '0';
+        if (resetBtn) resetBtn.textContent = zoomed ? `↺ Reset (${Math.round(sc * 100)}%)` : '↺ Reset';
+        if (readoutEl) readoutEl.textContent = spec.formatReadout ? spec.formatReadout(view, sc) : (zoomed ? `${Math.round(sc * 100)}%` : 'Mausrad = Zoom');
+        saveViewState();
+      }
+
+      function clientToPlotFrac(clientX, clientY) {
+        const svg = svgHost && svgHost.querySelector('svg');
+        if (!svg) return { fx: 0.5, fy: 0.5 };
+        const ctm = svg.getScreenCTM && svg.getScreenCTM();
+        let px, py;
+        if (ctm && ctm.a > 0 && ctm.d > 0) {
+          const pt = svg.createSVGPoint();
+          pt.x = clientX; pt.y = clientY;
+          const p = pt.matrixTransform(ctm.inverse());
+          px = p.x; py = p.y;
+        } else {
+          const rect = svg.getBoundingClientRect();
+          px = rect.width > 0 ? ((clientX - rect.left) / rect.width) * width : (padL + plotW / 2);
+          py = rect.height > 0 ? ((clientY - rect.top) / rect.height) * height : (padT + plotH / 2);
+        }
+        return {
+          fx: Math.max(0, Math.min(1, (px - padL) / plotW)),
+          fy: Math.max(0, Math.min(1, (py - padT) / plotH))
+        };
+      }
+
+      function zoomAround(factorX, factorY, fx = 0.5, fy = 0.5) {
+        hideActiveTooltip();
+        if (zoomAxes === 'radial') {
+          const factor = factorX !== 1 ? factorX : factorY;
+          const baseSpan = base.rMax - base.rMin;
+          const curSpan = view.rMax - view.rMin;
+          const minSpan = baseSpan / maxZoom;
+          const newSpan = Math.max(minSpan, Math.min(baseSpan, curSpan / factor));
+          view.rMax = base.rMax;
+          view.rMin = base.rMax - newSpan;
+          renderView();
+          return;
+        }
+        if (factorX !== 1) {
+          const baseSpanX = base.xMax - base.xMin;
+          const curSpanX = view.xMax - view.xMin;
+          const minSpanX = baseSpanX / maxZoom;
+          const newSpanX = Math.max(minSpanX, Math.min(baseSpanX, curSpanX / factorX));
+          const anchorX = view.xMin + fx * curSpanX;
+          let nxMin = anchorX - fx * newSpanX;
+          let nxMax = nxMin + newSpanX;
+          if (nxMin < base.xMin) { nxMin = base.xMin; nxMax = nxMin + newSpanX; }
+          if (nxMax > base.xMax) { nxMax = base.xMax; nxMin = nxMax - newSpanX; }
+          view.xMin = Math.max(base.xMin, nxMin);
+          view.xMax = Math.min(base.xMax, nxMax);
+        }
+        if (zoomAxes === 'xy' && factorY !== 1) {
+          const baseSpanY = base.yMax - base.yMin;
+          const curSpanY = view.yMax - view.yMin;
+          const minSpanY = baseSpanY / maxZoom;
+          const newSpanY = Math.max(minSpanY, Math.min(baseSpanY, curSpanY / factorY));
+          const anchorY = view.yMax - fy * curSpanY;
+          let nyMax = anchorY + fy * newSpanY;
+          let nyMin = nyMax - newSpanY;
+          if (nyMin < base.yMin) { nyMin = base.yMin; nyMax = nyMin + newSpanY; }
+          if (nyMax > base.yMax) { nyMax = base.yMax; nyMin = nyMax - newSpanY; }
+          view.yMin = Math.max(base.yMin, nyMin);
+          view.yMax = Math.min(base.yMax, nyMax);
+        }
+        renderView();
+      }
+
+      function resetZoom() {
+        hideActiveTooltip();
+        view = makeBaseView();
+        renderView();
+      }
+
+      renderView();
+
+      if (stageEl.dataset.zpBound === '1') return;
+      stageEl.dataset.zpBound = '1';
+      stageEl.addEventListener('dragstart', ev => ev.preventDefault());
+
+      stageEl.querySelectorAll('.xy-zbtn').forEach(btn => {
+        btn.addEventListener('click', ev => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          suppressNextEnlargeUntil = Date.now() + 250;
+          const act = btn.dataset.zact;
+          if (act === 'in') zoomAround(1.45, 1.45, 0.5, 0.5);
+          else if (act === 'out') zoomAround(1 / 1.45, 1 / 1.45, 0.5, 0.5);
+          else if (act === 'reset') resetZoom();
+        });
+      });
+
+      stageEl.addEventListener('wheel', ev => {
+        const isZoomed = currentScale() > 1.015;
+        const wantsZoomIn = ev.deltaY < 0;
+        const recentlyScrollingPage = (Date.now() - lastWindowScrollAt) < 220;
+        if (!wheelAlwaysZooms && !isZoomed && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+          if (!wantsZoomIn || recentlyScrollingPage) return;
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
+        const { fx, fy } = clientToPlotFrac(ev.clientX, ev.clientY);
+        const f = ev.deltaY < 0 ? 1.28 : (1 / 1.28);
+        const factorX = ev.altKey && zoomAxes === 'xy' ? 1 : f;
+        const factorY = ev.shiftKey && zoomAxes === 'xy' ? 1 : f;
+        zoomAround(factorX, factorY, fx, fy);
+      }, { passive: false });
+
+      stageEl.addEventListener('dblclick', ev => {
+        const el = asElement(ev.target);
+        if (el && el.closest('.xy-zoom-bar')) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressNextEnlargeUntil = Date.now() + 350;
+        const { fx, fy } = clientToPlotFrac(ev.clientX, ev.clientY);
+        if (currentScale() > 1.015) resetZoom();
+        else zoomAround(2.0, 2.0, fx, fy);
+      });
+
+      let dragging = false, moved = false, startClientX = 0, startClientY = 0;
+      let startView = null, pxPerUnitX = 1, pxPerUnitY = 1, rafId = 0;
+
+      stageEl.addEventListener('pointerdown', ev => {
+        if (zoomAxes === 'radial') return;
+        const el = asElement(ev.target);
+        if (ev.button !== 0 || (el && el.closest('.xy-zoom-bar'))) return;
+        if (currentScale() <= 1.015) return;
+        ev.preventDefault();
+        dragging = true;
+        moved = false;
+        startClientX = ev.clientX;
+        startClientY = ev.clientY;
+        startView = { ...view };
+        const svg = svgHost && svgHost.querySelector('svg');
+        const ctm0 = svg && svg.getScreenCTM && svg.getScreenCTM();
+        if (ctm0 && ctm0.a > 0 && ctm0.d > 0) {
+          pxPerUnitX = ctm0.a;
+          pxPerUnitY = ctm0.d;
+        } else {
+          const rect = svg ? svg.getBoundingClientRect() : stageEl.getBoundingClientRect();
+          pxPerUnitX = rect.width > 0 ? (rect.width / width) : 1;
+          pxPerUnitY = rect.height > 0 ? (rect.height / height) : 1;
+        }
+        stageEl.classList.add('dragging');
+        hideActiveTooltip();
+        try { stageEl.setPointerCapture(ev.pointerId); } catch {}
+      });
+
+      stageEl.addEventListener('pointermove', ev => {
+        if (!dragging || !startView) return;
+        ev.preventDefault();
+        const dxPx = ev.clientX - startClientX, dyPx = ev.clientY - startClientY;
+        if (Math.hypot(dxPx, dyPx) > 3) moved = true;
+        const dxSvg = dxPx / pxPerUnitX, dySvg = dyPx / pxPerUnitY;
+        const spanX = startView.xMax - startView.xMin;
+        let nxMin = startView.xMin - (dxSvg / plotW) * spanX;
+        let nxMax = nxMin + spanX;
+        if (nxMin < base.xMin) { nxMin = base.xMin; nxMax = nxMin + spanX; }
+        if (nxMax > base.xMax) { nxMax = base.xMax; nxMin = nxMax - spanX; }
+        view.xMin = Math.max(base.xMin, nxMin);
+        view.xMax = Math.min(base.xMax, nxMax);
+
+        if (zoomAxes === 'xy') {
+          const spanY = startView.yMax - startView.yMin;
+          let nyMin = startView.yMin + (dySvg / plotH) * spanY;
+          let nyMax = nyMin + spanY;
+          if (nyMin < base.yMin) { nyMin = base.yMin; nyMax = nyMin + spanY; }
+          if (nyMax > base.yMax) { nyMax = base.yMax; nyMin = nyMax - spanY; }
+          view.yMin = Math.max(base.yMin, nyMin);
+          view.yMax = Math.min(base.yMax, nyMax);
+        }
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            renderView();
+          });
+        }
+      });
+
+      const endDrag = ev => {
+        if (!dragging) return;
+        dragging = false;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; renderView(); }
+        stageEl.classList.remove('dragging');
+        try { stageEl.releasePointerCapture(ev.pointerId); } catch {}
+        if (moved) suppressNextEnlargeUntil = Date.now() + 350;
+      };
+      stageEl.addEventListener('pointerup', endDrag);
+      stageEl.addEventListener('pointercancel', endDrag);
+    }
+
+    // Enlarged Lightbox Modal (supports live interactive inner zoom, legend toggles & dropdowns)
     const enlargeModal = document.getElementById('pb-enlarge-modal');
     const enlargeTitle = document.getElementById('enlarge-modal-title');
     const enlargeSub = document.getElementById('enlarge-modal-sub');
     const enlargeBody = document.getElementById('enlarge-modal-body');
     const enlargeHelpBtn = document.getElementById('enlarge-help-btn');
-    let activeEnlargeHelpTopic = '';
+
+    function renderActiveEnlargeModal() {
+      if (!activeEnlargeKey || !ENLARGE_SPECS.has(activeEnlargeKey)) return;
+      const spec = ENLARGE_SPECS.get(activeEnlargeKey);
+      enlargeTitle.textContent = spec.title;
+      enlargeSub.textContent = spec.sub;
+      activeEnlargeHelpTopic = spec.helpTopic || '';
+      enlargeHelpBtn.style.display = (activeEnlargeHelpTopic && GLOSSARY[activeEnlargeHelpTopic]) ? 'inline-flex' : 'none';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'chart-box';
+      enlargeBody.innerHTML = '';
+      enlargeBody.appendChild(wrapper);
+      spec.render(wrapper);
+    }
+
+    function refreshActiveEnlargeModal() {
+      if (!enlargeModal.classList.contains('open') || !activeEnlargeKey) return;
+      if (ENLARGE_SPECS.has(activeEnlargeKey)) {
+        renderActiveEnlargeModal();
+      }
+    }
 
     function openEnlargeModalFromBox(box) {
       if (!box) return;
-      tooltip.classList.remove('visible');
-      tooltip.setAttribute('aria-hidden', 'true');
-      currentTipTarget = null;
+      hideActiveTooltip();
+      const key = box.dataset.enlargeKey || '';
+      if (key && ENLARGE_SPECS.has(key)) {
+        activeEnlargeKey = key;
+        renderActiveEnlargeModal();
+        enlargeModal.classList.add('open');
+        return;
+      }
 
+      activeEnlargeKey = '';
       const titleEl = box.querySelector('.chart-title-left') || box.querySelector('.chart-title') || box.querySelector('h2, h3');
       const subEl = box.querySelector('.chart-sub');
       const rawTitle = titleEl ? titleEl.textContent.replace(/\?/g, '').trim() : 'Vergrößerte Ansicht';
-      const hasXy = Boolean(box.querySelector('.xy-zoom-stage'));
       enlargeTitle.textContent = rawTitle;
-      enlargeSub.textContent = hasXy
-        ? 'Mausrad oder +/− zum Zoomen · Im gezoomten Modus Raster per Maus ziehen · Reset erscheint automatisch beim Zoomen'
-        : (subEl ? subEl.textContent.trim() : 'Vergrößerte Detailansicht · Hover für Werte & Erklärungen');
-
+      enlargeSub.textContent = subEl ? subEl.textContent.trim() : 'Vergrößerte Detailansicht · Hover für Werte & Erklärungen';
       activeEnlargeHelpTopic = box.dataset.helpTopic || '';
       enlargeHelpBtn.style.display = (activeEnlargeHelpTopic && GLOSSARY[activeEnlargeHelpTopic]) ? 'inline-flex' : 'none';
 
@@ -3831,44 +5074,17 @@ public static partial class ComparisonHtmlWriter
       clone.removeAttribute('id');
       clone.classList.remove('expandable');
       clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
-      clone.querySelectorAll('.xy-zoom-stage').forEach(st => {
-        delete st.dataset.zpBound;
-        st.dataset.zoomed = '0';
-        const rb = st.querySelector('.xy-reset-btn');
-        if (rb) rb.textContent = '↺ Reset';
-      });
-      clone.querySelectorAll('select').forEach(sel => {
-        sel.disabled = true;
-        sel.title = 'Auswahl im Hauptbereich umschalten';
-      });
-      // Reset cloned SVG viewBox, marker radii & label font-sizes to clean 100% baseline
-      const origSvgs = box.querySelectorAll('svg');
-      const cloneSvgs = clone.querySelectorAll('svg');
-      cloneSvgs.forEach((cs, idx) => {
-        const os = origSvgs[idx];
-        const origVb = os && (os.dataset.origViewBox || os.getAttribute('viewBox'));
-        if (origVb) {
-          cs.setAttribute('viewBox', origVb);
-        }
-        cs.querySelectorAll('circle').forEach(c => {
-          if (c.dataset.origR) c.setAttribute('r', c.dataset.origR);
-        });
-        cs.querySelectorAll('text[data-zp-lbl="1"]').forEach(t => {
-          if (t.dataset.origFs) t.setAttribute('font-size', t.dataset.origFs);
-        });
-      });
-
       enlargeBody.innerHTML = '';
       enlargeBody.appendChild(clone);
       enlargeModal.classList.add('open');
-      initZoomPanIn(enlargeBody, { wheelAlwaysZooms: true });
     }
 
     function openEnlargeLeaderboard() {
       const lb = document.getElementById('leaderboard-container');
       if (!lb) return;
-      enlargeTitle.textContent = '1. Interaktive Rangliste (Großansicht)';
-      enlargeSub.textContent = 'Volle Breite für alle 20 Spalten · Hover über Werte und Spaltenköpfe erklärt jede Kennzahl';
+      activeEnlargeKey = '';
+      enlargeTitle.textContent = 'Interaktive Rangliste (Großansicht)';
+      enlargeSub.textContent = 'Volle Breite für alle Spalten · Hover über Werte und Spaltenköpfe erklärt jede Kennzahl';
       activeEnlargeHelpTopic = 'noise_guide';
       enlargeHelpBtn.style.display = 'inline-flex';
       const clone = lb.cloneNode(true);
@@ -3883,6 +5099,7 @@ public static partial class ComparisonHtmlWriter
     function closeEnlargeModal() {
       enlargeModal.classList.remove('open');
       enlargeBody.innerHTML = '';
+      activeEnlargeKey = '';
     }
     document.getElementById('enlarge-close-btn').addEventListener('click', closeEnlargeModal);
     enlargeHelpBtn.addEventListener('click', () => { if (activeEnlargeHelpTopic) openHelpTopic(activeEnlargeHelpTopic); });
@@ -3892,7 +5109,8 @@ public static partial class ComparisonHtmlWriter
 
     function openEnlargeKpiCard(kpiCard) {
       if (!kpiCard) return;
-      tooltip.classList.remove('visible');
+      hideActiveTooltip();
+      activeEnlargeKey = '';
       const labelEl = kpiCard.querySelector('.kpi-label .chart-title-left') || kpiCard.querySelector('.kpi-label');
       const rawTitle = labelEl ? labelEl.textContent.replace(/\?/g, '').trim() : 'Kennzahl-Detail';
       const topic = kpiCard.getAttribute('data-tip') || '';
@@ -3918,7 +5136,7 @@ public static partial class ComparisonHtmlWriter
       enlargeModal.classList.add('open');
     }
 
-    // Delegate click on expand button OR directly on any field (.chart-box.expandable, .kpi-card, .os-preview)
+    // Delegate click on expand button OR directly on expandable boxes / KPI cards / OneShot previews
     document.addEventListener('click', e => {
       if (Date.now() < suppressNextEnlargeUntil) return;
       const el = asElement(e.target);
@@ -3929,7 +5147,7 @@ public static partial class ComparisonHtmlWriter
         if (box) { e.preventDefault(); e.stopPropagation(); openEnlargeModalFromBox(box); }
         return;
       }
-      if (el.closest('button, select, input, textarea, a, label, summary, .xy-zoom-bar, .help-q, .info-chip, .badge[data-tip]')) return;
+      if (el.closest('button, select, option, input, textarea, a, label, summary, .xy-zoom-bar, .legend-toggle, .vis-chip, .vis-row-btn, .pin-row-btn, .help-q, .info-chip, .badge[data-tip]')) return;
       const kpi = el.closest('.kpi-card');
       if (kpi) { openEnlargeKpiCard(kpi); return; }
       const osPrev = el.closest('.os-preview');
@@ -3945,16 +5163,51 @@ public static partial class ComparisonHtmlWriter
       if (box) openEnlargeModalFromBox(box);
     });
 
+    // View Tabs
+    function setActiveTab(tabId) {
+      state.activeTab = tabId || 'overview';
+      document.body.dataset.activeTab = state.activeTab;
+      document.querySelectorAll('#view-tab-bar .tab-btn').forEach(btn => {
+        const isAct = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      hideActiveTooltip();
+      if (window.scrollY > 180) window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    document.getElementById('view-tab-bar').querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+    });
+
     // RULER subtab buttons
     document.getElementById('ruler-view-tabs').querySelectorAll('button').forEach(btn => {
       btn.addEventListener('click', () => {
         document.getElementById('ruler-view-tabs').querySelectorAll('button').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.rulerView = btn.dataset.rview;
-        const rawEntries = buildEntries();
-        renderRulerSection(applyBestPerModel(rawEntries));
+        renderRulerSection(latestEntries);
       });
     });
+
+    function updateDynamicSelectLabels(scopedRuns) {
+      const allRecs = DATA.records || [];
+      const nOff = filterScope(allRecs, 'OfficialComparableOnly').length;
+      const nComp = filterScope(allRecs, 'CompleteRuns').length;
+      const nAll = allRecs.length;
+      const offOpt = elScope.querySelector('option[value="OfficialComparableOnly"]');
+      const compOpt = elScope.querySelector('option[value="CompleteRuns"]');
+      const allOpt = elScope.querySelector('option[value="AllRuns"]');
+      if (offOpt) offOpt.textContent = `Official Comparable Only (${nOff} Runs)`;
+      if (compOpt) compOpt.textContent = `Complete Runs inkl. Quick (${nComp} Runs)`;
+      if (allOpt) allOpt.textContent = `All Runs inkl. unvollst. (${nAll} Runs)`;
+
+      const resolved = resolveGroupBy(scopedRuns, 'Auto');
+      const autoOpt = elGroup.querySelector('option[value="Auto"]');
+      if (autoOpt) {
+        const lbl = resolved === 'ModelQuantReasoning' ? 'Modell + Quant + Reasoning' : 'Modell + Quant';
+        autoOpt.textContent = `Auto (→ ${lbl})`;
+      }
+    }
 
     function updateModeBadge() {
       const labels = {
@@ -3965,26 +5218,53 @@ public static partial class ComparisonHtmlWriter
       document.getElementById('oneshot-mode-badge').textContent = labels[state.oneShotMode] || labels.human_preferred;
     }
 
+    function rerenderAfterVisibilityChange() {
+      renderModelVisibilityBar(latestEntries);
+      renderLeaderboard(latestEntries, latestRawEntriesCount);
+      renderProfilesSection(latestEntries);
+      renderRulerSection(latestEntries);
+      renderReasoningSection(latestEntries);
+      renderPillarsDeepSection(latestEntries);
+      refreshActiveEnlargeModal();
+    }
+
     function render() {
       updateModeBadge();
       document.getElementById('record-count-badge').textContent = `${(DATA.records || []).length} Archived Runs`;
       const scopedRuns = getScopedAndSearchedRuns();
+      latestScopedRuns = scopedRuns;
+      updateDynamicSelectLabels(scopedRuns);
       const rawEntries = buildEntries();
+      latestRawEntriesCount = rawEntries.length;
       renderReasonPills(rawEntries);
       const entries = applyBestPerModel(rawEntries);
+      latestEntries = entries;
+      renderModelVisibilityBar(entries);
       renderPinFocusBar(entries);
       renderExecKpis(entries, scopedRuns);
-      renderLeaderboard(entries, rawEntries.length);
+      renderLeaderboard(entries, latestRawEntriesCount);
       renderProfilesSection(entries);
       renderRulerSection(entries);
       renderReasoningSection(entries);
       renderPillarsDeepSection(entries);
       renderOneShotShowcase(scopedRuns);
       renderPairedSection(scopedRuns);
-      initZoomPanIn(document);
+      refreshActiveEnlargeModal();
     }
 
-    elGroup.addEventListener('change', () => { state.groupBy = elGroup.value; state.lbPage = 1; render(); });
+    elGroup.addEventListener('change', () => {
+      state.groupBy = elGroup.value;
+      if (state.groupBy !== 'Auto' && state.groupBy !== 'ModelQuant') {
+        state.bestPerModelOnly = false;
+      } else if (state.groupBy === 'Auto') {
+        state.bestPerModelOnly = null;
+      }
+      state.pinnedKeys.clear();
+      state.hiddenChartKeys.clear();
+      state.chartExtraKeys.clear();
+      state.lbPage = 1;
+      render();
+    });
     elScope.addEventListener('change', () => { state.scope = elScope.value; state.reasonFilter = 'all'; state.backendFilter = 'all'; state.lbPage = 1; render(); });
     elAgg.addEventListener('change', () => { state.aggregate = elAgg.value; render(); });
     elOsMode.addEventListener('change', () => { state.oneShotMode = elOsMode.value; render(); });
@@ -3996,6 +5276,7 @@ public static partial class ComparisonHtmlWriter
       elThemeBtn.textContent = next === 'light' ? 'Theme: Hell' : 'Theme: Dunkel';
     });
 
+    setActiveTab(state.activeTab);
     render();
   })();
   </script>

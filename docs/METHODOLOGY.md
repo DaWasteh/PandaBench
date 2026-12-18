@@ -1,6 +1,6 @@
 # PandaBench — Wissenschaftliche Methodik & Formale Spezifikation (`pandabench-v1`)
 
-> **Version:** `0.1.7` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`86` Full Tasks / `40` Quick Tasks)
+> **Version:** `0.1.8` · **Lizenz:** [MIT](../LICENSE) · **Suite:** `pandabench-v1` (`94` Full Tasks / `40` Quick Tasks)
 
 Dieses Dokument beschreibt die mathematische Bewertung, die Kontext-Schutzmechanismen, die Reasoning-Pareto-Analytik, die statistische Signifikanzprüfung sowie die formale Lean-4-Verifikation von **PandaBench**.
 
@@ -56,27 +56,28 @@ $$\text{Score} = \text{RoundDivToEven}(6000 \cdot P,\; T)$$
 
   - Kompilier-/Syntaxfehler: **`0` bps**.
 
-### 3.2 `ruler_ctx` — Deterministischer Langkontext `32k–512k` (`24` Full / `12` Quick)
+### 3.2 `ruler_ctx` — Deterministischer Langkontext `32k–1M` (`32` Full / `12` Quick)
 Synthetisiert pro Tier & Seed deterministische Langkontext-Prompts (`RulerGenerator` mit `SplitMix64` + `FNV-1a`, `baseSeed = 2026121301`) über 4 komplementäre Aufgabenfamilien:
 1. **`MK-NIAH`** (Multi-Key Needle-in-a-Haystack)
 2. **`MV-HOP`** (Multi-Variable Referential Hopping)
 3. **`FREQ-AGG`** (Häufigkeits-/Aggregations-Zählung über das gesamte Dokument)
 4. **`QA-SYNTH`** (Multi-Fakt-Synthese über verteilte Abschnitte)
 
-**6 Kontext-Tiers (Full)** vs. **3 Tiers (Quick)**:
-- Full: `32768` (`32k`), `65536` (`64k`), `131072` (`128k`), `262144` (`256k`), `430080` (`420k`), `524288` (`512k`).
+**8 Kontext-Tiers (Full)** vs. **3 Tiers (Quick)**:
+- Full: `32768` (`32k`), `65536` (`64k`), `131072` (`128k`), `262144` (`256k`), `430080` (`420k`), `524288` (`512k`), `786432` (`768k`), `1048576` (`1024k` / `1M`).
 - Quick: `32768` (`32k`), `131072` (`128k`), `430080` (`420k`).
 - Jede Stufe wird vorab über `/tokenize` (`CalibrateTokensAsync`) unter Berücksichtigung von `4096` Headroom-Tokens und `256` Safety-Margin-Tokens exakt kalibriert.
 
 **Metriken (`ScoringKernel` & `RulerEvaluator`)**:
-- **AUCC-6 (`RulerAucc6Bps`)** — logarithmisch-trapezgewichtete Area Under the Context Curve:
+- **AUCC-8 (`RulerAucc8Bps`)** — logarithmisch-trapezgewichtete Area Under the Context Curve bis `1M` (abwärtskompatibel zu `AUCC-6` / `AUCC-7` für ältere 6-/7-Stufen-Läufe):
 
-$$\text{AUCC-6} = \text{RoundDivToEven}\!\left(100\,c_{32} + 200\,c_{64} + 200\,c_{128} + 171\,c_{256} + 100\,c_{420} + 29\,c_{512},\; 800\right)$$
+$$\text{AUCC-8} = \text{RoundDivToEven}\!\left(100\,c_{32} + 200\,c_{64} + 200\,c_{128} + 171\,c_{256} + 100\,c_{420} + 87\,c_{512} + 100\,c_{768} + 42\,c_{1024},\; 1000\right)$$
 
+- **AUCC-6 (`RulerAucc6Bps`)**: Gewichte `[100, 200, 200, 171, 100, 29] / 800` (formal in Lean 4 bewiesen).
 - **AUCC bis `420k` (`RulerAuccUpTo420kBps`)**: Gewichte `[100, 200, 200, 171, 71] / 742`.
-- **Working Context `128k+` (`RulerWorking100kPlusBps`)**: Gewichte `[100, 171, 100, 29] / 400` über `(c128, c256, c420, c512)`.
-- **Effective Context (`EffectiveContextK6`)**: Höchste Stufe $L \in \{32, 64, 128, 256, 420, 512\}$, bis zu der *alle* Stufen $\le L$ mindestens **`8000` bps (`80.00 %`)** erreichen (sonst `0`).
-- **Degradation Knee (`DegradationKneeK6`)**: Erste Stufe $L \in \{64, 128, 256, 420, 512\}$, bei der der Abfall gegenüber dem 32k-Basiswert $c_{32} - c_L > 1000$ bps (`> 10.00 %`) überschreitet (sonst `0`, kein Knee).
+- **Working Context `128k+` (`RulerWorking100kPlus8Bps` / `RulerWorking100kPlusBps`)**: Gewichte `[100, 171, 100, 87, 100, 42] / 600` über `(c128..c1024)` bzw. `[100, 171, 100, 29] / 400` über `(c128..c512)`.
+- **Effective Context (`EffectiveContextK8` / `EffectiveContextK6`)**: Höchste Stufe $L \in \{32, 64, 128, 256, 420, 512, 768, 1024\}$, bis zu der *alle* Stufen $\le L$ mindestens **`8000` bps (`80.00 %`)** erreichen (sonst `0`).
+- **Degradation Knee (`DegradationKneeK8` / `DegradationKneeK6`)**: Erste Stufe $L \in \{64, 128, 256, 420, 512, 768, 1024\}$, bei der der Abfall gegenüber dem 32k-Basiswert $c_{32} - c_L > 1000$ bps (`> 10.00 %`) überschreitet (sonst `0`, kein Knee).
 
 #### Dual Context-Ceiling Anti-OOM Protection
 Vor dem Versand einer RULER-Anfrage bestimmt `ServerRuntimeProbe` gemeinsam mit `GgufMetadataInspector`:

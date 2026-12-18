@@ -906,6 +906,14 @@ internal static class Program
     {
         var requestedPillars = ParseRequestedAugmentPillars(args.GetString("pillar"), out _);
         var overwrite = args.HasOption("overwrite");
+        var skippedOnly = args.HasOption("skipped-only");
+        var tasksCsv = args.GetString("tasks");
+        var explicitTaskIds = string.IsNullOrWhiteSpace(tasksCsv)
+            ? null
+            : tasksCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         var explicitRuntime = args.GetString("runtime");
 
         var recordPrefix = args.GetString("record");
@@ -935,13 +943,19 @@ internal static class Program
 
         List<string> ResolvePillarsForRecord(ArchivedRunRecord r)
         {
-            if (overwrite)
+            if (overwrite || explicitTaskIds is { Count: > 0 })
             {
                 return requestedPillars.ToList();
             }
 
             var expCounts = BenchmarkRunner.GetExpectedPillarCounts(suite, r.SuiteProfile);
-            return requestedPillars.Where(pid => BenchmarkRunner.IsPillarMissingOrErrored(r, pid, expCounts)).ToList();
+            return requestedPillars.Where(pid =>
+                BenchmarkRunner.IsPillarMissingOrErrored(r, pid, expCounts)
+                || (skippedOnly
+                    && string.Equals(pid, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase)
+                    && r.Items.Any(i => string.Equals(i.PillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase)
+                                        && (i.SkippedDueToContextLimit || string.Equals(i.Status, "Error", StringComparison.OrdinalIgnoreCase))))
+            ).ToList();
         }
 
         List<(ArchivedRunRecord Record, List<string> Pillars)> targets;
@@ -1002,15 +1016,42 @@ internal static class Program
                 {
                     ct.ThrowIfCancellationRequested();
                     if (manualAbortToken.IsCancellationRequested) break;
-                    currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
-                        currentRec,
-                        pid,
-                        opts,
-                        paths,
-                        progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
-                        cancellationToken: ct,
-                        manualAbortToken: manualAbortToken,
-                        overwriteAll: overwrite).ConfigureAwait(false);
+                    if (explicitTaskIds is { Count: > 0 }
+                        && string.Equals(pid, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentRec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+                            currentRec,
+                            explicitTaskIds,
+                            opts,
+                            paths,
+                            progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            cancellationToken: ct,
+                            manualAbortToken: manualAbortToken).ConfigureAwait(false);
+                    }
+                    else if (string.Equals(pid, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase)
+                        && (skippedOnly || explicitTaskIds is { Count: > 0 }))
+                    {
+                        currentRec = await BenchmarkRunner.AugmentArchivedRunWithSkippedRulerAsync(
+                            currentRec,
+                            opts,
+                            paths,
+                            progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            cancellationToken: ct,
+                            manualAbortToken: manualAbortToken,
+                            specificTaskIds: explicitTaskIds).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                            currentRec,
+                            pid,
+                            opts,
+                            paths,
+                            progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            cancellationToken: ct,
+                            manualAbortToken: manualAbortToken,
+                            overwriteAll: overwrite).ConfigureAwait(false);
+                    }
 
                     Console.WriteLine($"  => Saved {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]}: {PillarId.DisplayName(pid)}={FmtPct(currentRec.PillarScores[pid].ScoreBps)} | Harmonic={FmtPct(currentRec.CompositeHarmonicBps)} | Complete={currentRec.IsComplete}");
                 }
@@ -1218,15 +1259,42 @@ internal static class Program
                     {
                         ct.ThrowIfCancellationRequested();
                         if (manualAbortToken.IsCancellationRequested) break;
-                        currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
-                            currentRec,
-                            pid,
-                            opts,
-                            paths,
-                            progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
-                            cancellationToken: ct,
-                            manualAbortToken: manualAbortToken,
-                            overwriteAll: overwrite).ConfigureAwait(false);
+                        if (explicitTaskIds is { Count: > 0 }
+                            && string.Equals(pid, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+                        {
+                            currentRec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+                                currentRec,
+                                explicitTaskIds,
+                                opts,
+                                paths,
+                                progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                cancellationToken: ct,
+                                manualAbortToken: manualAbortToken).ConfigureAwait(false);
+                        }
+                        else if (string.Equals(pid, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase)
+                            && (skippedOnly || explicitTaskIds is { Count: > 0 }))
+                        {
+                            currentRec = await BenchmarkRunner.AugmentArchivedRunWithSkippedRulerAsync(
+                                currentRec,
+                                opts,
+                                paths,
+                                progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                cancellationToken: ct,
+                                manualAbortToken: manualAbortToken,
+                                specificTaskIds: explicitTaskIds).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+                                currentRec,
+                                pid,
+                                opts,
+                                paths,
+                                progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                cancellationToken: ct,
+                                manualAbortToken: manualAbortToken,
+                                overwriteAll: overwrite).ConfigureAwait(false);
+                        }
 
                         Console.WriteLine($"  => Saved {currentRec.RecordId[..Math.Min(8, currentRec.RecordId.Length)]}: {PillarId.DisplayName(pid)}={FmtPct(currentRec.PillarScores[pid].ScoreBps)} | Harmonic={FmtPct(currentRec.CompositeHarmonicBps)} | Complete={currentRec.IsComplete}");
                     }
@@ -1488,7 +1556,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
-                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb|missing|all] (--record <id> | --all-missing) [--overwrite] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb|missing|all] (--record <id> | --all-missing) [--tasks OS-01,OS-03] [--skipped-only] [--overwrite] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "export-verification-suite":
                     Console.WriteLine("Usage: pandabench export-verification-suite --out <dir>");

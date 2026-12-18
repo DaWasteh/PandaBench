@@ -10,7 +10,9 @@
       131072,
       262144,
       430080,
-      524288
+      524288,
+      786432,
+      1048576
     ],
     "optionalAnchorTiers": [],
     "defaultActiveTiers": [
@@ -19,7 +21,9 @@
       131072,
       262144,
       430080,
-      524288
+      524288,
+      786432,
+      1048576
     ],
     "quickTiers": [
       32768,
@@ -62,7 +66,9 @@
           "131072": 380,
           "262144": 560,
           "430080": 760,
-          "524288": 900
+          "524288": 900,
+          "786432": 1050,
+          "1048576": 1200
         },
         "decoyEditDistance": 1,
         "needleTemplate": "[AUDIT-RECORD {index}] Key identifier `{key}` resolves strictly to verification token `{value}`.",
@@ -100,7 +106,9 @@
           "131072": 48,
           "262144": 68,
           "430080": 90,
-          "524288": 112
+          "524288": 112,
+          "786432": 132,
+          "1048576": 150
         },
         "decoyHops": 8,
         "assignmentTemplates": [
@@ -130,7 +138,9 @@
           "131072": 560,
           "262144": 760,
           "430080": 980,
-          "524288": 1160
+          "524288": 1160,
+          "786432": 1340,
+          "1048576": 1520
         },
         "topK": 3,
         "telemetryCodes": [
@@ -487,6 +497,108 @@
             "question": "Synthesize ONLY the active Epoch 3315 authority documents for `ap-east-fabric` (ignoring all competing lower-epoch notices). What exact net integer Gbps quota is assigned to EACH of the 16 regional edge POPs?",
             "expectedAnswer": 630,
             "derivation": "((32-4)*(400*85%+25)-500+360)/16 = 10080/16 = 630"
+          },
+          {
+            "scenarioId": "QA-SCEN-G",
+            "tiers": [
+              1048576
+            ],
+            "documents": [
+              {
+                "depth": 0.06,
+                "docId": "RFC-MEMO-971",
+                "text": "[RFC-MEMO-971] (Epoch 3840 Active) Inventory Registry: Pool `eu-north-matrix` deploys 40 tensor nodes."
+              },
+              {
+                "depth": 0.21,
+                "docId": "SPEC-RATE-972",
+                "text": "[SPEC-RATE-972] (Epoch 3840 Active) Nominal Capacity: Each tensor nodes in `eu-north-matrix` carries a rated baseline of 300 TFLOPS."
+              },
+              {
+                "depth": 0.35,
+                "docId": "SCHED-AUDIT-973",
+                "text": "[SCHED-AUDIT-973] (Epoch 3840 Active) Thermal Park Schedule: Under active guard profile, 8 tensor nodes sit parked offline with zero active output."
+              },
+              {
+                "depth": 0.5,
+                "docId": "TUNING-NOTE-974",
+                "text": "[TUNING-NOTE-974] (Epoch 3840 Active) Effective Output Scaling: Each remaining active tensor nodes delivers 80% of its nominal capacity."
+              },
+              {
+                "depth": 0.65,
+                "docId": "BOOST-ADDENDUM-975",
+                "text": "[BOOST-ADDENDUM-975] (Epoch 3840 Active) Pipeline Tuning Offset: Every active tensor nodes additionally gains +10 TFLOPS after compression tuning."
+              },
+              {
+                "depth": 0.79,
+                "docId": "CONSENSUS-NOTE-976",
+                "text": "[CONSENSUS-NOTE-976] (Epoch 3840 Active) Quorum Pinning & Burst Credit: Globally deduct 640 TFLOPS for control-plane quorum, then add +480 TFLOPS from the synchronous burst pool."
+              },
+              {
+                "depth": 0.93,
+                "docId": "TELEMETRY-DIRECTIVE-977",
+                "text": "[TELEMETRY-DIRECTIVE-977] (Epoch 3840 Active) Symmetric Slice Rule: Net pool TFLOPS after control-plane deduction and burst addition is split evenly across 16 regional slices."
+              }
+            ],
+            "decoyNotes": [
+              "[RFC-MEMO-970] (Epoch 3750) Regional Sizing Note: Earlier schedule provisioned 46 tensor nodes in `eu-north-matrix` rated at 400 TFLOPS with 2 parked units.",
+              "[TUNING-NOTE-978] (Epoch 3795) Attenuation Schedule: Prior revision operated active `eu-north-matrix` units at 90% without any per-unit compression offset.",
+              "[CONSENSUS-NOTE-979] (Epoch 3812) Quorum Pinning Bulletin: Previous epoch deducted 960 TFLOPS globally with 0 burst credit across 18 regional slices."
+            ],
+            "question": "Synthesize ONLY the active Epoch 3840 authority documents for `eu-north-matrix` (ignoring all competing lower-epoch notices). What exact net integer TFLOPS quota is assigned to EACH of the 16 regional slices?",
+            "expectedAnswer": 490,
+            "derivation": "((40-8)*(300*80%+10)-640+480)/16 = 7840/16 = 490"
+          },
+          {
+            "scenarioId": "QA-SCEN-H",
+            "tiers": [
+              786432
+            ],
+            "documents": [
+              {
+                "depth": 0.06,
+                "docId": "RFC-MEMO-961",
+                "text": "[RFC-MEMO-961] (Epoch 3620 Active) Inventory Registry: Pool `ap-south-fabric` deploys 36 cache shards."
+              },
+              {
+                "depth": 0.21,
+                "docId": "SPEC-RATE-962",
+                "text": "[SPEC-RATE-962] (Epoch 3620 Active) Nominal Capacity: Each cache shard in `ap-south-fabric` carries a rated baseline of 250 GB/s."
+              },
+              {
+                "depth": 0.35,
+                "docId": "SCHED-AUDIT-963",
+                "text": "[SCHED-AUDIT-963] (Epoch 3620 Active) Thermal Park Schedule: Under active guard profile, 6 cache shards sit parked offline with zero active output."
+              },
+              {
+                "depth": 0.5,
+                "docId": "TUNING-NOTE-964",
+                "text": "[TUNING-NOTE-964] (Epoch 3620 Active) Effective Output Scaling: Each remaining active cache shard delivers 80% of its nominal capacity."
+              },
+              {
+                "depth": 0.65,
+                "docId": "BOOST-ADDENDUM-965",
+                "text": "[BOOST-ADDENDUM-965] (Epoch 3620 Active) Pipeline Tuning Offset: Every active cache shard additionally gains +20 GB/s after compression tuning."
+              },
+              {
+                "depth": 0.79,
+                "docId": "CONSENSUS-NOTE-966",
+                "text": "[CONSENSUS-NOTE-966] (Epoch 3620 Active) Quorum Pinning & Burst Credit: Globally deduct 720 GB/s for control-plane quorum, then add +420 GB/s from the synchronous burst pool."
+              },
+              {
+                "depth": 0.93,
+                "docId": "TELEMETRY-DIRECTIVE-967",
+                "text": "[TELEMETRY-DIRECTIVE-967] (Epoch 3620 Active) Symmetric Slice Rule: Net pool GB/s after control-plane deduction and burst addition is split evenly across 15 regional slices."
+              }
+            ],
+            "decoyNotes": [
+              "[RFC-MEMO-960] (Epoch 3540) Regional Sizing Note: Earlier schedule provisioned 42 cache shards in `ap-south-fabric` rated at 320 GB/s with 2 parked units.",
+              "[TUNING-NOTE-968] (Epoch 3580) Attenuation Schedule: Prior revision operated active `ap-south-fabric` units at 90% without any per-unit compression offset.",
+              "[CONSENSUS-NOTE-969] (Epoch 3598) Quorum Pinning Bulletin: Previous epoch deducted 900 GB/s globally with 0 burst credit across 18 regional slices."
+            ],
+            "question": "Synthesize ONLY the active Epoch 3620 authority documents for `ap-south-fabric` (ignoring all competing lower-epoch notices). What exact net integer GB/s quota is assigned to EACH of the 15 regional slices?",
+            "expectedAnswer": 420,
+            "derivation": "((36-6)*(250*80%+20)-720+420)/15 = 6300/15 = 420"
           }
         ]
       },
@@ -586,6 +698,24 @@
       "seed": 100106
     },
     {
+      "id": "RULER-MK-768K",
+      "family": "MK-NIAH",
+      "tierTokens": 786432,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 100108
+    },
+    {
+      "id": "RULER-MK-1024K",
+      "family": "MK-NIAH",
+      "tierTokens": 1048576,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 100107
+    },
+    {
       "id": "RULER-MV-32K",
       "family": "MV-HOP",
       "tierTokens": 32768,
@@ -638,6 +768,24 @@
       "optionalAnchor": false,
       "quickSubset": false,
       "seed": 200206
+    },
+    {
+      "id": "RULER-MV-768K",
+      "family": "MV-HOP",
+      "tierTokens": 786432,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 200208
+    },
+    {
+      "id": "RULER-MV-1024K",
+      "family": "MV-HOP",
+      "tierTokens": 1048576,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 200207
     },
     {
       "id": "RULER-FQ-32K",
@@ -694,6 +842,24 @@
       "seed": 300306
     },
     {
+      "id": "RULER-FQ-768K",
+      "family": "FREQ-AGG",
+      "tierTokens": 786432,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 300308
+    },
+    {
+      "id": "RULER-FQ-1024K",
+      "family": "FREQ-AGG",
+      "tierTokens": 1048576,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 300307
+    },
+    {
       "id": "RULER-QA-32K",
       "family": "QA-SYNTH",
       "tierTokens": 32768,
@@ -746,6 +912,24 @@
       "optionalAnchor": false,
       "quickSubset": false,
       "seed": 400406
+    },
+    {
+      "id": "RULER-QA-768K",
+      "family": "QA-SYNTH",
+      "tierTokens": 786432,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 400408
+    },
+    {
+      "id": "RULER-QA-1024K",
+      "family": "QA-SYNTH",
+      "tierTokens": 1048576,
+      "headroomTokens": 4096,
+      "optionalAnchor": false,
+      "quickSubset": false,
+      "seed": 400407
     }
   ]
 }
