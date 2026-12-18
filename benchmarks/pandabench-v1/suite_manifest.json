@@ -42,7 +42,7 @@
       "id": "code_hybrid",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/code_hybrid/tasks.json",
-      "sha256": "6a0b91f8e3b1790d1af663ed7d7717a4e8f8a1e09e3e35614603870ed758f8c7",
+      "sha256": "8cd8c8dd47a8cd33a10ffa5b59fe39cc444f791e5939a14b9cac9f223b9c7f12",
       "fullCount": 16,
       "quickCount": 6
     },
@@ -50,7 +50,7 @@
       "id": "ruler_ctx",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/ruler_ctx/ruler_spec.json",
-      "sha256": "57939f09c57cf607135530b1198fe36055b6b0a60fdc93461e19ec55237c0346",
+      "sha256": "755076e92bb9e1fd0b12d7f64dd1c8a56d19e528d76fa324d9ba0ab05a5be9c0",
       "fullCount": 32,
       "quickCount": 12,
       "optionalAnchorCount": 0
@@ -59,7 +59,7 @@
       "id": "bfcl_tools",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/bfcl_tools/scenarios.json",
-      "sha256": "f4ddfc19486f6b349a22e3f24949ec313a222442404bdc8462c44f6876bac898",
+      "sha256": "fbde758c32c7ac524e005cd95c60a8f971f8c85b6548ab2860a92e8c2b13d1f9",
       "fullCount": 24,
       "quickCount": 8
     },
@@ -67,7 +67,7 @@
       "id": "oneshot_repo",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/oneshot_repo/oneshot_manifest.json",
-      "sha256": "7a52fba425edd1a1457f7949532703626cb3758c00d5e23417b2880fd94cd566",
+      "sha256": "d528991f9a14e73a78907fff375162a26a890713b9d6417e2566ef94bd2a4dfe",
       "fullCount": 6,
       "quickCount": 6
     },
@@ -75,7 +75,7 @@
       "id": "bidi_perturb",
       "weight": 0.2,
       "specPath": "benchmarks/pandabench-v1/bidi_perturb/quartets.json",
-      "sha256": "52e60cff1b09fb4f5a92e0c6595e2ed75080d055b07e301bde257136d0daa3d3",
+      "sha256": "ca247c17b2071beee44014dec3640b31d67a45e2d019645a20a937c6b2bbabf9",
       "fullCount": 16,
       "quickCount": 8
     }

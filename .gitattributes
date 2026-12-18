@@ -1,0 +1,37 @@
+# Enforce LF for all text/source/spec files so byte-level SHA-256 hashes in
+# benchmarks/pandabench-v1/suite_manifest.json and oneshot_manifest.json are
+# 100% identical across Linux, macOS, and Windows checkouts.
+* text=auto eol=lf
+
+# Source, docs, specs, Lean 4 proofs & workflows explicitly LF
+*.cs      text eol=lf
+*.xaml    text eol=lf
+*.csproj  text eol=lf
+*.slnx    text eol=lf
+*.props   text eol=lf
+*.json    text eol=lf
+*.txt     text eol=lf
+*.md      text eol=lf
+*.lean    text eol=lf
+*.toml    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.sh      text eol=lf
+*.html    text eol=lf
+*.csv     text eol=lf
+*.css     text eol=lf
+*.js      text eol=lf
+
+# Windows batch / VBScript launchers explicitly CRLF
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.vbs     text eol=crlf
+
+# Binary files: never modify line endings
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.ico     binary
+*.zip     binary
+*.exe     binary
+*.dll     binary

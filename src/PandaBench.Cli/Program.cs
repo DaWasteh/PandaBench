@@ -776,14 +776,33 @@ internal static class Program
             : ComparisonGroupBy.Auto;
 
         var dataRoot = args.GetString("data-root");
+        var explicitArchive = args.GetString("archive");
+        var explicitOut = args.GetString("out");
         var warnings = new List<string>();
-        var records = LoadArchiveRecords(dataRoot, out var paths, warnings);
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitDataRoot = dataRoot
+        });
+
+        List<ArchivedRunRecord> records;
+        string archiveRoot;
+        if (!string.IsNullOrWhiteSpace(explicitArchive))
+        {
+            archiveRoot = Path.GetFullPath(explicitArchive);
+            records = ArchiveStore.LoadFromDirectory(archiveRoot, warnings).ToList();
+        }
+        else
+        {
+            records = LoadArchiveRecords(dataRoot, out paths, warnings).ToList();
+            archiveRoot = paths.ArchiveRoot;
+        }
+
         foreach (var w in warnings)
         {
             Console.Error.WriteLine($"Warning: {w}");
         }
 
-        if (!args.HasOption("no-materialize") && records.Count > 0)
+        if (!args.HasOption("no-materialize") && string.IsNullOrWhiteSpace(explicitArchive) && records.Count > 0)
         {
             var validation = SuiteManifestLoader.LoadAndValidate(paths.AssetRoot);
             if (validation.IsValid && validation.LoadedSuite is { } suite)
@@ -802,7 +821,7 @@ internal static class Program
             }
         }
 
-        var (htmlPath, csvPath) = ComparisonHtmlWriter.WriteReports(records, paths.ArchiveRoot, groupBy);
+        var (htmlPath, csvPath) = ComparisonHtmlWriter.WriteReports(records, archiveRoot, groupBy, explicitOut);
         Console.WriteLine($"Records processed : {records.Count}");
         Console.WriteLine($"Comparison HTML   : {htmlPath}");
         Console.WriteLine($"Comparison CSV    : {csvPath}");
@@ -1517,7 +1536,7 @@ internal static class Program
     private static void PrintHelp(string? subcommand)
     {
         Console.WriteLine($"PandaBench CLI v{BenchmarkDefaults.ToolVersion} (MIT)");
-        Console.WriteLine("Scientific multi-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-512k, BFCL Tools, One-Shot Repo, Bidi & Perturbation).");
+        Console.WriteLine("Scientific multi-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-1M, BFCL Tools, One-Shot Repo, Bidi & Perturbation).");
         Console.WriteLine();
 
         if (!string.IsNullOrWhiteSpace(subcommand))
@@ -1533,7 +1552,7 @@ internal static class Program
                 case "run":
                     Console.WriteLine("Usage: pandabench run --server <url> --model <id> [--profile full|quick|code|ruler|bfcl|oneshot|bidi]");
                     Console.WriteLine("         [--reasoning-effort default|off|minimal|low|medium|high|xhigh] [--reasoning-sweep off,low,medium,high,xhigh]");
-                    Console.WriteLine("         [--reasoning-budget <int>] [--ruler-tiers 32k,64k,128k,256k,420k,512k] [--repeats <n>]");
+                    Console.WriteLine("         [--reasoning-budget <int>] [--ruler-tiers 32k,64k,128k,256k,420k,512k,768k,1024k] [--repeats <n>]");
                     Console.WriteLine("         [--seed <n>] [--max-tokens <n>] [--timeout <sec>] [--api-key <key>] [--quant <str>] [--data-root <dir>]");
                     return;
                 case "autotuner":
@@ -1553,7 +1572,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench stats-compare --a <recordIdOrPrefix> --b <recordIdOrPrefix> [--data-root <dir>]");
                     return;
                 case "compare":
-                    Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--archive <dir>] [--out <dir>] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
                     Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb|missing|all] (--record <id> | --all-missing) [--tasks OS-01,OS-03] [--skipped-only] [--overwrite] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");

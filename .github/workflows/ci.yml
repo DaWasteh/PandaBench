@@ -1,0 +1,64 @@
+name: PandaBench CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-build-and-test:
+    name: Build & Full Test Suite (Windows / .NET 10)
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build solution (Release)
+        run: dotnet build PandaBench.slnx --configuration Release --no-incremental
+
+      - name: Validate suite manifest & toolchains
+        run: dotnet run --project src/PandaBench.Cli --configuration Release -- validate
+
+      - name: Run full PandaBench test suite (12 suites)
+        env:
+          # Dedicated Lean 4 proof & differential parity runs in formal-verification.yml (ubuntu-24.04).
+          PANDABENCH_ALLOW_MISSING_LEAN_EXE: "1"
+        run: dotnet run --project src/PandaBench.Tests --configuration Release
+
+  linux-build-and-validate:
+    name: Cross-Platform Build & Manifest Validation (Ubuntu / .NET 10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build solution (Release, WindowsTargeting enabled)
+        run: dotnet build PandaBench.slnx --configuration Release --no-incremental
+
+      - name: Validate suite manifest (byte-exact LF SHA-256)
+        run: dotnet run --project src/PandaBench.Cli --configuration Release -- validate
+
+      - name: Smoke-test public comparison HTML generation
+        run: |
+          dotnet run --project src/PandaBench.Cli --configuration Release -- compare --archive archive --no-materialize --out public
+          test -s public/comparison.html
+          test -s public/comparison.csv

@@ -2,11 +2,10 @@
 **/bin/
 **/obj/
 artifacts/
+publish/
+public/
 verification/.lake/
 .vs/
 *.user
 *.suo
 *.log
-
-# Empty leftover folder still held open by an external process handle
-/Money for Pandas/

@@ -1,0 +1,190 @@
+name: Release Standalone App
+
+# Creates a user-facing GitHub Release with standalone self-contained Windows x64 bundles.
+#
+# Trigger: push a three-part version tag, e.g.
+#   git tag v0.1.8 && git push origin v0.1.8
+#
+# workflow_dispatch runs a dry-run build (workflow artifacts only, no GitHub Release).
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Release (win-x64)
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Derive version from tag
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $version = "${{ github.ref_name }}".TrimStart("v")
+          } else {
+            $props = [xml](Get-Content Directory.Build.props)
+            $version = ($props.Project.PropertyGroup.Version | Where-Object { $_ }) | Select-Object -First 1
+          }
+
+          if (-not ($version -match '^\d+\.\d+\.\d+$')) {
+            Write-Error "Invalid version: '$version'. Tags must follow vX.Y.Z."
+            exit 1
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $version"
+
+      - name: Validate suite manifest
+        run: dotnet run --project src/PandaBench.Cli --configuration Release -- validate
+
+      - name: Run full PandaBench test suite
+        env:
+          PANDABENCH_ALLOW_MISSING_LEAN_EXE: "1"
+        run: dotnet run --project src/PandaBench.Tests --configuration Release
+
+      - name: Publish standalone GUI (win-x64, self-contained single-file)
+        run: >
+          dotnet publish src/PandaBench.App/PandaBench.App.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -p:DebugSymbols=false
+          -p:Version=${{ steps.version.outputs.version }}
+          --output publish/PandaBench-win-x64
+
+      - name: Publish standalone CLI (win-x64, self-contained single-file)
+        shell: pwsh
+        run: |
+          dotnet publish src/PandaBench.Cli/PandaBench.Cli.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -p:Version=${{ steps.version.outputs.version }} `
+            --output publish/PandaBench-cli-win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Recurse -Force benchmarks/pandabench-v1 publish/PandaBench-cli-win-x64/benchmarks/pandabench-v1
+
+      - name: Add quick-start README for Windows users
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          @(
+            "PandaBench v$v - Schnellstart (Windows)",
+            "=========================================================================",
+            "",
+            "1. Diesen Ordner komplett an einen beliebigen Ort entpacken (z. B. Dokumente).",
+            "   Wichtig: PandaBench.App.exe und den Ordner benchmarks\ zusammen lassen.",
+            "2. PandaBench.App.exe doppelklicken. Keine Installation und kein .NET noetig.",
+            "3. Lokalen llama-server (llama.cpp) oder AutoTuner v5.8.0 starten",
+            "   (Standard: http://127.0.0.1:1234), in PandaBench 'Modelle laden' klicken,",
+            "   Modell waehlen und 'Benchmark starten'.",
+            "",
+            "Benoetigte Toolchains fuer vollstaendige Code-/One-Shot-Evaluation:",
+            "  - Python 3, Node.js, .NET 10 SDK, Rust (rustc), MSVC C++20 (Visual Studio Build Tools),",
+            "    Chrome/Edge (Headless CDP fuer One-Shot-Browser-Verifikation).",
+            "",
+            "Ergebnisse, Runs, One-Shot-Artefakte und das HTML-Dashboard landen im gemeinsamen",
+            "Benutzerdaten-Ordner:",
+            "  %LOCALAPPDATA%\PandaBench  (konfigurierbar via PANDABENCH_DATA_ROOT)",
+            "",
+            "Quellcode-Start, CLI und Standalone-EXE teilen denselben Daten-Pool;",
+            "Updates ueberschreiben keine bestehenden Benchmark-Ergebnisse.",
+            "",
+            "Live-Auswertungsdashboard:",
+            "  https://dawasteh.github.io/PandaBench/"
+          ) | Set-Content -Encoding UTF8 publish/PandaBench-win-x64/LIESMICH.txt
+
+      - name: Create ZIP archives & SHA-256 checksums
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $guiZip = "PandaBench-win-x64-v$v.zip"
+          $cliZip = "PandaBench-cli-win-x64-v$v.zip"
+          Compress-Archive -Path publish/PandaBench-win-x64/* -DestinationPath $guiZip -Force
+          Compress-Archive -Path publish/PandaBench-cli-win-x64/* -DestinationPath $cliZip -Force
+
+          $hashes = @(
+            "$((Get-FileHash -Algorithm SHA256 $guiZip).Hash.ToLowerInvariant())  $guiZip",
+            "$((Get-FileHash -Algorithm SHA256 $cliZip).Hash.ToLowerInvariant())  $cliZip"
+          )
+          $hashes | Set-Content -Encoding UTF8 SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+          "GUI_ARCHIVE=$guiZip" >> $env:GITHUB_ENV
+          "CLI_ARCHIVE=$cliZip" >> $env:GITHUB_ENV
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: PandaBench-win-x64-v${{ steps.version.outputs.version }}
+          path: |
+            ${{ env.GUI_ARCHIVE }}
+            ${{ env.CLI_ARCHIVE }}
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $tag = "${{ github.ref_name }}"
+          $repo = "${{ github.repository }}"
+          $notes = @(
+            "## PandaBench $tag – Standalone-App & CLI für Windows",
+            "",
+            "🌐 **Live-Auswertungsdashboard (GitHub Pages):** https://dawasteh.github.io/PandaBench/",
+            "",
+            "### Schnellstart (keine .NET-Installation nötig)",
+            "",
+            "1. Unten **``PandaBench-win-x64-v$v.zip``** herunterladen (oder ``PandaBench-cli-win-x64-v$v.zip`` für reine CLI-/Automations-Nutzung).",
+            "2. ZIP komplett in einen Ordner entpacken (z. B. ``Dokumente\PandaBench``) — ``PandaBench.App.exe`` und ``benchmarks\`` zusammen lassen.",
+            "3. **``PandaBench.App.exe``** doppelklicken.",
+            "4. Lokalen [llama.cpp](https://github.com/ggml-org/llama.cpp) ``llama-server`` (Standard ``http://127.0.0.1:1234``) oder [AutoTuner](https://github.com/DaWasteh/Auto-Tuner) starten, Modell laden und Benchmark starten.",
+            "",
+            "### Highlights in $tag",
+            "",
+            "- **5 gleichgewichtete Säulen (``94`` Full / ``40`` Quick Tasks):** ``code_hybrid`` (16), ``ruler_ctx`` ``32k–1M`` (32, ``AUCC-8``), ``bfcl_tools`` (24), ``oneshot_repo`` (6 spielbare Artefakte + manuelle 4-Achsen-Bewertung ★), ``bidi_perturb`` (16 Quartets / 64 Prompts).",
+            "- **RULER bis 1M Kontext (``768k`` & ``1024k``)** inkl. Dual Context-Ceiling Anti-OOM-Schutz & gezieltem Backfill übersprungener Tiers (``augment-pillar --skipped-only`` / ``--tasks``).",
+            "- **Interaktives Offline-HTML-Dashboard:** Tab-Navigation, Modell-Toggles, innerer Plot-Zoom/Pan mit festen Achsen, Klick-Großansicht (Lightbox), 5-Säulen-Radar, Pareto-Kurven, One-Shot Showcase & Glossar.",
+            "- **Formale Verifikation in Lean 4 (``v4.36.0``):** 157 bewiesene Theoreme/Lemmata, 70 auditierte Sätze mit ``0 sorryAx``, bit-genaue Differential-Parität zu C#.",
+            "",
+            "Alle Änderungen im Detail siehe [CHANGELOG.md](https://github.com/$repo/blob/main/CHANGELOG.md).",
+            "",
+            "> Ergebnisse, Runs und Archiv werden unter ``%LOCALAPPDATA%\PandaBench`` gespeichert (konfigurierbar via ``PANDABENCH_DATA_ROOT``) und bleiben bei Updates unangetastet."
+          ) -join "`n"
+
+          if (gh release view "$tag" --repo "$repo" 2>$null) {
+            gh release upload "$tag" "$env:GUI_ARCHIVE" "$env:CLI_ARCHIVE" "SHA256SUMS.txt" --clobber --repo "$repo"
+            gh release edit "$tag" --title "PandaBench $tag" --notes "$notes" --latest --repo "$repo"
+          } else {
+            gh release create "$tag" "$env:GUI_ARCHIVE" "$env:CLI_ARCHIVE" "SHA256SUMS.txt" `
+              --repo "$repo" `
+              --title "PandaBench $tag" `
+              --notes "$notes" `
+              --latest
+          }

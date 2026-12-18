@@ -25,7 +25,8 @@ public static partial class ComparisonHtmlWriter
 
     public static (string HtmlPath, string CsvPath) WriteReports(
         string archiveRoot,
-        ComparisonGroupBy defaultGroupBy = ComparisonGroupBy.Auto)
+        ComparisonGroupBy defaultGroupBy = ComparisonGroupBy.Auto,
+        string? outputDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(archiveRoot))
         {
@@ -33,21 +34,24 @@ public static partial class ComparisonHtmlWriter
         }
 
         var records = ArchiveStore.LoadFromDirectory(archiveRoot);
-        return WriteReports(records, archiveRoot, defaultGroupBy);
+        return WriteReports(records, archiveRoot, defaultGroupBy, outputDirectory);
     }
 
     public static (string HtmlPath, string CsvPath) WriteReports(
         IReadOnlyList<ArchivedRunRecord> records,
         string archiveRoot,
-        ComparisonGroupBy defaultGroupBy = ComparisonGroupBy.Auto)
+        ComparisonGroupBy defaultGroupBy = ComparisonGroupBy.Auto,
+        string? outputDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(records);
-        if (string.IsNullOrWhiteSpace(archiveRoot))
+        if (string.IsNullOrWhiteSpace(archiveRoot) && string.IsNullOrWhiteSpace(outputDirectory))
         {
-            throw new ArgumentException("Archive root is required.", nameof(archiveRoot));
+            throw new ArgumentException("Archive root or output directory is required.", nameof(archiveRoot));
         }
 
-        var reportsDir = Path.Combine(Path.GetFullPath(archiveRoot), "_reports");
+        var reportsDir = !string.IsNullOrWhiteSpace(outputDirectory)
+            ? Path.GetFullPath(outputDirectory)
+            : Path.Combine(Path.GetFullPath(archiveRoot), "_reports");
         Directory.CreateDirectory(reportsDir);
 
         var htmlPath = Path.Combine(reportsDir, "comparison.html");
@@ -5364,6 +5368,7 @@ public static partial class ComparisonHtmlWriter
 
                 return r with
                 {
+                    RunDirectory = string.Empty,
                     Items = [],
                     OneShotDiagnostics = r.OneShotDiagnostics?.WithRecalculatedScores()
                 };

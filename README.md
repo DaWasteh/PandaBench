@@ -10,9 +10,21 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-emerald.svg" alt="License: MIT" /></a>
+  <a href="https://github.com/DaWasteh/PandaBench/actions/workflows/ci.yml"><img src="https://github.com/DaWasteh/PandaBench/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/DaWasteh/PandaBench/actions/workflows/formal-verification.yml"><img src="https://github.com/DaWasteh/PandaBench/actions/workflows/formal-verification.yml/badge.svg" alt="Formal Verification (Lean 4)" /></a>
+  <a href="https://github.com/DaWasteh/PandaBench/actions/workflows/pages.yml"><img src="https://github.com/DaWasteh/PandaBench/actions/workflows/pages.yml/badge.svg" alt="Comparison Page" /></a>
+  <a href="https://github.com/DaWasteh/PandaBench/releases/latest"><img src="https://img.shields.io/github/v/release/DaWasteh/PandaBench?color=blue" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10" />
   <img src="https://img.shields.io/badge/Formal_Verification-Lean_4.36-blue" alt="Lean 4.36" />
   <img src="https://img.shields.io/badge/Suite-pandabench--v1_(94_Tasks)-teal" alt="pandabench-v1" />
+</p>
+
+<p align="center">
+  🌐 <strong>Live-Auswertungsdashboard (GitHub Pages):</strong>
+  <a href="https://dawasteh.github.io/PandaBench/">https://dawasteh.github.io/PandaBench/</a>
+  &nbsp;·&nbsp;
+  📦 <strong>Windows Standalone Download:</strong>
+  <a href="https://github.com/DaWasteh/PandaBench/releases/latest">Latest Release</a>
 </p>
 
 ---
@@ -21,9 +33,9 @@
 
 **PandaBench v0.1.8** misst die reale Engineering-, Langkontext- (`32k–1M`), Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **Tab-basiertem HTML-Dashboard mit Modell-Toggles, innerem Plot-Zoom/Pan, Klick-Großansicht (Lightbox) &amp; laienfreundlichen `?`-Erklärungen**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
 
-### Orthogonalität zum `SuperCalc Sicherheitsbenchmark`
+### Orthogonalität zum [`SuperCalc Sicherheitsbenchmark`](https://github.com/DaWasteh/SuperCalc-Sicherheitsbenchmark)
 
-PandaBench ist bewusst **orthogonal** zum *SuperCalc Sicherheitsbenchmark* konzipiert:
+PandaBench ist bewusst **orthogonal** zum *[SuperCalc Sicherheitsbenchmark](https://github.com/DaWasteh/SuperCalc-Sicherheitsbenchmark)* konzipiert:
 
 | Dimension | `SuperCalc Sicherheitsbenchmark` | `PandaBench (pandabench-v1)` |
 | :--- | :--- | :--- |
@@ -77,7 +89,7 @@ PandaBench unterstützt die vollständige Steuerung von Reasoning-/Thinking-Modi
 
 ## AutoTuner v5.8.0 Kampagnen-Orchestrierung
 
-Mit `pandabench campaign` (oder über die Desktop-UI) steuert PandaBench lokale **AutoTuner v5.8.0**-Instanzen vollautomatisch über `AutoTunerClient` (`/health`, `/api/v1/models`, `/api/v1/runtimes`, `/api/v1/status`, `/api/v1/models/{id}/settings`, `/api/v1/switch`, `/api/v1/stop`, `/api/v1/lora-adapters`):
+Mit `pandabench campaign` (oder über die Desktop-UI) steuert PandaBench lokale **[AutoTuner](https://github.com/DaWasteh/Auto-Tuner) v5.8.0**-Instanzen vollautomatisch über `AutoTunerClient` (`/health`, `/api/v1/models`, `/api/v1/runtimes`, `/api/v1/status`, `/api/v1/models/{id}/settings`, `/api/v1/switch`, `/api/v1/stop`, `/api/v1/lora-adapters`):
 
 - **Mehrdimensionale Matrix**: `Models × Runtimes × KV-Cache Sweep (f16, q8_0, q4_0, …) × Reasoning-Level Sweep (off .. xhigh)`.
 - **v5.8.0 Unified-KV, Manual-Server-Schutz & Per-Slot-Kontext**: Respektiert `managed_by = "manual"` (`409 manual_server_protected`, explizites `--force-stop`), unterscheidet `effective_ctx_per_slot` bei `--parallel` / `--kv-unified` (`Auto` / `On` / `Off`), setzt bei `"off"` zusätzlich `reasoning_budget = 0` und prüft beim Aufräumen `runtime_id` sowie `BaselineKnown`.
@@ -102,7 +114,12 @@ Alle Kernmetriken in `PandaBench.Core` (`ScoringKernel` & `FixedPointStats`) sin
 
 ## Schnellstart (Windows)
 
-### 1. Einrichtung & Desktop-App starten
+### 0. Fertiges Standalone-Release (ohne .NET SDK)
+
+1. Im Bereich **[Releases](https://github.com/DaWasteh/PandaBench/releases/latest)** das Archiv `PandaBench-win-x64-vX.Y.Z.zip` (Desktop-App) oder `PandaBench-cli-win-x64-vX.Y.Z.zip` (CLI) herunterladen.
+2. ZIP komplett in einen Ordner entpacken (`PandaBench.App.exe` und `benchmarks\` zusammen lassen) und `PandaBench.App.exe` doppelklicken.
+
+### 1. Aus dem Quellcode bauen & Desktop-App starten
 
 ```bat
 :: 1. Build (Release) & Vorab-Check über Setup-Skript
@@ -150,13 +167,27 @@ Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Ar
 | **`augment-pillar`** | Reicht fehlende oder übersprungene Evaluierungen gezielt für einzelne (`--record <id>`), alle unergänzten abgeschlossenen Läufe (`--all-missing`), gezielte Tasks (`--tasks OS-01,OS-03`) oder übersprungene RULER-Tiers (`--skipped-only`) nach, aktualisiert 5-Pillar-Composite, `run_result.json` / `run_summary.md` sowie `_reports/comparison.*`. |
 | **`archive-list`** | Zeigt das Leaderboard aus dem Archiv (`--group-by auto\|model\|reasoning\|kv\|backend\|full`, `--scope official\|complete\|all`, `--aggregate mean\|median\|best\|latest`, `--reasoning <level>`, `--data-root <dir>`). |
 | **`stats-compare`** | Vergleicht zwei archivierte Läufe (`--a <recordIdOrPrefix> --b <recordIdOrPrefix>`, `--data-root <dir>`) mit gepaartem Sign-Test, 95-%-Bootstrap-CI, Cliff's Delta, Holm-Bonferroni je Pillar und Thinking-Token-Differenz. |
-| **`compare`** | Materialisiert fehlende spielbare One-Shot-Artefakte & Vorschau-Screenshots (sofern nicht `--no-materialize`) und generiert das interaktive offline-fähige HTML-Dashboard (`_reports/comparison.html` mit Hover-Glossar, 5-Säulen-Radar, glatten RULER-/Pareto-Kurven, Butterfly-Delta, One-Shot Showcase mit Live-Iframe-Vorschau & CSV-Export). Optionen: `--group-by ...`, `--no-materialize`, `--data-root <dir>`. |
+| **`compare`** | Materialisiert fehlende spielbare One-Shot-Artefakte & Vorschau-Screenshots (sofern nicht `--no-materialize`) und generiert das interaktive offline-fähige HTML-Dashboard (`comparison.html` mit Tab-Navigation, Modell-Toggles, innerem Plot-Zoom/Pan, Hover-Glossar, 5-Säulen-Radar, glatten RULER-/Pareto-Kurven, Butterfly-Delta, One-Shot Showcase & CSV-Export). Optionen: `--group-by ...`, `--no-materialize`, `--archive <dir>`, `--out <dir>`, `--data-root <dir>`. |
 | **`export-verification-suite`** | Exportiert deterministische JSON-Prüfvektoren für `pandabench-verify.exe --dir <dir>` via `--out <dir>`. |
 | **`seed-demo-archive`** | Erstellt ein isoliertes Demo-Archiv (inkl. `Runs/`-Artefakten) für UI- und Report-Inspektion unter `--data-root <dir>` *(Sicherheits-Guard: verweigert das Repository-Verzeichnis)*. |
 
 ---
 
-## Dokumentation & Lizenz
+## Öffentliches Auswertungsdashboard (GitHub Pages)
 
+Das interaktive Auswertungs-HTML wird automatisch über [`.github/workflows/pages.yml`](.github/workflows/pages.yml) aus den archivierten Läufen unter [`archive/pandabench-v1/`](archive/pandabench-v1/) gebaut und unter **<https://dawasteh.github.io/PandaBench/>** veröffentlicht:
+
+```powershell
+# Öffentliches Dashboard lokal aus archive/ generieren
+dotnet run --project src/PandaBench.Cli -c Release -- compare --archive archive --no-materialize --out public
+```
+
+---
+
+## Dokumentation, Changelog & Lizenz
+
+- **Live-Dashboard**: <https://dawasteh.github.io/PandaBench/>
 - **Methodik & Mathematik**: [docs/METHODOLOGY.md](docs/METHODOLOGY.md)
+- **Änderungshistorie**: [CHANGELOG.md](CHANGELOG.md)
+- **Mitwirken & Ergebnisse einreichen**: [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Lizenz**: [MIT License](LICENSE) (`Copyright (c) 2026 PandaBench Contributors`)

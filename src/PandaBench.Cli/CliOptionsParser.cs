@@ -268,7 +268,7 @@ internal static class CliArgsParser
         ],
         ["archive-list"] = ["group-by", "scope", "aggregate", "reasoning", "data-root"],
         ["stats-compare"] = ["a", "b", "data-root"],
-        ["compare"] = ["group-by", "data-root"],
+        ["compare"] = ["group-by", "data-root", "archive", "out"],
         ["augment-pillar"] = [
             "pillar", "tasks", "record", "server", "api-key", "autotuner-url", "token", "runtime",
             "max-tokens", "timeout", "data-root", "asset-root"
