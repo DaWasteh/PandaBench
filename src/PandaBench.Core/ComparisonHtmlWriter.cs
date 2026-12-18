@@ -49,9 +49,13 @@ public static partial class ComparisonHtmlWriter
             throw new ArgumentException("Archive root or output directory is required.", nameof(archiveRoot));
         }
 
-        var reportsDir = !string.IsNullOrWhiteSpace(outputDirectory)
-            ? Path.GetFullPath(outputDirectory)
-            : Path.Combine(Path.GetFullPath(archiveRoot), "_reports");
+        var isExplicitOutput = !string.IsNullOrWhiteSpace(outputDirectory);
+        var resolvedArchiveRoot = string.IsNullOrWhiteSpace(archiveRoot)
+            ? string.Empty
+            : Path.GetFullPath(archiveRoot);
+        var reportsDir = isExplicitOutput
+            ? Path.GetFullPath(outputDirectory!)
+            : Path.Combine(resolvedArchiveRoot, "_reports");
         Directory.CreateDirectory(reportsDir);
 
         var htmlPath = Path.Combine(reportsDir, "comparison.html");
@@ -69,7 +73,14 @@ public static partial class ComparisonHtmlWriter
             ComparisonAggregateMode.Mean);
 
         var csvContent = BuildCsv(leaderboard);
-        var htmlContent = BuildHtml(records, reportsDir, defaultGroupBy, resolvedGroupBy, defaultScope);
+        var htmlContent = BuildHtml(
+            records,
+            resolvedArchiveRoot,
+            reportsDir,
+            defaultGroupBy,
+            resolvedGroupBy,
+            defaultScope,
+            bundleOneShotRuns: isExplicitOutput);
 
         ArchiveStore.WriteAtomicUtf8(csvPath, csvContent);
         ArchiveStore.WriteAtomicUtf8(htmlPath, htmlContent);
@@ -165,13 +176,22 @@ public static partial class ComparisonHtmlWriter
 
     private static string BuildHtml(
         IReadOnlyList<ArchivedRunRecord> records,
+        string archiveRoot,
         string reportsDir,
         ComparisonGroupBy requestedDefaultGroupBy,
         ComparisonGroupBy resolvedDefaultGroupBy,
-        ComparisonScope defaultScope)
+        ComparisonScope defaultScope,
+        bool bundleOneShotRuns)
     {
         var logoBase64 = LoadEmbeddedLogoBase64();
-        var bundle = BuildReportBundle(records, reportsDir, requestedDefaultGroupBy, resolvedDefaultGroupBy, defaultScope);
+        var bundle = BuildReportBundle(
+            records,
+            archiveRoot,
+            reportsDir,
+            requestedDefaultGroupBy,
+            resolvedDefaultGroupBy,
+            defaultScope,
+            bundleOneShotRuns);
         var bundleJson = EscapeJsonForScriptTag(SanitizeNoHttpUrls(JsonSerializer.Serialize(bundle, JsonOptions)));
 
         var faviconTag = string.IsNullOrEmpty(logoBase64)
@@ -4058,7 +4078,7 @@ public static partial class ComparisonHtmlWriter
         const isHtml = cat.artifactType !== 'cpp20_win32';
         const previewHtml = previewUrl
           ? `<img src="${esc(previewUrl)}" alt="${esc(cat.title)} Screenshot" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="os-preview-fallback" style="display:none"><span>🖼 Vorschau-Screenshot nicht geladen</span></div>`
-          : `<div class="os-preview-fallback"><strong style="color:#f8fafc">${cat.artifactType === 'cpp20_win32' ? '🎮 Natives C++20 Win32 / OpenGL Executable' : (hasExecuted ? '📄 HTML-Artefakt bereit (Vorschau im Vollbild)' : '⏳ Noch nicht abgefragt (in v0.1.0 Quick übersprungen)')}</strong><span>${esc(cat.controlsHint || '')}</span></div>`;
+          : `<div class="os-preview-fallback"><strong style="color:#f8fafc">${cat.artifactType === 'cpp20_win32' ? '🎮 Natives C++20 Win32 / OpenGL Executable' : (entryUrlA ? '📄 HTML-Artefakt bereit (Vorschau im Vollbild)' : (hasExecuted ? '⚠ Kein lauffähiges HTML-Artefakt erzeugt' : '⏳ Noch nicht abgefragt (in v0.1.0 Quick übersprungen)'))}</strong><span>${esc(cat.controlsHint || '')}</span></div>`;
 
         const checkRows = (art && art.rubricBreakdown && art.rubricBreakdown.length)
           ? art.rubricBreakdown.map(chk => {
@@ -5293,14 +5313,17 @@ public static partial class ComparisonHtmlWriter
 
     private static ComparisonReportBundle BuildReportBundle(
         IReadOnlyList<ArchivedRunRecord> records,
+        string archiveRoot,
         string reportsDir,
         ComparisonGroupBy requestedDefaultGroupBy,
         ComparisonGroupBy resolvedDefaultGroupBy,
-        ComparisonScope defaultScope)
+        ComparisonScope defaultScope,
+        bool bundleOneShotRuns)
     {
         var runRelPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var compactItemsByRecordId = new Dictionary<string, List<object[]>>(StringComparer.OrdinalIgnoreCase);
         var fullReportsDir = Path.GetFullPath(reportsDir);
+        var fullArchiveRoot = string.IsNullOrWhiteSpace(archiveRoot) ? null : Path.GetFullPath(archiveRoot);
         var inferredDataRoot = Path.GetDirectoryName(Path.GetDirectoryName(fullReportsDir));
 
         static int PillarIndexOf(string? pillarId) => (pillarId ?? string.Empty).ToLowerInvariant() switch
@@ -5316,32 +5339,33 @@ public static partial class ComparisonHtmlWriter
         var compactRecords = records
             .Select(r =>
             {
-                string? resolvedRunDir = null;
-                if (!string.IsNullOrWhiteSpace(inferredDataRoot) && !string.IsNullOrWhiteSpace(r.RunId))
-                {
-                    var siblingRunDir = Path.Combine(inferredDataRoot, "Runs", r.RunId);
-                    if (Directory.Exists(siblingRunDir))
-                    {
-                        resolvedRunDir = siblingRunDir;
-                    }
-                }
-
-                if (resolvedRunDir is null && !string.IsNullOrWhiteSpace(r.RunDirectory) && Directory.Exists(r.RunDirectory))
-                {
-                    resolvedRunDir = r.RunDirectory;
-                }
+                var resolvedRunDir = ResolveRunDirectoryForRecord(r, fullArchiveRoot, fullReportsDir, inferredDataRoot);
 
                 if (!string.IsNullOrWhiteSpace(resolvedRunDir))
                 {
                     var fullRunDir = Path.GetFullPath(resolvedRunDir);
-                    var rel = Path.GetRelativePath(fullReportsDir, fullRunDir);
-                    if (!Path.IsPathRooted(rel))
+                    if (bundleOneShotRuns && !string.IsNullOrWhiteSpace(r.RunId))
                     {
-                        runRelPaths[r.RecordId] = rel.Replace('\\', '/');
+                        var sourceOneShotDir = Path.Combine(fullRunDir, "oneshot");
+                        if (Directory.Exists(sourceOneShotDir))
+                        {
+                            var safeRunFolder = TextUtil.SafeFileNamePart(r.RunId);
+                            var targetOneShotDir = Path.Combine(fullReportsDir, "runs", safeRunFolder, "oneshot");
+                            CopyPublicOneShotArtifacts(sourceOneShotDir, targetOneShotDir);
+                            runRelPaths[r.RecordId] = $"runs/{safeRunFolder}";
+                        }
                     }
                     else
                     {
-                        runRelPaths[r.RecordId] = new Uri(fullRunDir).AbsoluteUri;
+                        var rel = Path.GetRelativePath(fullReportsDir, fullRunDir);
+                        if (!Path.IsPathRooted(rel))
+                        {
+                            runRelPaths[r.RecordId] = rel.Replace('\\', '/');
+                        }
+                        else
+                        {
+                            runRelPaths[r.RecordId] = new Uri(fullRunDir).AbsoluteUri;
+                        }
                     }
                 }
 
@@ -5400,6 +5424,92 @@ public static partial class ComparisonHtmlWriter
             CohortsByScope = cohortsByScope,
             PairedComparisons = pairedComparisons
         };
+    }
+
+    private static readonly HashSet<string> ExcludedPublicOneShotExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".pdb", ".obj", ".lib", ".bat", ".cmd", ".vbs", ".msi"
+    };
+
+    private static string? ResolveRunDirectoryForRecord(
+        ArchivedRunRecord record,
+        string? fullArchiveRoot,
+        string fullReportsDir,
+        string? inferredDataRoot)
+    {
+        if (!string.IsNullOrWhiteSpace(record.RunId))
+        {
+            var candidates = new List<string>(6)
+            {
+                Path.Combine(fullReportsDir, "runs", record.RunId)
+            };
+
+            if (!string.IsNullOrWhiteSpace(fullArchiveRoot))
+            {
+                candidates.Add(Path.Combine(fullArchiveRoot, "runs", record.RunId));
+                candidates.Add(Path.Combine(fullArchiveRoot, "Runs", record.RunId));
+                var archiveParent = Path.GetDirectoryName(fullArchiveRoot);
+                if (!string.IsNullOrWhiteSpace(archiveParent))
+                {
+                    candidates.Add(Path.Combine(archiveParent, "Runs", record.RunId));
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(inferredDataRoot))
+            {
+                candidates.Add(Path.Combine(inferredDataRoot, "Runs", record.RunId));
+            }
+
+            foreach (var candidate in candidates)
+            {
+                if (Directory.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.RunDirectory) && Directory.Exists(record.RunDirectory))
+        {
+            return record.RunDirectory;
+        }
+
+        return null;
+    }
+
+    private static void CopyPublicOneShotArtifacts(string sourceOneShotDir, string targetOneShotDir)
+    {
+        var fullSource = Path.GetFullPath(sourceOneShotDir);
+        var fullTarget = Path.GetFullPath(targetOneShotDir);
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(
+                Path.TrimEndingDirectorySeparator(fullSource),
+                Path.TrimEndingDirectorySeparator(fullTarget),
+                pathComparison))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
+        {
+            var fileName = Path.GetFileName(file);
+            var ext = Path.GetExtension(file);
+            if (ExcludedPublicOneShotExtensions.Contains(ext)
+                || string.Equals(fileName, "compile_log.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var rel = Path.GetRelativePath(fullSource, file);
+            var dest = Path.Combine(fullTarget, rel);
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrWhiteSpace(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+            }
+
+            File.Copy(file, dest, overwrite: true);
+        }
     }
 
     private static List<OneShotCatalogItem> BuildOneShotCatalog()

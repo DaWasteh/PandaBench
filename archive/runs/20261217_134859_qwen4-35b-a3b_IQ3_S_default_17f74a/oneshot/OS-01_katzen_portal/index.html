@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quanten-Kätzchen Agentur – Katzen aus anderen Dimensionen</title>
+<meta name="description" content="Die einzige Adoptionsagentur für Katzen aus parallel existierenden Dimensionen. Since unendlich.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Quicksand:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   QUANTEN-KÄTZCHEN AGENTUR — Stylesheet
+   Alles handgemacht. Keine Libraries. Nur Quantenspin und Liebe.
+   ============================================================ */
+
+/* ---------- CSS-Variablen (Design Tokens) ---------- */
+:root {
+  --bg-deep:      #0d0a1f;
+  --bg-panel:     #171232;
+  --bg-card:      #1e1740;
+  --purple:       #8b5cf6;
+  --magenta:      #e34ec4;
+  --gold:         #ffce54;
+  --cyan:         #67e8f9;
+  --text-main:    #f3eefc;
+  --text-muted:   #a99fd0;
+  --radius-lg:    22px;
+  --radius-md:    14px;
+  --shadow-glow:  0 0 40px rgba(139, 92, 246, 0.35);
+  --font-display: "Fredoka", sans-serif;
+  --font-body:    "Quicksand", sans-serif;
+}
+
+/* ---------- Reset & Basis ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg-deep);
+  color: var(--text-main);
+  line-height: 1.6;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; }
+
+img, svg { display: block; max-width: 100%; }
+
+button { font-family: inherit; cursor: pointer; border: none; }
+
+/* ---------- Sternenhintergrund (reines CSS, keine Bilder) ---------- */
+.starfield {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(1.5px 1.5px at 20% 30%, #fff8 0, transparent 100%),
+    radial-gradient(1px 1px at 60% 70%, #fff6 0, transparent 100%),
+    radial-gradient(2px 2px at 80% 20%, #ffce5466 0, transparent 100%),
+    radial-gradient(1px 1px at 35% 85%, #fff5 0, transparent 100%),
+    radial-gradient(1.5px 1.5px at 90% 60%, #e34ec455 0, transparent 100%),
+    radial-gradient(1px 1px at 10% 55%, #fff7 0, transparent 100%),
+    radial-gradient(2px 2px at 45% 15%, #67e8f944 0, transparent 100%),
+    radial-gradient(1px 1px at 70% 40%, #fff4 0, transparent 100%);
+  animation: twinkle 6s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  from { opacity: 0.5; }
+  to   { opacity: 1; }
+}
+
+/* Schwebende "Quantenbläschen" */
+.bubble {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(2px);
+  opacity: 0.25;
+  z-index: 0;
+  pointer-events: none;
+  animation: floaty 12s ease-in-out infinite;
+}
+.bubble--1 { width: 180px; height: 180px; top: 10%; left: -60px; background: radial-gradient(circle, var(--purple), transparent 70%); }
+.bubble--2 { width: 240px; height: 240px; top: 55%; right: -80px; background: radial-gradient(circle, var(--magenta), transparent 70%); animation-delay: -4s; }
+.bubble--3 { width: 140px; height: 140px; bottom: 5%; left: 20%; background: radial-gradient(circle, var(--gold), transparent 70%); animation-delay: -8s; }
+
+@keyframes floaty {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-30px) scale(1.08); }
+}
+
+/* ---------- Layout-Hülle ---------- */
+.page {
+  position: relative;
+  z-index: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ---------- Header / Navigation ---------- */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0;
+  flex-wrap: wrap;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--text-main);
+  text-decoration: none;
+}
+.logo .eye-svg { animation: blink 5s infinite; }
+
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.08); }
+}
+
+nav { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.nav-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  transition: color 0.25s ease, background 0.25s ease;
+}
+.nav-link:hover, .nav-link:focus-visible {
+  color: var(--gold);
+  background: rgba(255, 206, 84, 0.1);
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  text-align: center;
+  padding: 56px 0 40px;
+}
+
+.hero .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(139, 92, 246, 0.15);
+  border: 1px solid rgba(139, 92, 246, 0.5);
+  color: var(--cyan);
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 22px;
+}
+
+.badge .pulse-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--cyan);
+  animation: pulseDot 1.6s ease-in-out infinite;
+}
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.6); opacity: 0.4; }
+}
+
+.hero h1 {
+  font-size: clamp(2.1rem, 6vw, 3.6rem);
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+
+.hero h1 .glow {
+  background: linear-gradient(90deg, var(--purple), var(--magenta), var(--gold));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: hueShift 8s linear infinite;
+}
+@keyframes hueShift {
+  from { filter: hue-rotate(0deg); }
+  to   { filter: hue-rotate(360deg); }
+}
+
+.hero p.lead {
+  max-width: 620px;
+  margin: 0 auto 30px;
+  color: var(--text-muted);
+  font-size: clamp(1rem, 2.5vw, 1.15rem);
+}
+
+/* Portal-Grafik */
+.portal-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 34px 0;
+}
+.portal-svg {
+  width: min(220px, 55vw);
+  animation: portalSpin 14s linear infinite;
+  filter: drop-shadow(0 0 24px rgba(227, 78, 196, 0.45));
+}
+@keyframes portalSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 13px 28px;
+  border-radius: 999px;
+  transition: transform 0.2s ease, box-shadow 0.25s ease, background 0.25s ease;
+  text-decoration: none;
+}
+
+.btn--primary {
+  background: linear-gradient(120deg, var(--purple), var(--magenta));
+  color: #fff;
+  box-shadow: 0 6px 24px rgba(227, 78, 196, 0.35);
+}
+.btn--primary:hover, .btn--primary:focus-visible {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 10px 32px rgba(227, 78, 196, 0.5);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--gold);
+  border: 2px solid var(--gold);
+}
+.btn--ghost:hover, .btn--ghost:focus-visible {
+  background: rgba(255, 206, 84, 0.12);
+  transform: translateY(-2px);
+}
+
+.btn--gold {
+  background: linear-gradient(120deg, var(--gold), #ff9d54);
+  color: #2a1a00;
+  box-shadow: 0 6px 22px rgba(255, 206, 84, 0.3);
+}
+.btn--gold:hover, .btn--gold:focus-visible {
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 10px 30px rgba(255, 206, 84, 0.45);
+}
+
+.hero .cta-row {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* ---------- Sektion: Katzenprofile ---------- */
+.section { padding: 48px 0; }
+
+.section-title {
+  text-align: center;
+  font-size: clamp(1.6rem, 4.5vw, 2.3rem);
+  margin-bottom: 8px;
+}
+.section-sub {
+  text-align: center;
+  color: var(--text-muted);
+  margin-bottom: 36px;
+  font-size: 0.98rem;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+}
+
+.cat-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: var(--radius-lg);
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.cat-card:hover {
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-glow);
+  border-color: var(--magenta);
+}
+
+/* Schimmer-Akzent oben auf der Karte */
+.cat-card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--purple), var(--magenta), var(--gold));
+}
+
+.cat-avatar {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 4px auto 0;
+  background: radial-gradient(circle at 35% 30%, rgba(139,92,246,0.4), rgba(23,18,50,0.9));
+  border: 2px solid rgba(255, 206, 84, 0.5);
+  animation: hoverCat 4s ease-in-out infinite;
+}
+@keyframes hoverCat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+
+.cat-card h3 {
+  text-align: center;
+  font-size: 1.35rem;
+}
+
+.cat-dimension {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--cyan);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.cat-trait {
+  background: rgba(139, 92, 246, 0.12);
+  border-left: 3px solid var(--magenta);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  font-size: 0.93rem;
+  color: var(--text-main);
+}
+.cat-trait strong { color: var(--gold); }
+
+.cat-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+.cat-meta span strong { color: var(--text-main); }
+
+.price {
+  margin-top: auto;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--gold);
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 206, 84, 0.08);
+  border: 1px dashed rgba(255, 206, 84, 0.45);
+}
+
+/* Tooltip für Preise (reiner CSS-Hover-Fokus-Trick) */
+.tooltip-wrap { position: relative; display: inline-block; }
+.tooltip-wrap .tooltip {
+  position: absolute;
+  bottom: 125%;
+  left: 50%;
+  transform: translateX(-50%) translateY(6px);
+  background: var(--bg-panel);
+  border: 1px solid var(--magenta);
+  color: var(--text-main);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-family: var(--font-body);
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 5;
+}
+.tooltip-wrap:hover .tooltip,
+.tooltip-wrap:focus-within .tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.adopt-btn { width: 100%; }
+.adopt-btn[data-adopted="true"] {
+  background: rgba(103, 232, 249, 0.15);
+  color: var(--cyan);
+  border: 2px solid var(--cyan);
+  box-shadow: none;
+}
+
+/* ---------- Trust / Fun-Facts ---------- */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-top: 10px;
+}
+.fact {
+  background: var(--bg-panel);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  text-align: center;
+}
+.fact .fact-num {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--gold);
+}
+.fact p { font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; }
+
+/* ---------- Footer ---------- */
+footer {
+  padding: 40px 0 30px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  border-top: 1px solid rgba(139, 92, 246, 0.2);
+  margin-top: 40px;
+}
+footer .fine-print { font-size: 0.75rem; opacity: 0.7; margin-top: 10px; }
+
+/* ============================================================
+   MODAL — Adoptionsportal
+   ============================================================ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 5, 20, 0.8);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 100;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+.modal-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.modal {
+  width: min(440px, 100%);
+  background: var(--bg-panel);
+  border: 1px solid var(--purple);
+  border-radius: var(--radius-lg);
+  padding: 32px 28px;
+  text-align: center;
+  box-shadow: 0 0 60px rgba(139, 92, 246, 0.5);
+  transform: scale(0.85) translateY(20px);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+}
+.modal-overlay.open .modal {
+  transform: scale(1) translateY(0);
+}
+
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.modal-close:hover, .modal-close:focus-visible {
+  background: rgba(227, 78, 196, 0.25);
+  color: var(--text-main);
+  transform: rotate(90deg);
+}
+
+.modal h3 { font-size: 1.4rem; margin-bottom: 8px; }
+.modal .modal-sub {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 22px;
+}
+
+/* Progress-Ring + Balken */
+.progress-track {
+  width: 100%;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 14px;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--purple), var(--magenta), var(--gold));
+  transition: width 0.15s linear;
+  position: relative;
+}
+.progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  animation: shimmer 1.2s linear infinite;
+}
+@keyframes shimmer {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
+}
+
+.progress-status {
+  min-height: 1.6em;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.progress-percent {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Erfolgszustand */
+.modal.success .progress-track,
+.modal.success .progress-percent { display: none; }
+
+.success-msg { display: none; }
+.modal.success .success-msg {
+  display: block;
+  animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes popIn {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.success-msg .big-emoji {
+  font-size: 3rem;
+  margin-bottom: 10px;
+  display: inline-block;
+  animation: wiggle 1.4s ease-in-out infinite;
+}
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(6deg); }
+}
+
+.success-msg p { color: var(--text-muted); font-size: 0.92rem; margin: 8px 0 20px; }
+.success-msg p strong { color: var(--gold); }
+
+.modal:not(.success) .success-msg { display: none; }
+.modal.success h3.success-title { color: var(--gold); }
+
+/* Konfetti-Flocken im Erfolgsmodus */
+.confetti {
+  position: absolute;
+  top: -10px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: confettiFall 2.4s linear forwards;
+}
+@keyframes confettiFall {
+  to {
+    transform: translateY(420px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+/* ---------- Responsive Fine-Tuning (Mobile-First-Feinschliff) ---------- */
+@media (max-width: 560px) {
+  header { justify-content: center; }
+  .hero { padding-top: 30px; }
+  .tooltip-wrap .tooltip { white-space: normal; width: 220px; }
+}
+
+/* Reduced Motion respektieren */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- Deko: Sternenhimmel & schwebende Quantenbläschen -->
+<div class="starfield" aria-hidden="true"></div>
+<div class="bubble bubble--1" aria-hidden="true"></div>
+<div class="bubble bubble--2" aria-hidden="true"></div>
+<div class="bubble bubble--3" aria-hidden="true"></div>
+
+<div class="page">
+
+  <!-- ============================ HEADER ============================ -->
+  <header>
+    <a class="logo" href="#top" aria-label="Zur Startseite der Quanten-Kätzchen Agentur">
+      <!-- Glühendes Katzenauge als Inline-SVG -->
+      <svg class="eye-svg" width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <ellipse cx="24" cy="24" rx="14" ry="20" fill="#1e1740" stroke="#ffce54" stroke-width="2.5"/>
+        <ellipse cx="24" cy="24" rx="4" ry="15" fill="#ffce54">
+          <animate attributeName="ry" values="15;15;2;15" dur="5s" repeatCount="indefinite"/>
+        </ellipse>
+        <circle cx="24" cy="24" r="20" stroke="#e34ec4" stroke-width="1.5" opacity="0.4"/>
+      </svg>
+      Quanten-Kätzchen&nbsp;Agentur
+    </a>
+    <nav aria-label="Hauptnavigation">
+      <a class="nav-link" href="#profile">Adoptionsprofile</a>
+      <a class="nav-link" href="#facts">Quanten-Fakten</a>
+      <a class="nav-link" href="#kontakt">Kontakt-Portal</a>
+    </nav>
+  </header>
+
+  <!-- ============================ HERO ============================ -->
+  <section class="hero" id="top">
+    <span class="badge"><span class="pulse-dot"></span> Portal-Status: Schnurrrend stabil</span>
+    <h1>
+      Katzen? Aus anderen <span class="glow">Dimensionen</span>?<br>
+      Ja. Verblüffend. Haustauglich.
+    </h1>
+    <p class="lead">
+      Willkommen bei der einzigen Adoptionsagentur, die Katzen direkt aus
+      parallelen Universen zu dir nach Hause holt. Sanft. Geräuschert.
+      Garantiert superpositioniert bis zum ersten Streichelversuch.
+    </p>
+
+    <!-- Portal-Grafik (animiertes Inline-SVG) -->
+    <div class="portal-wrap" aria-hidden="true">
+      <svg class="portal-svg" viewBox="0 0 200 200" fill="none">
+        <circle cx="100" cy="100" r="88" stroke="#8b5cf6" stroke-width="3" stroke-dasharray="12 10"/>
+        <circle cx="100" cy="100" r="70" stroke="#e34ec4" stroke-width="4" stroke-dasharray="30 14"/>
+        <circle cx="100" cy="100" r="52" stroke="#ffce54" stroke-width="3" stroke-dasharray="6 8"/>
+        <circle cx="100" cy="100" r="34" fill="url(#portalCore)"/>
+        <defs>
+          <radialGradient id="portalCore" cx="50%" cy="45%" r="60%">
+            <stop offset="0%" stop-color="#67e8f9"/>
+            <stop offset="55%" stop-color="#8b5cf6"/>
+            <stop offset="100%" stop-color="#171232"/>
+          </radialGradient>
+        </defs>
+        <!-- winzige Katzen-Silhouette im Kern -->
+        <path d="M92 96 l-4 -10 l7 4 z M108 96 l4 -10 l-7 4 z" fill="#0d0a1f"/>
+        <circle cx="95" cy="99" r="2" fill="#ffce54"/>
+        <circle cx="105" cy="99" r="2" fill="#ffce54"/>
+      </svg>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn btn--primary" href="#profile">🐾 Jetzt katzen-adoptieren</a>
+      <a class="btn btn--ghost" href="#facts">Erst mal Fakten googeln… meine意思是 schnüffeln</a>
+    </div>
+  </section>
+
+  <!-- ============================ PROFILE ============================ -->
+  <section class="section" id="profile">
+    <h2 class="section-title">Unsere interdimensionalen Schützlinge</h2>
+    <p class="section-sub">Alle Katzen sind chakram-geprüft, mehrdimensional entwurmt und bringernot-bestanden.</p>
+
+    <div class="card-grid" id="cardGrid">
+      <!-- Karten werden per JavaScript gerendert (siehe <script> unten) -->
+    </div>
+  </section>
+
+  <!-- ============================ FAKTEN ============================ -->
+  <section class="section" id="facts">
+    <h2 class="section-title">Quanten-Fakten, die dich nicht vorbereiten konnten</h2>
+    <p class="section-sub">Zahlen aus der Zeitspanne 3 bis ∞. Wir messen nur mit sehr genauen Wurstigkeits-Messgeräten.</p>
+    <div class="facts">
+      <div class="fact">
+        <div class="fact-num">∞</div>
+        <p>katzensprichwörter bereits übersetzt</p>
+      </div>
+      <div class="fact">
+        <div class="fact-num">42,7</div>
+        <p>Durchschnittliche Anzahl Leben pro Kätzchen</p>
+      </div>
+      <div class="fact">
+        <div class="fact-num">0</div>
+        <p>Kratzer, die in der falschen Realität发生的 Passiert sind</p>
+      </div>
+      <div class="fact">
+        <div class="fact-num">98%</div>
+        <p> Schnurren mit integrierter Antigravitation</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ FOOTER ============================ -->
+  <footer id="kontakt">
+    <p>📮 Kontakt-Portal: <strong>meow@quanten-kaetzchen.agency</strong> — öffnet sich nur an vollen Mondphasen (in jeder Dimension).</p>
+    <p class="fine-print">
+      © <span id="year"></span> Quanten-Kätzchen Agentur · Alle Rechte in allen 11.342 Paralleluniversen vorbehalten ·
+      Kein Kätzchen wurde bei der Transportschleuse dupliziert (offiziell).
+    </p>
+  </footer>
+
+</div>
+
+<!-- ============================ MODAL ============================ -->
+<div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
+  <div class="modal" id="modalBox">
+    <button class="modal-close" id="modalClose" aria-label="Adoptionsportal schließen">✕</button>
+
+    <h3 id="modalTitle">Adoptionsportal wird vorbereitet…</h3>
+    <p class="modal-sub" id="modalSub">Bitte nicht während des Transfers blinzeln. Danke!</p>
+
+    <!-- Prozess-Ansicht -->
+    <div class="progress-track" aria-hidden="false">
+      <div class="progress-fill" id="progressFill" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    </div>
+    <p class="progress-status" id="progressStatus" aria-live="polite">InitialisiereKatzenschleuse…</p>
+    <p class="progress-percent" id="progressPercent">0%</p>
+
+    <!-- Erfolgs-Ansicht -->
+    <div class="success-msg">
+      <span class="big-emoji" aria-hidden="true">🐱✨</span>
+      <h3 class="success-title" id="successTitle">Transport erfolgreich!</h3>
+      <p id="successText">Dein neues Kätzchen ist jetzt bei dir.</p>
+      <button class="btn btn--gold" id="successClose">Wieder in die Realität zurück</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   QUANTEN-KÄTZCHEN AGENTUR — Interaktive Schicht
+   Vanilla JS, sauber kommentiert, ohne Dependencies.
+   ============================================================ */
+
+"use strict";
+
+/* ------------------------------------------------------------
+   1) DATEN: Die drei interdimensionalen Schützlinge
+   ------------------------------------------------------------ */
+const KATZEN = [
+  {
+    id: "luna",
+    name: "Professor Whiskersnamesworth",
+    dimension: "Dimension X-13 · „Die Nebelige“",
+    emoji: "🐈‍⬛",
+    trait: "Frisst <strong>Dunkelmaterie</strong> zum Frühstück — deshalb ist sein Fraßnapf immer sichtbar halb leer und gleichzeitig komplett voll.",
+    alter: "7 Jahre (in 3 Zeitaltern)",
+    bock: "Schwebt beim Schnurren ~4 cm über dem Sofa",
+    liebling: "Röntgenlicht & sonntägliche Unendlichkeit",
+    preis: "12.000 Interdimensionale Leckerlis",
+    tooltip: "Zahlbar in Raten oder einem Sack Thunfisch aus Dimension 9."
+  },
+  {
+    id: "mimo",
+    name: "Sir Purrcival der Vage",
+    dimension: "Dimension Q-7 · „Die Spuckende“",
+    emoji: "🐱",
+    trait: "Ist gleichzeitig <strong>anwesend und abwesend</strong>. Findet dich zu Hause und auf einem anderen Stern — bevorzugt bei Besuch.",
+    alter: "2 Jahre (quantenverschlungen)",
+    bock: "Miaut nur in Wellenfunktionen",
+    liebling: "Kartoffelsalat & reale Unwahrscheinlichkeiten",
+    preis: "8.500 Interdimensionale Leckerlis",
+    tooltip: "inkl. 1x kostenloses Zurückspulen kleiner Missgeschicke."
+  },
+  {
+    id: "nova",
+    name: "Laseräuglein 9000",
+    dimension: "Dimension Z-Ω · „Die Goldene“",
+    emoji: "🐈",
+    trait: "Spuckt <strong>goldene Laserpointer-Strahlen</strong> aus den Augen. Bitte nur mit der Sonnenbrille streicheln.",
+    alter: "4 Jahre (in 2 Formen)",
+    bock: "Jagt Lichtteilchen durch Wände",
+    liebling: "Mitternachts-Nullzeit & Thunfisch-Tachyonen",
+    preis: "21.000 Interdimensionale Leckerlis",
+    tooltip: "Auf Wunsch mit Garantie gegen versehentliches Anschießen der Hauswand."
+  }
+];
+
+/* ------------------------------------------------------------
+   2) RENDERING: Katzenkarten dynamisch ins Grid schreiben
+   ------------------------------------------------------------ */
+const cardGrid = document.getElementById("cardGrid");
+
+function renderKatzen() {
+  KATZEN.forEach((katze) => {
+    const card = document.createElement("article");
+    card.className = "cat-card";
+    card.innerHTML = `
+      <div class="cat-avatar" aria-hidden="true" style="font-size:2.6rem;">${katze.emoji}</div>
+      <h3>${katze.name}</h3>
+      <p class="cat-dimension">📍 ${katze.dimension}</p>
+      <div class="cat-trait">✨ <strong>Spezialität:</strong> ${katze.trait}</div>
+      <div class="cat-meta">
+        <span><strong>Alter:</strong> ${katze.alter}</span>
+        <span><strong>Besonderheit:</strong> ${katze.bock}</span>
+        <span><strong>Lebensideal:</strong> ${katze.liebling}</span>
+      </div>
+      <div class="tooltip-wrap">
+        <div class="price" tabindex="0" aria-label="Preis: ${katze.preis}">🍤 ${katze.preis}</div>
+        <span class="tooltip" role="tooltip">${katze.tooltip}</span>
+      </div>
+      <button class="btn btn--primary adopt-btn"
+              data-katze="${katze.id}"
+              data-name="${katze.name}">
+        🚀 Durchs Portal zu mir holen
+      </button>
+    `;
+    cardGrid.appendChild(card);
+  });
+}
+
+renderKatzen();
+
+/* ------------------------------------------------------------
+   3) MODAL-LOGIK: Adoptions-Simulation mit Fortschrittsbalken
+   ------------------------------------------------------------ */
+const modalOverlay  = document.getElementById("modalOverlay");
+const modalBox      = document.getElementById("modalBox");
+const modalTitle    = document.getElementById("modalTitle");
+const modalSub      = document.getElementById("modalSub");
+const progressFill  = document.getElementById("progressFill");
+const progressStatus = document.getElementById("progressStatus");
+const progressPercent = document.getElementById("progressPercent");
+const modalClose    = document.getElementById("modalClose");
+const successClose  = document.getElementById("successClose");
+const successTitle  = document.getElementById("successTitle");
+const successText   = document.getElementById("successText");
+
+/* Phrasen, die der Balken unterwegs anzeigt */
+const FORTSCHRITTS_TEXTE = [
+  { bis: 15,  text: "Katzenschleuse wird initialisiert…" },
+  { bis: 35,  text: "Portal wird geöffnet…" },
+  { bis: 55,  text: "Realität wird neu gestartet…" },
+  { bis: 75,  text: "Schnurr-Frequenz wird kalibriert…" },
+  { bis: 92,  text: "Kätzchen wird desuperpositioniert…" },
+  { bis: 100, text: "Fast da! Bitte Krallen bereitmachen…" }
+];
+
+let laufenderTimer = null; // Referenz auf das Intervall, damit wir sauber abbrechen können
+let aktuellesKatzen = null;
+
+/** Modal öffnen und Adoptionsprozess starten */
+function oeffneModal(katze) {
+  aktuellesKatzen = katze;
+
+  // Zustand zurücksetzen (falls Modal schon einmal lief)
+  modalBox.classList.remove("success");
+  setzeFortschritt(0);
+  progressStatus.textContent = "Katzenschleuse wird initialisiert…";
+  modalTitle.textContent = `Adoptiere ${katze.name}…`;
+  modalSub.textContent = "Bitte nicht während des Transfers blinzeln. Danke!";
+
+  modalOverlay.classList.add("open");
+  modalOverlay.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden"; // Hintergrund-Scroll sperren
+
+  // Fokus für Tastaturbedienung auf den Schließen-Button legen
+  modalClose.focus();
+
+  starteFortschritt();
+}
+
+/** Setzt Balken + Prozentanzeige auf einen Wert (0–100) */
+function setzeFortschritt(wert) {
+  const clamped = Math.min(100, Math.max(0, Math.round(wert)));
+  progressFill.style.width = clamped + "%";
+  progressFill.setAttribute("aria-valuenow", clamped);
+  progressPercent.textContent = clamped + "%";
+}
+
+/** Holt den passenden Prozesstext zum aktuellen Fortschritt */
+function textFuerFortschritt(wert) {
+  const phase = FORTSCHRITTS_TEXTE.find((p) => wert <= p.bis);
+  return phase ? phase.text : "Fast da…";
+}
+
+/** Der eigentliche Fortschritts-Lauf: 0 → 100 per setInterval */
+function starteFortschritt() {
+  clearInterval(laufenderTimer); // Sicherheits-Cleanliness
+
+  let wert = 0;
+  laufenderTimer = setInterval(() => {
+    // Kleine, leicht zufällige Schritte wirken „echter“ als starre Beträge
+    wert += Math.random() * 3.2 + 0.8;
+    setzeFortschritt(wert);
+    progressStatus.textContent = textFuerFortschritt(wert);
+
+    if (wert >= 100) {
+      clearInterval(laufenderTimer);
+      laufenderTimer = null;
+      zeigeErfolg();
+    }
+  }, 90); // alle 90 ms ein winziger Schritt → dauert ~3-4 Sekunden
+}
+
+/** Erfolgsbildschirm nach 100% */
+function zeigeErfolg() {
+  progressFill.style.width = "100%";
+  modalBox.classList.add("success");
+
+  successTitle.textContent = `${aktuellesKatzen.name} ist bei dir!`;
+  successText.innerHTML = `
+    Dein neues Kätzchen wurde erfolgreich aus
+    <strong>${aktuellesKatzen.dimension}</strong> transportiert.<br>
+    Bitte beachte: ${aktuellesKatzen.name} könnte vorübergehend
+    in zwei Orten gleichzeitig存在的 sein. Das ist normal (zu 87%).
+  `;
+
+  // Adoptieren-Button der zugehörigen Karte umschalten
+  const btn = document.querySelector(`[data-katze="${aktuellesKatzen.id}"]`);
+  if (btn) {
+    btn.dataset.adopted = "true";
+    btn.innerHTML = "✅ Vollständig adoptiert (in allen Realitäten)";
+    btn.disabled = true;
+  }
+
+  spawnKonfetti();
+  successClose.focus();
+}
+
+/** Kleine Konfetti-Animation im Modal bei Erfolg */
+function spawnKonfetti() {
+  const farben = ["#8b5cf6", "#e34ec4", "#ffce54", "#67e8f9"];
+  for (let i = 0; i < 26; i++) {
+    const stueck = document.createElement("span");
+    stueck.className = "confetti";
+    stueck.style.left = Math.random() * 100 + "%";
+    stueck.style.background = farben[i % farben.length];
+    stueck.style.animationDelay = (Math.random() * 0.8) + "s";
+    modalBox.appendChild(stueck);
+    // Nach der Animation aufräumen
+    setTimeout(() => stueck.remove(), 3500);
+  }
+}
+
+/** Modal schließen & Prozesse sauber beenden */
+function schlieesseModal() {
+  clearInterval(laufenderTimer);
+  laufenderTimer = null;
+  modalOverlay.classList.remove("open");
+  modalOverlay.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+  aktuellesKatzen = null;
+}
+
+/* ------------------------------------------------------------
+   4) EVENT-LISTENER (Delegation: ein Listener für alle Buttons)
+   ------------------------------------------------------------ */
+cardGrid.addEventListener("click", (event) => {
+  const btn = event.target.closest(".adopt-btn");
+  if (!btn || btn.disabled) return;
+
+  const katze = KATZEN.find((k) => k.id === btn.dataset.katze);
+  if (katze) oeffneModal(katze);
+});
+
+modalClose.addEventListener("click", schlieesseModal);
+successClose.addEventListener("click", schlieesseModal);
+
+// Klick außerhalb des Modal-Rahmens schließt es auch
+modalOverlay.addEventListener("click", (event) => {
+  if (event.target === modalOverlay) schlieesseModal();
+});
+
+// ESC-Taste schließt das Modal (Barrierefreiheit)
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && modalOverlay.classList.contains("open")) {
+    schlieesseModal();
+  }
+});
+
+/* ------------------------------------------------------------
+   5) KLEINE SPIELEREIEN: Footer-Jahr & „echtes“ Portal-Zucken
+   ------------------------------------------------------------ */
+document.getElementById("year").textContent = new Date().getFullYear();
+
+// Wenn man mit der Maus über das Portal-SVG fährt, zitters leicht vor Aufregung
+const portalSvg = document.querySelector(".portal-svg");
+if (portalSvg) {
+  portalSvg.style.cursor = "pointer";
+  portalSvg.addEventListener("mouseenter", () => {
+    portalSvg.style.filter = "drop-shadow(0 0 34px rgba(255,206,84,0.7))";
+  });
+  portalSvg.addEventListener("mouseleave", () => {
+    portalSvg.style.filter = "drop-shadow(0 0 24px rgba(227,78,196,0.45))";
+  });
+}
+</script>
+</body>
+</html>

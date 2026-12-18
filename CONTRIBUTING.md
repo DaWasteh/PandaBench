@@ -53,12 +53,13 @@ verification\.lake\build\bin\pandabench-verify.exe --dir artifacts/verification-
 
 1. Führe einen vollständigen offiziellen Lauf (`--profile full`) aus.
 2. Kopiere die erzeugte JSON-Datei aus `%LOCALAPPDATA%\PandaBench\BenchmarkArchive\pandabench-v1\` in `archive/pandabench-v1/`.
-3. **Datenschutz-Check**: Setze `"runDirectory": ""` in der kopierten JSON-Datei, sodass keine lokalen Benutzerpfade (`C:\Users\...`) im Repository landen.
-4. Prüfe die Generierung lokal mit:
+3. **Optional (empfohlen für Live-One-Shot-Vorschauen)**: Kopiere die web-fähigen One-Shot-Dateien (`index.html`, `preview.png`, CSS/JS-Assets und `skategame.cpp` – ohne `.exe`/`.bat`/`compile_log.txt`) aus `%LOCALAPPDATA%\PandaBench\Runs\<runId>\oneshot\` nach `archive/runs/<runId>/oneshot/`. `pandabench compare --archive archive --out public` bündelt diese automatisch für GitHub Pages.
+4. **Datenschutz-Check**: Setze `"runDirectory": ""` in der kopierten JSON-Datei, sodass keine lokalen Benutzerpfade (`C:\Users\...`) im Repository landen.
+5. Prüfe die Generierung lokal mit:
    ```powershell
    dotnet run --project src/PandaBench.Cli -c Release -- compare --archive archive --no-materialize --out public
    ```
-5. Öffne einen Pull Request mit kurzen Angaben zu Hardware, Engine-Version (`llama.cpp`-Commit), Quantisierung und Reasoning-Einstellung.
+6. Öffne einen Pull Request mit kurzen Angaben zu Hardware, Engine-Version (`llama.cpp`-Commit), Quantisierung und Reasoning-Einstellung.
 
 ---
 

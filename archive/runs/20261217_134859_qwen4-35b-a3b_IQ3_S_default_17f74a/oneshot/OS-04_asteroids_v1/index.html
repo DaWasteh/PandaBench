@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>NOVA BELT — Asteroids</title>
+<style>
+  html,body{margin:0;padding:0;background:#05060a;color:#cfe8ff;font-family:"Courier New",Consolas,monospace;height:100%;overflow:hidden;}
+  #wrap{position:relative;width:900px;height:600px;margin:20px auto 0 auto;box-shadow:0 0 40px #0af3; border:1px solid #123;}
+  canvas{display:block;background:#05060a;}
+  .overlay{position:absolute;inset:0;background:rgba(3,6,12,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;}
+  .overlay h1{font-size:46px;letter-spacing:8px;color:#7ff;text-shadow:0 0 14px #0ff;margin:0 0 6px 0;}
+  .overlay h2{font-size:22px;color:#fa5;text-shadow:0 0 10px #f70;margin:0 0 14px 0;}
+  .panel{border:1px solid #2af;padding:14px 22px;margin:8px;background:rgba(0,20,40,.5);font-size:14px;line-height:1.7;text-align:left;}
+  .panel b{color:#7ff;}
+  .btn{margin-top:16px;background:#031a2c;color:#7ff;border:1px solid #4df;padding:10px 26px;font-family:inherit;font-size:16px;letter-spacing:3px;cursor:pointer;text-transform:uppercase;}
+  .btn:hover{background:#0a3a5c;box-shadow:0 0 12px #0ff;}
+  .small{font-size:12px;color:#8ab;margin-top:10px;}
+  #gameoverOverlay{display:none;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="900" height="600"></canvas>
+
+  <div id="titleOverlay" class="overlay">
+    <h1>NOVA BELT</h1>
+    <h2>VECTOR ASTEROID COMBAT</h2>
+    <div class="panel">
+      <b>CONTROLS</b><br>
+      &larr; / A &nbsp; &rarr; / D &nbsp;— rotate<br>
+      &uarr; / W &nbsp;— thrust (consumes FUEL)<br>
+      SPACE &nbsp;— fire active weapon<br>
+      1 &ndash; 4 &nbsp;— select weapon &nbsp;&nbsp; Q &ndash; cycle unlocked
+    </div>
+    <div class="panel">
+      <b>WEAR weapons</b><br>
+      1. BLASTER — plasma bolts, finite ammo (start)<br>
+      2. ENERGY LASER — pulses build heat; OVERHEAT locks it<br>
+      3. HOMING MISSILE — auto-steers to nearest target<br>
+      4. WEARABLE CANNON — heavy damage, degrades per shot<br>
+      <span style="color:#fa5">Destroy UFOs for guaranteed rare drops: unlocks, damage boosts, quantum shields, fuel &amp; repair packs.</span>
+    </div>
+    <button class="btn" id="startBtn">Launch (Enter)</button>
+  </div>
+
+  <div id="gameoverOverlay" class="overlay">
+    <h1 style="color:#f66;text-shadow:0 0 14px #f00">GAME OVER</h1>
+    <h2 id="finalScore">FINAL SCORE: 0</h2>
+    <div class="panel" id="overStats"></div>
+    <button class="btn" id="restartBtn">Restart (Enter)</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============ CONSTANTS ============ */
+const W=900,H=600,TAU=Math.PI*2;
+const cv=document.getElementById("game"),cx=cv.getContext("2d");
+const titleOv=document.getElementById("titleOverlay"),overOv=document.getElementById("gameoverOverlay");
+let state="title";
+const keys={};
+let last=0;
+
+/* ============ AUDIO (Web Audio API, fully synthesized) ============ */
+let AC=null,master=null,noiseBuf=null,thrustGain=null,humGain=null,humOsc=null,humLfo=null;
+function initAudio(){
+  if(AC)return;
+  try{
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    master=AC.createGain();master.gain.value=0.5;master.connect(AC.destination);
+    // noise buffer
+    noiseBuf=AC.createBuffer(1,AC.sampleRate*1.5,AC.sampleRate);
+    const d=noiseBuf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    // thruster rumble (looping filtered noise)
+    const src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+    const lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=180;
+    thrustGain=AC.createGain();thrustGain.gain.value=0;
+    src.connect(lp);lp.connect(thrustGain);thrustGain.connect(master);src.start();
+    // UFO hum (saw + LFO vibrato)
+    humOsc=AC.createOscillator();humOsc.type="sawtooth";humOsc.frequency.value=95;
+    humLfo=AC.createOscillator();humLfo.frequency.value=6;
+    const lfoG=AC.createGain();lfoG.gain.value=12;
+    humLfo.connect(lfoG);lfoG.connect(humOsc.frequency);
+    humGain=AC.createGain();humGain.gain.value=0;
+    humOsc.connect(humGain);humGain.connect(master);
+    humOsc.start();humLfo.start();
+  }catch(e){AC=null;}
+}
+function resumeAudio(){if(AC&&AC.state==="suspended")AC.resume();}
+function tone(f0,f1,dur,type,vol){
+  if(!AC)return;
+  const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f0,t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+0.02);
+}
+function noiseBurst(dur,vol,freq){
+  if(!AC)return;
+  const s=AC.createBufferSource();s.buffer=noiseBuf;
+  const f=AC.createBiquadFilter();f.type="lowpass";f.frequency.setValueAtTime(freq,AC.currentTime);
+  f.frequency.exponentialRampToValueAtTime(80,AC.currentTime+dur);
+  const g=AC.createGain(),t=AC.currentTime;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(f);f.connect(g);g.connect(master);s.start(t);s.stop(t+dur+0.02);
+}
+const sfx={
+  shoot(){tone(900,220,0.12,"square",0.13);},
+  laser(){tone(1500,320,0.08,"sawtooth",0.09);},
+  missile(){tone(220,700,0.25,"triangle",0.12);noiseBurst(0.15,0.08,2500);},
+  cannon(){noiseBurst(0.3,0.35,900);tone(140,50,0.25,"square",0.2);},
+  hit(){tone(220,60,0.12,"square",0.18);},
+  break(){noiseBurst(0.28,0.32,1100);},
+  boom(){noiseBurst(0.5,0.45,700);tone(90,30,0.4,"sawtooth",0.25);},
+  pickup(){tone(660,660,0.08,"sine",0.18);setTimeout(()=>tone(990,990,0.12,"sine",0.18),80);},
+  unlock(){tone(523,523,0.1,"square",0.15);setTimeout(()=>tone(784,784,0.1,"square",0.15),100);setTimeout(()=>tone(1046,1046,0.2,"square",0.15),200);},
+  overheat(){tone(320,140,0.35,"square",0.2);},
+  locked(){tone(180,120,0.12,"square",0.15);},
+  shield(){tone(400,1200,0.3,"sine",0.2);}
+};
+
+/* ============ GAME STATE ============ */
+let score=0,wave=0,waveTimer=0,ufoTimer=10;
+let P=null,WPN=null,activeW="blaster";
+let asteroids=[],bullets=[],ebullets=[],ufos=[],pickups=[],parts=[],popups=[],stars=[];
+for(let i=0;i<90;i++)stars.push({x:Math.random()*W,y:Math.random()*H,b:Math.random()});
+
+function resetPlayer(){
+  P={x:W/2,y:H/2,a:-Math.PI/2,vx:0,vy:0,fuel:100,lives:3,inv:3,cd:0,doubleT:0,shield:0,dmgMul:1};
+}
+function resetWeapons(){
+  WPN={
+    blaster:{un:true,ammo:120},
+    laser:{un:false,heat:0,over:false},
+    homing:{un:false,ammo:6},
+    cannon:{un:false,dur:100,broken:false}
+  };
+  activeW="blaster";
+}
+function resetGame(){
+  score=0;wave=0;waveTimer=0.6;ufoTimer=12;
+  asteroids=[];bullets=[];ebullets=[];ufos=[];pickups=[];parts=[];popups=[];
+  resetPlayer();resetWeapons();
+}
+function startGame(){
+  initAudio();resumeAudio();
+  resetGame();
+  state="play";
+  titleOv.style.display="none";overOv.style.display="none";
+  popup("WAVE 1 INCOMING","#7ff");
+}
+function gameOver(){
+  state="over";
+  document.getElementById("finalScore").textContent="FINAL SCORE: "+score;
+  document.getElementById("overStats").innerHTML=
+    "Waves survived: <b>"+wave+"</b><br>"+
+    "Weapons unlocked: <b>"+countUnlocked()+" / 4</b>";
+  overOv.style.display="flex";
+}
+function countUnlocked(){let n=0;for(const k in WPN)if(WPN[k].un)n++;return n;}
+
+/* ============ HELPERS ============ */
+function wrap(o){if(o.x<0)o.x+=W;if(o.x>W)o.x-=W;if(o.y<0)o.y+=H;if(o.y>H)o.y-=H;}
+function dist2(a,b){const dx=a.x-b.x,dy=a.y-b.y;return dx*dx+dy*dy;}
+function rand(a,b){return a+Math.random()*(b-a);}
+function popup(text,col){popups.push({text,col:col||"#ff5",t:2.2});}
+function burst(x,y,n,col,spd){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*TAU,s=rand(30,spd||160);
+    parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(0.3,0.9),col:col||"#8cf"});
+  }
+}
+function angDiff(a,b){let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d;}
+
+/* ============ SPAWNERS ============ */
+function spawnWave(n){
+  const count=3+n;
+  for(let i=0;i<count;i++){
+    let x,y;
+    do{x=Math.random()*W;y=Math.random()*H;}while(Math.hypot(x-P.x,y-P.y)<160);
+    const base=38+n*7;
+    const a=Math.random()*TAU;
+    asteroids.push({
+      x,y,vx:Math.cos(a)*base,vy:Math.sin(a)*base,
+      s:3,rot:Math.random()*TAU,spin:rand(-1.2,1.2),
+      r:sizeR(3),pts:20,shape:makeShape()
+    });
+  }
+}
+function sizeR(s){return s===3?42:s===2?24:13;}
+function makeShape(){
+  const pts=[],n=10;
+  for(let i=0;i<n;i++)pts.push(0.75+Math.random()*0.35);
+  return pts;
+}
+function splitAst(a){
+  burst(a.x,a.y,14,"#adf",140);
+  sfx.break();
+  if(a.s>1){
+    for(let i=0;i<2;i++){
+      const ang=Math.random()*TAU,base=(38+wave*7)*(a.s===3?1:1.6);
+      asteroids.push({
+        x:a.x,y:a.y,vx:Math.cos(ang)*base+rand(-30,30),vy:Math.sin(ang)*base+rand(-30,30),
+        s:a.s-1,rot:Math.random()*TAU,spin:rand(-2,2),
+        r:sizeR(a.s-1),pts:a.s===3?50:100,shape:makeShape()
+      });
+    }
+  }
+  score+=a.pts;
+}
+function spawnUFO(){
+  const dir=Math.random()<0.5?1:-1;
+  const big=Math.random()<0.55;
+  ufos.push({
+    x:dir>0?-30:W+30,y:rand(80,H-80),
+    vx:dir*(big?70:120),vy:0,
+    big:big,hp:big?2:1,fireT:1.2,wob:Math.random()*TAU
+  });
+  popup((big?"LARGE":"SMALL")+" UFO DETECTED","#f55");
+}
+function rareDrop(x,y){
+  const locked=[];
+  if(!WPN.laser.un)locked.push("unlockLaser");
+  if(!WPN.homing.un)locked.push("unlockHoming");
+  if(!WPN.cannon.un)locked.push("unlockCannon");
+  let type;
+  if(locked.length)type=locked[Math.floor(Math.random()*locked.length)];
+  else{
+    const pool=["dmgUp","shield","ammoPack","double","fuel"];
+    type=pool[Math.floor(Math.random()*pool.length)];
+  }
+  dropPickup(x,y,type);
+}
+function dropPickup(x,y,type){
+  pickups.push({x,y,vx:rand(-25,25),vy:rand(-25,25),type,life:16,r:11});
+}
+function applyPickup(p){
+  switch(p.type){
+    case "fuel":P.fuel=Math.min(100,P.fuel+40);popup("FUEL +40","#5f5");sfx.pickup();break;
+    case "ammoPack":
+      WPN.blaster.ammo+=30;
+      WPN.homing.ammo+=3;
+      WPN.cannon.dur=Math.min(100,WPN.cannon.dur+35);
+      WPN.cannon.broken=false;
+      popup("AMMO / REPAIR PACK","#5cf");sfx.pickup();break;
+    case "unlockLaser":WPN.laser.un=true;activeW="laser";popup("ENERGY LASER UNLOCKED!","#f5f");sfx.unlock();break;
+    case "unlockHoming":WPN.homing.un=true;activeW="homing";popup("HOMING MISSILES UNLOCKED!","#f5f");sfx.unlock();break;
+    case "unlockCannon":WPN.cannon.un=true;WPN.cannon.broken=false;activeW="cannon";popup("WEARABLE CANNON UNLOCKED!","#f5f");sfx.unlock();break;
+    case "dmgUp":P.dmgMul+=0.25;popup("DAMAGE +25% (stackable)","#fa5");sfx.unlock();break;
+    case "shield":P.shield=Math.min(3,P.shield+1);popup("QUANTUM SHIELD +1","#7ff");sfx.shield();break;
+    case "double":P.doubleT=20;popup("DOUBLE SHOT — 20s","#ff5");sfx.pickup();break;
+  }
+}
+
+/* ============ WEAPONS / FIRING ============ */
+function selectWeapon(i){
+  const order=["blaster","laser","homing","cannon"];
+  const w=order[i];
+  if(!w)return;
+  if(!WPN[w].un){popup("LOCKED — destroy UFOs to unlock","#f55");sfx.locked();return;}
+  activeW=w;
+}
+function cycleWeapon(){
+  const order=["blaster","laser","homing","cannon"];
+  let idx=order.indexOf(activeW);
+  for(let n=1;n<=4;n++){
+    const w=order[(idx+n)%4];
+    if(WPN[w].un){activeW=w;return;}
+  }
+}
+function canFire(){
+  if(P.cd>0)return false;
+  if(activeW==="blaster")return WPN.blaster.ammo>0;
+  if(activeW==="laser")return !WPN.laser.over&&WPN.laser.heat<WPN.laser.maxHeatFix;
+  if(activeW==="homing")return WPN.homing.ammo>0;
+  if(activeW==="cannon")return !WPN.cannon.broken&&WPN.cannon.dur>0;
+  return false;
+}
+// maxHeatFix attached below
+WPN_HEAT_MAX=100;
+Object.defineProperty(Object.prototype,"maxHeatFix",{get(){return 100;},enumerable:false,configurable:true});
+
+function muzzle(){
+  return {x:P.x+Math.cos(P.a)*16,y:P.y+Math.sin(P.a)*16};
+}
+function fire(){
+  const m=muzzle(),ds=P.doubleT>0;
+  if(activeW==="blaster"){
+    WPN.blaster.ammo--;P.cd=0.16;sfx.shoot();
+    const off=ds?4:0;
+    const nx=Math.cos(P.a+Math.PI/2)*off,ny=Math.sin(P.a+Math.PI/2)*off;
+    bullets.push({x:m.x+nx,y:m.y+ny,vx:Math.cos(P.a)*520,vy:Math.sin(P.a)*520,life:1.2,type:"plasma",dmg:1*P.dmgMul,r:3});
+    if(ds)bullets.push({x:m.x-nx,y:m.y-ny,vx:Math.cos(P.a)*520,vy:Math.sin(P.a)*520,life:1.2,type:"plasma",dmg:1*P.dmgMul,r:3});
+  }else if(activeW==="laser"){
+    const L=WPN.laser;
+    L.heat+=8;P.cd=0.09;sfx.laser();
+    if(L.heat>=100){L.heat=100;L.over=true;popup("OVERHEATED!","#f55");sfx.overheat();}
+    bullets.push({x:m.x,y:m.y,vx:Math.cos(P.a)*720,vy:Math.sin(P.a)*720,life:1.0,type:"laser",dmg:0.65*P.dmgMul,r:2});
+  }else if(activeW==="homing"){
+    WPN.homing.ammo--;P.cd=0.5;sfx.missile();
+    bullets.push({x:m.x,y:m.y,a:P.a,spd:320,life:4,type:"missile",dmg:2.2*P.dmgMul,r:4,turn:3.2});
+  }else if(activeW==="cannon"){
+    const C=WPN.cannon;
+    C.dur-=12;P.cd=0.9;sfx.cannon();
+    bullets.push({x:m.x,y:m.y,vx:Math.cos(P.a)*430,vy:Math.sin(P.a)*430,life:1.6,type:"cannon",dmg:4.5*P.dmgMul,r:6});
+    if(C.dur<=0){
+      C.dur=0;C.broken=true;popup("CANNON BROKEN!","#f55");
+      autoSwitch();
+    }
+  }
+}
+function autoSwitch(){
+  if(activeW==="blaster"&&WPN.blaster.ammo>0)return;
+  if(!WPN.laser.over&&WPN.laser.un&&activeW!=="laser"&&WPN.laser.un){
+    if(activeW==="laser")return;
+  }
+  const order=["blaster","laser","homing","cannon"];
+  for(const w of order){
+    if(!WPN[w].un)continue;
+    if(w==="blaster"&&WPN.blaster.ammo>0){activeW=w;return;}
+    if(w==="laser"&&!WPN.laser.over){activeW=w;return;}
+    if(w==="homing"&&WPN.homing.ammo>0){activeW=w;return;}
+  }
+  activeW="blaster"; // fallback, may be empty
+}
+
+/* ============ DAMAGE / LIVES ============ */
+function hitPlayer(){
+  if(P.inv>0)return;
+  if(P.shield>0){
+    P.shield--;P.inv=1.5;
+    burst(P.x,P.y,20,"#7ff",220);sfx.shield();popup("QUANTUM SHIELD ABSORBED HIT!","#7ff");
+    return;
+  }
+  burst(P.x,P.y,30,"#fa5",240);sfx.boom();
+  P.lives--;
+  P.x=W/2;P.y=H/2;P.vx=0;P.vy=0;P.a=-Math.PI/2;
+  P.inv=3;P.fuel=Math.max(P.fuel,50);
+  if(P.lives<=0){gameOver();}
+  else popup("SHIP DESTROYED — "+P.lives+" LIVES LEFT","#f55");
+}
+
+/* ============ UPDATE ============ */
+function update(dt){
+  // thrust & rotation
+  const rotSpd=3.6;
+  if(keys["ArrowLeft"]||keys["a"]||keys["A"])P.a-=rotSpd*dt;
+  if(keys["ArrowRight"]||keys["d"]||keys["D"])P.a+=rotSpd*dt;
+  let thrusting=false;
+  if(keys["ArrowUp"]||keys["w"]||keys["W"]){
+    if(P.fuel>0){
+      thrusting=true;
+      P.vx+=Math.cos(P.a)*260*dt;
+      P.vy+=Math.sin(P.a)*260*dt;
+      P.fuel=Math.max(0,P.fuel-7*dt);
+    }
+  }
+  if(AC&&thrustGain)thrustGain.gain.setTargetAtTime(thrusting?0.16:0,AC.currentTime,0.05);
+  // drag
+  P.vx*=Math.pow(0.4,dt);P.vy*=Math.pow(0.4,dt);
+  P.x+=P.vx*dt;P.y+=P.vy*dt;wrap(P);
+  P.inv=Math.max(0,P.inv-dt);
+  P.cd=Math.max(0,P.cd-dt);
+  P.doubleT=Math.max(0,P.doubleT-dt);
+
+  // laser heat
+  const L=WPN.laser;
+  L.heat=Math.max(0,L.heat-16*dt);
+  if(L.over&&L.heat<=30)L.over=false;
+
+  // firing
+  if(keys[" "])if(canFire())fire();
+
+  // asteroids
+  for(const a of asteroids){a.x+=a.vx*dt;a.y+=a.vy*dt;a.rot+=a.spin*dt;wrap(a);}
+
+  // bullets
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];
+    b.life-=dt;
+    if(b.life<=0){bullets.splice(i,1);continue;}
+    if(b.type==="missile"){
+      // find nearest target
+      let best=null,bd=Infinity;
+      for(const a of asteroids){const d=dist2(b,a);if(d<bd){bd=d;best=a;}}
+      for(const u of ufos){const d=dist2(b,u);if(d<bd){bd=d;best=u;}}
+      if(best){
+        const want=Math.atan2(best.y-b.y,best.x-b.x);
+        const d=angDiff(b.a,want);
+        b.a+=Math.max(-b.turn*dt,Math.min(b.turn*dt,d));
+      }
+      b.spd=Math.min(420,b.spd+300*dt);
+      b.x+=Math.cos(b.a)*b.spd*dt;b.y+=Math.sin(b.a)*b.spd*dt;
+      if(Math.random()<0.6)parts.push({x:b.x,y:b.y,vx:rand(-15,15),vy:rand(-15,15),life:0.25,col:"#f80"});
+    }else{
+      b.x+=b.vx*dt;b.y+=b.vy*dt;
+    }
+    wrap(b);
+    // collisions vs asteroids
+    let hit=false;
+    for(let j=asteroids.length-1;j>=0;j--){
+      const a=asteroids[j];
+      if(dist2(b,a)<(a.r+b.r)*(a.r+b.r)){
+        asteroids.splice(j,1);splitAst(a);hit=true;break;
+      }
+    }
+    if(hit){bullets.splice(i,1);continue;}
+    // vs ufos
+    for(let j=ufos.length-1;j>=0;j--){
+      const u=ufos[j],ur=u.big?22:14;
+      if(dist2(b,u)<(ur+b.r)*(ur+b.r)){
+        u.hp-=b.dmg;sfx.hit();burst(u.x,u.y,8,"#f88",150);
+        if(u.hp<=0){
+          ufos.splice(j,1);
+          score+=u.big?200:100;
+          burst(u.x,u.y,25,"#f55",220);sfx.boom();
+          rareDrop(u.x,u.y); // GUARANTEED rare drop
+        }
+        bullets.splice(i,1);break;
+      }
+    }
+  }
+
+  // enemy bullets
+  for(let i=ebullets.length-1;i>=0;i--){
+    const b=ebullets[i];
+    b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;wrap(b);
+    if(b.life<=0){ebullets.splice(i,1);continue;}
+    if(dist2(b,P)<(10+b.r)*(10+b.r)){ebullets.splice(i,1);hitPlayer();}
+  }
+
+  // UFOs
+  for(let i=ufos.length-1;i>=0;i--){
+    const u=ufos[i];
+    u.wob+=dt*2;
+    u.y+=Math.sin(u.wob)*28*dt;
+    u.x+=u.vx*dt;
+    if(u.x<-60||u.x>W+60){ufos.splice(i,1);continue;}
+    u.fireT-=dt;
+    if(u.fireT<=0){
+      u.fireT=u.big?rand(1.4,2.2):rand(0.9,1.6);
+      let ang;
+      if(u.big)ang=Math.random()*TAU;
+      else ang=Math.atan2(P.y-u.y,P.x-u.x)+rand(-0.08,0.08);
+      ebullets.push({x:u.x,y:u.y,vx:Math.cos(ang)*260,vy:Math.sin(ang)*260,life:3,type:"e",r:3});
+      tone(500,180,0.1,"square",0.1);
+    }
+  }
+  if(AC&&humGain){
+    const active=ufos.length>0;
+    humGain.gain.setTargetAtTime(active?0.05:0,AC.currentTime,0.15);
+    if(ufos.length)humOsc.frequency.setTargetAtTime(ufos[0].big?70:130,AC.currentTime,0.1);
+  }
+
+  // player vs asteroids / ufos
+  for(const a of asteroids){
+    if(dist2(a,P)<(a.r+10)*(a.r+10)){
+      const idx=asteroids.indexOf(a);
+      asteroids.splice(idx,1);splitAst(a);
+      hitPlayer();
+      break;
+    }
+  }
+  for(const u of ufos){
+    const ur=u.big?22:14;
+    if(dist2(u,P)<(ur+10)*(ur+10)){
+      ufos.splice(ufos.indexOf(u),1);
+      burst(u.x,u.y,25,"#f55",220);sfx.boom();
+      hitPlayer();
+      break;
+    }
+  }
+
+  // pickups
+  for(let i=pickups.length-1;i>=0;i--){
+    const p=pickups[i];
+    p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;wrap(p);
+    if(p.life<=0){pickups.splice(i,1);continue;}
+    if(dist2(p,P)<(p.r+12)*(p.r+12)){
+      pickups.splice(i,1);
+      burst(p.x,p.y,12,"#5f5",120);
+      applyPickup(p);
+    }
+  }
+
+  // particles & popups
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];
+    p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    if(p.life<=0)parts.splice(i,1);
+  }
+  for(let i=popups.length-1;i>=0;i--){
+    popups[i].t-=dt;
+    if(popups[i].t<=0)popups.splice(i,1);
+  }
+
+  // waves
+  if(asteroids.length===0&&ufos.length===0){
+    waveTimer-=dt;
+    if(waveTimer<=0){
+      wave++;spawnWave(wave);waveTimer=2.5;
+      popup("WAVE "+wave+" INCOMING","#7ff");
+      sfx.pickup();
+    }
+  }else{waveTimer=2.5;}
+
+  // UFO timer
+  ufoTimer-=dt;
+  if(ufoTimer<=0){
+    spawnUFO();
+    ufoTimer=rand(13,22);
+  }
+}
+
+/* ============ RENDER ============ */
+function drawShip(){
+  if(P.inv>0&&Math.floor(P.inv*10)%2===0)return;
+  cx.save();cx.translate(P.x,P.y);cx.rotate(P.a);
+  cx.strokeStyle=P.shield>0?"#7ff":"#dff";
+  cx.lineWidth=1.6;
+  cx.shadowColor=P.shield>0?"#0ff":"#8cf";cx.shadowBlur=8;
+  cx.beginPath();
+  cx.moveTo(15,0);cx.lineTo(-10,8);cx.lineTo(-6,0);cx.lineTo(-10,-8);cx.closePath();
+  cx.stroke();
+  if(keys["ArrowUp"]||keys["w"]||keys["W"]){
+    if(P.fuel>0){
+      cx.strokeStyle="#fa5";cx.shadowColor="#f80";
+      cx.beginPath();cx.moveTo(-7,3);cx.lineTo(-15-Math.random()*5,0);cx.lineTo(-7,-3);cx.stroke();
+    }
+  }
+  cx.restore();
+  if(P.shield>0){
+    cx.strokeStyle="rgba(80,220,255,"+(0.25+0.15*P.shield)+")";
+    cx.lineWidth=1.5;
+    cx.beginPath();cx.arc(P.x,P.y,17,0,TAU);cx.stroke();
+  }
+}
+function drawAsteroid(a){
+  cx.save();cx.translate(a.x,a.y);cx.rotate(a.rot);
+  cx.strokeStyle="#9ab";cx.lineWidth=1.4;
+  cx.beginPath();
+  for(let i=0;i<a.shape.length;i++){
+    const ang=i/a.shape.length*TAU,r=a.r*a.shape[i];
+    const x=Math.cos(ang)*r,y=Math.sin(ang)*r;
+    i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+  }
+  cx.closePath();cx.stroke();
+  cx.restore();
+}
+function drawUFO(u){
+  const r=u.big?22:14;
+  cx.save();cx.translate(u.x,u.y);
+  cx.strokeStyle="#f77";cx.lineWidth=1.6;cx.shadowColor="#f44";cx.shadowBlur=8;
+  cx.beginPath();cx.ellipse(0,0,r,r*0.4,0,0,TAU);cx.stroke();
+  cx.beginPath();cx.arc(0,-r*0.15,r*0.45,Math.PI,0);cx.stroke();
+  cx.beginPath();cx.moveTo(-r,0);cx.lineTo(r,0);cx.stroke();
+  cx.restore();
+}
+function drawPickup(p){
+  if(p.life<4&&Math.floor(p.life*6)%2===0)return;
+  const cols={fuel:"#5f5",ammoPack:"#5cf",unlockLaser:"#f5f",unlockHoming:"#fa0",unlockCannon:"#f55",dmgUp:"#fa5",shield:"#7ff",double:"#ff5"};
+  const labels={fuel:"F",ammoPack:"A",unlockLaser:"L",unlockHoming:"H",unlockCannon:"C",dmgUp:"+",shield:"S",double:"x2"};
+  cx.save();cx.translate(p.x,p.y);
+  cx.strokeStyle=cols[p.type];cx.shadowColor=cols[p.type];cx.shadowBlur=10;cx.lineWidth=1.6;
+  cx.strokeRect(-9,-9,18,18);
+  cx.fillStyle=cols[p.type];cx.font="bold 12px Courier New";cx.textAlign="center";cx.textBaseline="middle";
+  cx.fillText(labels[p.type],0,1);
+  cx.restore();
+}
+function drawBullet(b){
+  cx.save();
+  if(b.type==="plasma"){cx.fillStyle="#8cf";cx.shadowColor="#08f";cx.shadowBlur=6;cx.beginPath();cx.arc(b.x,b.y,3,0,TAU);cx.fill();}
+  else if(b.type==="laser"){
+    cx.strokeStyle="#f5f";cx.shadowColor="#f0f";cx.shadowBlur=8;cx.lineWidth=2;
+    const L=12,ang=Math.atan2(b.vy,b.vx);
+    cx.beginPath();cx.moveTo(b.x-Math.cos(ang)*L,b.y-Math.sin(ang)*L);cx.lineTo(b.x,b.y);cx.stroke();
+  }
+  else if(b.type==="missile"){
+    cx.translate(b.x,b.y);cx.rotate(b.a);
+    cx.fillStyle="#fa0";cx.shadowColor="#f80";cx.shadowBlur=8;
+    cx.beginPath();cx.moveTo(7,0);cx.lineTo(-5,3.5);cx.lineTo(-5,-3.5);cx.closePath();cx.fill();
+  }
+  else if(b.type==="cannon"){
+    cx.fillStyle="#f55";cx.shadowColor="#f00";cx.shadowBlur=10;
+    cx.beginPath();cx.arc(b.x,b.y,6,0,TAU);cx.fill();
+  }
+  else if(b.type==="e"){cx.fillStyle="#f66";cx.shadowColor="#f00";cx.shadowBlur=6;cx.beginPath();cx.arc(b.x,b.y,3,0,TAU);cx.fill();}
+  cx.restore();
+}
+function bar(x,y,w,h,frac,col,label){
+  cx.strokeStyle="#345";cx.lineWidth=1;cx.strokeRect(x,y,w,h);
+  cx.fillStyle=col;cx.fillRect(x+1,y+1,(w-2)*Math.max(0,Math.min(1,frac)),h-2);
+  cx.fillStyle="#9cb";cx.font="11px Courier New";cx.textAlign="left";cx.textBaseline="top";
+  if(label)cx.fillText(label,x,y-14);
+}
+function drawHUD(){
+  cx.textBaseline="top";
+  // top row
+  cx.font="bold 16px Courier New";cx.fillStyle="#7ff";cx.textAlign="left";
+  cx.fillText("SCORE "+score,12,10);
+  cx.textAlign="center";cx.fillStyle="#fa5";
+  cx.fillText("WAVE "+Math.max(1,wave),W/2,10);
+  // lives
+  cx.textAlign="right";cx.fillStyle="#dff";cx.fillText("LIVES",W-120,12);
+  for(let i=0;i<P.lives;i++){
+    cx.save();cx.translate(W-90+i*24,18);cx.rotate(-Math.PI/2);
+    cx.strokeStyle="#dff";cx.lineWidth=1.2;
+    cx.beginPath();cx.moveTo(9,0);cx.lineTo(-6,5);cx.lineTo(-3.5,0);cx.lineTo(-6,-5);cx.closePath();cx.stroke();
+    cx.restore();
+  }
+  // fuel
+  const fuelCol=P.fuel>25?"#5f5":(Math.floor(Date.now()/300)%2?"#f55":"#a33");
+  bar(12,40,180,10,P.fuel/100,fuelCol,"FUEL"+(P.fuel<=0?" — EMPTY!":""));
+  // shield / powerup indicators
+  let iy=70;
+  if(P.shield>0){cx.fillStyle="#7ff";cx.font="12px Courier New";cx.textAlign="left";cx.fillText("QUANTUM SHIELD x"+P.shield,12,iy);iy+=16;}
+  if(P.doubleT>0){cx.fillStyle="#ff5";cx.font="12px Courier New";cx.textAlign="left";cx.fillText("DOUBLE SHOT "+P.doubleT.toFixed(0)+"s",12,iy);iy+=16;}
+  if(P.dmgMul>1){cx.fillStyle="#fa5";cx.font="12px Courier New";cx.textAlign="left";cx.fillText("DAMAGE x"+P.dmgMul.toFixed(2),12,iy);}
+
+  // weapon panel (bottom-left)
+  const names={blaster:"BLASTER",laser:"ENERGY LASER",homing:"HOMING MISSILE",cannon:"WEARABLE CANNON"};
+  cx.fillStyle="rgba(0,15,30,.6)";cx.fillRect(10,H-110,250,100);
+  cx.strokeStyle="#246";cx.strokeRect(10,H-110,250,100);
+  cx.font="bold 13px Courier New";cx.textAlign="left";cx.fillStyle="#7ff";
+  cx.fillText("["+activeW.toUpperCase()+"] "+names[activeW],18,H-102);
+  if(activeW==="blaster"){
+    cx.fillStyle=WPN.blaster.ammo>0?"#dff":"#f55";
+    cx.fillText("AMMO: "+WPN.blaster.ammo+(WPN.blaster.ammo===0?" — OUT":"") ,18,H-82);
+  }else if(activeW==="laser"){
+    const L=WPN.laser;
+    bar(18,H-78,200,10,L.heat/100,L.over?"#f55":(L.heat>70?"#fa5":"#f5f"),L.over?"HEAT — OVERHEATED (cool to 30%)":"HEAT");
+  }else if(activeW==="homing"){
+    cx.fillStyle=WPN.homing.ammo>0?"#dff":"#f55";
+    cx.fillText("MISSILES: "+WPN.homing.ammo+(WPN.homing.ammo===0?" — OUT":""),18,H-82);
+  }else if(activeW==="cannon"){
+    const C=WPN.cannon;
+    bar(18,H-78,200,10,C.dur/100,C.broken?"#f55":(C.dur<30?"#fa5":"#5cf"),C.broken?"DURABILITY: BROKEN":"DURABILITY: "+C.dur);
+  }
+  // weapon list (bottom-right)
+  const order=[["blaster","1"],["laser","2"],["homing","3"],["cannon","4"]];
+  let wx=W-250;
+  cx.font="12px Courier New";
+  for(const [w,num] of order){
+    const un=WPN[w].un;
+    const act=w===activeW;
+    cx.fillStyle=act?"#ff5":(un?"#7aa":"#445");
+    cx.textAlign="left";
+    let extra="";
+    if(w==="blaster")extra=" "+WPN.blaster.ammo;
+    if(w==="laser")extra=WPN.laser.over?"!":"";
+    if(w==="homing")extra=" "+WPN.homing.ammo;
+    if(w==="cannon")extra=WPN.cannon.broken?"x":"";
+    cx.fillText((un?"["+num+"] ":"[x] ")+w.toUpperCase()+extra,wx,H-30);
+    wx+=0; // stacked below each other
+    break;
+  }
+  // stacked vertical list
+  let ly=H-80;
+  for(const [w,num] of order){
+    const un=WPN[w].un,act=w===activeW;
+    cx.textAlign="right";
+    cx.fillStyle=act?"#ff5":(un?"#8ac":"#446");
+    let extra="";
+    if(w==="blaster")extra=" ammo:"+WPN.blaster.ammo;
+    if(w==="laser")extra=WPN.laser.over?" OVERHEAT":"";
+    if(w==="homing")extra=" x"+WPN.homing.ammo;
+    if(w==="cannon")extra=WPN.cannon.broken?" BROKEN":" dur:"+Math.max(0,WPN.cannon.dur);
+    cx.fillText((un?num:"x")+" "+w.toUpperCase()+extra,W-16,ly);
+    ly+=16;
+  }
+  // popups
+  cx.textAlign="center";cx.font="bold 18px Courier New";
+  let py=110;
+  for(const p of popups){
+    cx.globalAlpha=Math.min(1,p.t);
+    cx.fillStyle=p.col;cx.shadowColor=p.col;cx.shadowBlur=10;
+    cx.fillText(p.text,W/2,py);
+    cx.shadowBlur=0;cx.globalAlpha=1;
+    py+=24;
+  }
+  cx.textAlign="left";
+}
+function render(){
+  cx.clearRect(0,0,W,H);
+  // stars
+  for(const s of stars){
+    cx.fillStyle="rgba(160,190,255,"+(0.25+s.b*0.5)+")";
+    cx.fillRect(s.x,s.y,s.b>0.85?2:1,s.b>0.85?2:1);
+  }
+  cx.shadowBlur=0;
+  if(state!=="title"){
+    for(const a of asteroids)drawAsteroid(a);
+    for(const u of ufos)drawUFO(u);
+    for(const p of pickups)drawPickup(p);
+    for(const b of bullets)drawBullet(b);
+    for(const b of ebullets)drawBullet(b);
+    for(const p of parts){
+      cx.globalAlpha=Math.max(0,p.life);
+      cx.fillStyle=p.col;cx.fillRect(p.x-1.5,p.y-1.5,3,3);
+      cx.globalAlpha=1;
+    }
+    if(P&&P.lives>0)drawShip();
+    drawHUD();
+  }
+}
+
+/* ============ MAIN LOOP ============ */
+function loop(ts){
+  const dt=Math.min(0.05,(ts-last)/1000||0.016);
+  last=ts;
+  if(state==="play")update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ============ INPUT ============ */
+window.addEventListener("keydown",e=>{
+  const k=e.key;
+  if([" ","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(k))e.preventDefault();
+  keys[k]=true;
+  resumeAudio();
+  if(state==="title"&&k==="Enter"){startGame();return;}
+  if(state==="over"&&k==="Enter"){startGame();return;}
+  if(state==="play"){
+    if(k==="1")selectWeapon(0);
+    else if(k==="2")selectWeapon(1);
+    else if(k==="3")selectWeapon(2);
+    else if(k==="4")selectWeapon(3);
+    else if(k==="q"||k==="Q")cycleWeapon();
+  }
+});
+window.addEventListener("keyup",e=>{keys[e.key]=false;});
+document.getElementById("startBtn").addEventListener("click",()=>{startGame();});
+document.getElementById("restartBtn").addEventListener("click",()=>{startGame();});
+</script>
+</body>
+</html>

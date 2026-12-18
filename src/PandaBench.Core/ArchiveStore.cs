@@ -438,6 +438,7 @@ public static class ArchiveStore
         foreach (var seg in segments)
         {
             if (seg.StartsWith('_')
+                || string.Equals(seg, "runs", StringComparison.OrdinalIgnoreCase)
                 || seg.Contains("backup", StringComparison.OrdinalIgnoreCase)
                 || seg.Contains("legacy", StringComparison.OrdinalIgnoreCase))
             {

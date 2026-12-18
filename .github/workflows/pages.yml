@@ -59,6 +59,16 @@ jobs:
             exit 1
           fi
 
+          if [ -d archive/runs ]; then
+            PREVIEW_COUNT=$(find public/runs -type f -name 'preview.png' 2>/dev/null | wc -l)
+            HTML_COUNT=$(find public/runs -type f -name 'index.html' 2>/dev/null | wc -l)
+            echo "Bundled One-Shot previews: $PREVIEW_COUNT PNGs, $HTML_COUNT playable HTML entries"
+            if [ "$PREVIEW_COUNT" -eq 0 ] || [ "$HTML_COUNT" -eq 0 ]; then
+              echo "Error: archive/runs exists but One-Shot previews were not bundled into public/runs!"
+              exit 1
+            fi
+          fi
+
           ls -lh public/
 
       - name: Upload comparison page artifact

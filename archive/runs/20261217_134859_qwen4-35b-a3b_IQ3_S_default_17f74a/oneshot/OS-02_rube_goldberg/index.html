@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rube-Goldberg-Kettenreaktion · Physik-Simulation</title>
+<style>
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
+    background:radial-gradient(circle at 50% 15%,#1a2437,#060a11 75%);
+    font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#dbe6f3;
+  }
+  .wrap{display:flex;flex-direction:column;gap:10px;align-items:center}
+  h1{font-size:17px;letter-spacing:2.5px;text-transform:uppercase;color:#8fd0ff;margin:0;font-weight:600}
+  canvas{
+    background:#0d1420;border-radius:12px;max-width:100%;height:auto;
+    box-shadow:0 20px 55px rgba(0,0,0,.65), inset 0 0 0 1px #263449;
+  }
+  .bar{display:flex;gap:14px;align-items:center;font-size:12px;color:#8095ae;flex-wrap:wrap;justify-content:center}
+  button{background:#1d3a5c;color:#cfe6ff;border:1px solid #2f5a8a;padding:7px 15px;border-radius:8px;cursor:pointer;font-size:12px}
+  button:hover{background:#26507d}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;font-size:11px;color:#8fa2ba}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.25)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kettenreaktion · Rube-Goldberg-Maschine</h1>
+  <canvas id="scene" width="960" height="640"></canvas>
+  <div class="bar">
+    <button id="btnReset">Maschine zurücksetzen</button>
+    <span>Jeder Schritt folgt echten Kollisionen &amp; Gravitation – keine Timer-Trigger.</span>
+  </div>
+  <div class="legend">
+    <span><i class="dot" style="background:#3fa2ff"></i>Kugel</span>
+    <span><i class="dot" style="background:#e0453c"></i>Hebel</span>
+    <span><i class="dot" style="background:#ffd23f"></i>Würfel</span>
+    <span><i class="dot" style="background:#3ddc84"></i>Rampe</span>
+    <span><i class="dot" style="background:#111820"></i>Schalter</span>
+    <span><i class="dot" style="background:#ffb057"></i>Papierflieger</span>
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   KONSTANTEN
+   ============================================================ */
+const cvs = document.getElementById('scene');
+const ctx = cvs.getContext('2d');
+const W = cvs.width, H = cvs.height;
+
+const GROUND = 612;      // Bodenlinie
+const GRAV   = 0.35;     // Schwerkraft in px / Frame^2
+const SUB    = 4;        // Physik-Substeps pro Frame (gegen Tunneling)
+const DT     = 1 / SUB;  // Zeitschritt in "Frame-Einheiten"
+const RESET_FRAMES = 180;// 3 Sekunden (60 fps) – wird im Physik-Loopgezählt
+
+const CFG = {
+  lever : {px:250, py:230, half:110, th:7, I:24200, thMin:0.15, thMax:0.70},
+  ramp  : {x1:330, y1:335, x2:660, y2:500, th:8},
+  sw    : {x:680,  y:570,  r:42},
+  fan   : {x:880,  y:566,  r:30, dx:-0.40, dy:-0.917, push:1.10, fade:165},
+  plane : {x:830,  y:520,  r:10, m:0.22, drag:0.030},
+  target: {x:600,  rim:548, hw:26}
+};
+
+const MU_CUBE_LEVER = 0.25;  // Reibung Würfel/Hebel
+const MU_CUBE_RAMP  = 0.30;  // Reibung Würfel/Rampe
+const MU_BALL       = 0.06;  // Reibung Kugel
+
+const STEPS = [
+  'Kugel fällt auf den Hebel',
+  'Hebel kippt – Riegel gelöst',
+  'Würfel rutscht vom Hebel',
+  'Würfel fällt auf die Rampe',
+  'Würfel rutscht Rampe hinab',
+  'Schalter löst Ventilator aus',
+  'Ventilator bläst Papierflieger',
+  'Ziel überflogen – Kette fertig'
+];
+
+/* ============================================================
+   MASCHINEN-ZUSTAND  (State-Mechanismus)
+   ============================================================ */
+let M = null;
+
+function init(){
+  const L = CFG.lever, c = Math.cos(L.thMin), s = Math.sin(L.thMin);
+  M = {
+    t:0, phase:0, status:STEPS[0],
+    done:false, doneFrames:0, over:false, resetCounter:0,
+
+    ball:{x:314, y:40, vx:0, vy:0, r:12, m:1.0, trail:[]},
+
+    lev:{px:L.px, py:L.py, half:L.half, th:L.th, I:L.I,
+         theta:L.thMin, omega:0, thMin:L.thMin, thMax:L.thMax,
+         latched:true, latchAnim:0, hits:0},
+
+    cube:{x:L.px + 30*c + 18*s, y:L.py + 30*s - 18*c,
+          vx:0, vy:0, r:11, m:0.8, trail:[], onLev:true, onRamp:false},
+
+    ramp:{x1:CFG.ramp.x1, y1:CFG.ramp.y1, x2:CFG.ramp.x2, y2:CFG.ramp.y2, th:CFG.ramp.th},
+
+    sw:{x:CFG.sw.x, y:CFG.sw.y, r:CFG.sw.r, on:false, glow:0, flash:0},
+
+    fan:{x:CFG.fan.x, y:CFG.fan.y, r:CFG.fan.r, dx:CFG.fan.dx, dy:CFG.fan.dy,
+         push:CFG.fan.push, fade:CFG.fan.fade, on:false, power:0, spin:0},
+
+    plane:{x:CFG.plane.x, y:CFG.plane.y, vx:0, vy:0, r:CFG.plane.r, m:CFG.plane.m,
+           drag:CFG.plane.drag, ang:-0.35, launched:false, settle:0, trail:[]},
+
+    tgt:{x:CFG.target.x, rim:CFG.target.rim, hw:CFG.target.hw},
+
+    parts:[]
+  };
+}
+
+function setPhase(i, text){
+  if(i > M.phase){ M.phase = i; M.status = text; }
+}
+
+/* ============================================================
+   KOLLISIONS- & PHYSIK-FUNKTIONEN
+   ============================================================ */
+
+// Kugel/Würfel gegen eine starre Strecke (Segment + Dicke)
+function segCollide(o, ax, ay, bx, by, th, mu, e){
+  const dx = bx-ax, dy = by-ay, L2 = dx*dx + dy*dy;
+  if(L2 <= 0) return false;
+  let t = ((o.x-ax)*dx + (o.y-ay)*dy) / L2;
+  if(t < 0) t = 0; else if(t > 1) t = 1;
+  const cx = ax + dx*t, cy = ay + dy*t;
+  let nx = o.x-cx, ny = o.y-cy;
+  let d = Math.sqrt(nx*nx + ny*ny);
+  const minD = o.r + th;
+  if(d >= minD) return false;
+  const inv = 1/Math.sqrt(L2);
+  if(d < 1e-6){ nx = dy*inv; ny = -dx*inv; d = 1e-6; } else { nx/=d; ny/=d; }
+  o.x += nx*(minD-d); o.y += ny*(minD-d);
+
+  const vn = o.vx*nx + o.vy*ny;
+  let jn = 0;
+  if(vn < 0){
+    jn = -(1+e)*vn;
+    o.vx += jn*nx; o.vy += jn*ny;
+  }
+  // Coulomb-Reibung entlang der Strecke
+  const tx = dx*inv, ty = dy*inv;
+  let vt = o.vx*tx + o.vy*ty;
+  const nv = vt - Math.sign(vt)*Math.min(Math.abs(vt), mu*jn);
+  o.vx += (nv-vt)*tx; o.vy += (nv-vt)*ty;
+  return true;
+}
+
+// Gegen einen statischen Kreis (der "Schalter")
+function circleCollide(o, cx, cy, cr, mu, e){
+  let nx = o.x-cx, ny = o.y-cy;
+  let d = Math.sqrt(nx*nx + ny*ny);
+  const minD = o.r + cr;
+  if(d >= minD) return false;
+  if(d < 1e-6){ nx = 0; ny = -1; d = 1e-6; } else { nx/=d; ny/=d; }
+  o.x += nx*(minD-d); o.y += ny*(minD-d);
+  const vn = o.vx*nx + o.vy*ny;
+  let jn = 0;
+  if(vn < 0){
+    jn = -(1+e)*vn;
+    o.vx += jn*nx; o.vy += jn*ny;
+  }
+  const tx = -ny, ty = nx;
+  let vt = o.vx*tx + o.vy*ty;
+  const nv = vt - Math.sign(vt)*Math.min(Math.abs(vt), mu*jn);
+  o.vx += (nv-vt)*tx; o.vy += (nv-vt)*ty;
+  return true;
+}
+
+// Gegen das rotierende Hebelbrett – inklusive 2-Wege-Kopplung (Drehimpuls)
+function plankCollide(o, mu, e){
+  const L = M.lev;
+  const c = Math.cos(L.theta), sT = Math.sin(L.theta);
+  const rx = o.x - L.px, ry = o.y - L.py;
+  const s = rx*c + ry*sT;                       // Lotparameter auf dem Brett
+  if(s < -L.half - o.r || s > L.half + o.r) return false;
+  const nx = sT, ny = -c;                       // Normale "nach oben"
+  const d = rx*nx + ry*ny;
+  const minD = o.r + L.th;
+  if(d >= minD || d < -minD) return false;
+
+  o.x += nx*(minD-d); o.y += ny*(minD-d);
+
+  const vpx = -L.omega*s*nx, vpy = -L.omega*s*ny;   // Punktgeschwindigkeit der Brettfläche
+  const vn = (o.vx-vpx)*nx + (o.vy-vpy)*ny;
+  let jn = 0;
+  if(vn < 0){
+    const j = -(1+e)*vn / (1/o.m + s*s/L.I);
+    o.vx += (j/o.m)*nx;  o.vy += (j/o.m)*ny;
+    L.omega += (j*s)/L.I;                            // Reaktionsdrehimpuls auf den Hebel
+    jn = j/o.m;
+  }
+  let vt = o.vx*c + o.vy*sT;
+  const nv = vt - Math.sign(vt)*Math.min(Math.abs(vt), mu*jn);
+  o.vx += (nv-vt)*c; o.vy += (nv-vt)*sT;
+  return true;
+}
+
+// Kugel <-> Würfel (dynamischer Stoß)
+function pairCollide(a, b, e){
+  let nx = b.x-a.x, ny = b.y-a.y;
+  const d = Math.sqrt(nx*nx + ny*ny), minD = a.r + b.r;
+  if(d >= minD || d < 1e-9) return false;
+  nx/=d; ny/=d;
+  const push = minD-d, tm = a.m + b.m;
+  a.x -= nx*push*(b.m/tm); a.y -= ny*push*(b.m/tm);
+  b.x += nx*push*(a.m/tm); b.y += ny*push*(a.m/tm);
+  const vn = (b.vx-a.vx)*nx + (b.vy-a.vy)*ny;
+  if(vn < 0){
+    const j = -(1+e)*vn/(1/a.m + 1/b.m);
+    a.vx -= (j/a.m)*nx; a.vy -= (j/a.m)*ny;
+    b.vx += (j/b.m)*nx; b.vy += (j/b.m)*ny;
+  }
+  return true;
+}
+
+function groundCollide(o, mu, e){
+  if(o.y + o.r <= GROUND) return false;
+  o.y = GROUND - o.r;
+  if(o.vy > 0){ o.vy = -o.vy*e; if(Math.abs(o.vy) < 0.5) o.vy = 0; }
+  o.vx *= (1-mu);
+  return true;
+}
+
+/* Luftgeschwindigkeits-/Druckfeld des Ventilators (klingt mit Abstand ab) */
+function airAt(x, y){
+  const F = M.fan;
+  if(F.power <= 0.001) return {x:0, y:0, mag:0};
+  const dx = x-F.x, dy = y-F.y;
+  const d = Math.sqrt(dx*dx + dy*dy);
+  const mag = F.push * F.power * Math.exp(-d/F.fade);
+  return {x:F.dx*mag, y:F.dy*mag, mag:mag};
+}
+
+/* ============================================================
+   EIN PHYSIK-SUBSTEP
+   ============================================================ */
+function substep(){
+  const dt = DT, B = M.ball, C = M.cube, P = M.plane, L = M.lev, F = M.fan;
+
+  /* --- Hebel: Drehgleichung I*θ̈ = τ --- */
+  L.omega -= L.omega * 0.02 * dt;             // Lager-/Luftdämpfung
+  L.theta += L.omega * dt;
+  if(L.latched && L.theta > L.thMin){          // mechanische Rastung (Riegel)
+    L.theta = L.thMin; if(L.omega > 0) L.omega = 0;
+  }
+  if(L.theta > L.thMax){                       // unterer Anschlag
+    L.theta = L.thMax; if(L.omega > 0) L.omega = -L.omega*0.15;
+  }
+  if(L.theta < -0.45){ L.theta = -0.45; if(L.omega < 0) L.omega = 0; }
+
+  /* --- Schwerkraft --- */
+  B.vy += GRAV*dt;  C.vy += GRAV*dt;  P.vy += GRAV*dt;
+
+  /* --- Ventilator-Druck auf den Papierflieger --- */
+  if(F.power > 0.001){
+    const a = airAt(P.x, P.y);
+    P.vx += a.x*dt;  P.vy += a.y*dt;
+    P.vx -= P.vx*P.drag*dt;  P.vy -= P.vy*P.drag*dt;   // Luftwiderstand
+  }
+
+  /* --- Positionen integrieren --- */
+  B.x += B.vx*dt; B.y += B.vy*dt;
+  C.x += C.vx*dt; C.y += C.vy*dt;
+  P.x += P.vx*dt; P.y += P.vy*dt;
+
+  /* --- KUGEL --- */
+  if(plankCollide(B, 0.02, 0.40)){
+    if(L.latched){ L.latched = false; L.hits++; }      // echte Kollision löst den Riegel
+  }
+  segCollide(B, M.ramp.x1, M.ramp.y1, M.ramp.x2, M.ramp.y2, M.ramp.th, MU_BALL, 0.15);
+  circleCollide(B, M.sw.x, M.sw.y, M.sw.r, 0.2, 0.2);
+  groundCollide(B, 0.02, 0.35);
+  pairCollide(B, C, 0.2);
+
+  /* --- WÜRFEL --- */
+  C.onLev  = plankCollide(C, MU_CUBE_LEVER, 0.02);
+  C.onRamp = segCollide(C, M.ramp.x1, M.ramp.y1, M.ramp.x2, M.ramp.y2, M.ramp.th, MU_CUBE_RAMP, 0.05);
+  if(circleCollide(C, M.sw.x, M.sw.y, M.sw.r, 0.3, 0.15)){
+    if(!M.sw.on){ M.sw.on = true; M.fan.on = true; M.sw.flash = 1; }  // echte Kollision = Auslösung
+  }
+  groundCollide(C, 0.05, 0.2);
+
+  /* --- PAPIERFLIEGER --- */
+  segCollide(P, M.ramp.x1, M.ramp.y1, M.ramp.x2, M.ramp.y2, M.ramp.th, 0.6, 0.05);
+  if(groundCollide(P, 0.3, 0.25)) { /* aufgesetzt */ }
+}
+
+/* ============================================================
+   FRAME-LOGIK (Zustandsmaschine, Effekte, Auto-Reset)
+   ============================================================ */
+function frame(){
+  M.t++;
+  const B = M.ball, C = M.cube, P = M.plane, L = M.lev, F = M.fan;
+  const sp = Math.sqrt(P.vx*P.vx + P.vy*P.vy);
+
+  if(!L.latched && L.latchAnim < 1) L.latchAnim = Math.min(1, L.latchAnim + 0.08);
+
+  if(F.on){ F.power = Math.min(1, F.power + 0.035); F.spin += 0.10 + 0.50*F.power; spawnAir(); }
+  else    { F.power = Math.max(0, F.power - 0.03); F.spin *= 0.985; }
+
+  M.sw.glow += ((M.sw.on ? 1 : 0) - M.sw.glow) * 0.08;
+  M.sw.flash *= 0.93;
+
+  push(B.trail, B, 26); push(C.trail, C, 30); push(P.trail, P, 70);
+  updateParts();
+
+  if(sp > 0.6) P.ang = Math.atan2(P.vy, P.vx);
+
+  /* ---- Kausale Zustandsübergänge (nur durch Kollision / Position ausgelöst) ---- */
+  if(M.phase === 0 && !L.latched)
+      setPhase(1, 'Kollision Kugel → Riegel gelöst');
+
+  if(M.phase === 1 && Math.abs(L.omega) > 0.004 && C.onLev)
+      setPhase(2, 'Hebel rotiert, Würfel beginnt zu rutschen');
+
+  if(M.phase === 2 && !C.onLev && !C.onRamp && C.x > L.px + 55)
+      setPhase(3, 'Würfel fällt frei auf die Rampe');
+
+  if(M.phase < 4 && C.onRamp)
+      setPhase(4, 'Würfel rutscht die Rampe hinab');
+
+  if(M.phase < 5 && M.sw.on)
+      setPhase(5, 'Schalter getroffen → Ventilator AN');
+
+  if(M.phase < 6 && F.on && sp > 1.2){ P.launched = true; setPhase(6, 'Wind bläst Papierflieger hoch'); }
+
+  if(M.phase < 7 && !M.over && P.x < M.tgt.x && P.y < M.tgt.rim - 8){
+      M.over = true; setPhase(7, 'Ziel überflogen!');
+  }
+
+  /* ---- Abschluss & Auto-Reset nach 3 s (framebasiert, kein Timer) ---- */
+  if(M.over){
+    const outside = (P.x < -40 || P.x > W+40 || P.y < -40);
+    if(outside || sp < 0.8) P.settle++; else P.settle = 0;
+    if(P.settle > 25){ M.done = true; M.status = 'Kette abgeschlossen'; }
+  }
+  if(M.done){
+    M.doneFrames++;
+    if(M.doneFrames >= RESET_FRAMES) init();
+  }
+}
+
+function push(arr, o, max){ arr.push({x:o.x, y:o.y}); if(arr.length > max) arr.shift(); }
+
+/* ============================================================
+   LUFT-PARTIKEL (nur Visualisierung des Ventilators)
+   ============================================================ */
+function spawnAir(){
+  const F = M.fan;
+  const n = 2 + Math.round(4*F.power);
+  for(let i=0;i<n;i++){
+    const off = (Math.random()-0.5)*F.r*1.2;
+    const px = F.x + F.dx*F.r*0.85 - F.dy*off;
+    const py = F.y + F.dy*F.r*0.85 + F.dx*off;
+    const a = airAt(px, py);
+    M.parts.push({x:px, y:py, vx:a.x*0.6 + F.dx*0.5, vy:a.y*0.6 + F.dy*0.5,
+                  life:1, dec:0.011 + Math.random()*0.012});
+  }
+  if(M.parts.length > 220) M.parts.splice(0, M.parts.length-220);
+}
+function updateParts(){
+  for(let i=M.parts.length-1;i>=0;i--){
+    const p = M.parts[i];
+    p.x += p.vx; p.y += p.vy; p.life -= p.dec;
+    if(p.life <= 0 || p.y > GROUND || p.x < -10 || p.x > W+10) M.parts.splice(i,1);
+  }
+}
+
+/* ============================================================
+   ZEICHNEN
+   ============================================================ */
+function rr(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);     ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function label(txt,x,y,col,size){
+  ctx.fillStyle = col || 'rgba(150,175,205,0.75)';
+  ctx.font = (size||10)+'px "Segoe UI",system-ui,Arial,sans-serif';
+  ctx.fillText(txt,x,y);
+}
+
+function drawBG(){
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#0c1320'); g.addColorStop(1,'#16202f');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1;
+  for(let x=0;x<=W;x+=40){ ctx.beginPath(); ctx.moveTo(x+0.5,0); ctx.lineTo(x+0.5,H); ctx.stroke(); }
+  for(let y=0;y<=H;y+=40){ ctx.beginPath(); ctx.moveTo(0,y+0.5); ctx.lineTo(W,y+0.5); ctx.stroke(); }
+}
+function drawGround(){
+  ctx.fillStyle = '#1b2634'; ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.strokeStyle = '#3d5068'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0,GROUND+1.5); ctx.lineTo(W,GROUND+1.5); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,150,180,0.15)'; ctx.lineWidth = 1;
+  for(let x=0;x<W;x+=18){ ctx.beginPath(); ctx.moveTo(x,GROUND+3); ctx.lineTo(x-10,GROUND+16); ctx.stroke(); }
+}
+
+function drawSupports(){
+  ctx.strokeStyle = '#2b3a4e'; ctx.lineWidth = 7; ctx.lineCap='round';
+  // Hebelsockel
+  ctx.beginPath(); ctx.moveTo(M.lev.px, M.lev.py); ctx.lineTo(M.lev.px, GROUND); ctx.stroke();
+  ctx.fillStyle = '#33455c'; ctx.fillRect(M.lev.px-24, GROUND-9, 48, 9);
+  // Rampenstützen
+  const R = M.ramp;
+  [400, 520].forEach(function(x){
+    const t = (x-R.x1)/(R.x2-R.x1), y = R.y1 + (R.y2-R.y1)*t;
+    ctx.strokeStyle = '#1f4a37'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x, y+4); ctx.lineTo(x, GROUND); ctx.stroke();
+  });
+}
+
+function drawRamp(){
+  const R = M.ramp;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#125c3a'; ctx.lineWidth = R.th*2 + 7;
+  ctx.beginPath(); ctx.moveTo(R.x1,R.y1); ctx.lineTo(R.x2,R.y2); ctx.stroke();
+  const g = ctx.createLinearGradient(R.x1,R.y1,R.x2,R.y2);
+  g.addColorStop(0,'#4be58f'); g.addColorStop(1,'#2bb56c');
+  ctx.strokeStyle = g; ctx.lineWidth = R.th*2;
+  ctx.beginPath(); ctx.moveTo(R.x1,R.y1); ctx.lineTo(R.x2,R.y2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(R.x1,R.y1-R.th+1); ctx.lineTo(R.x2,R.y2-R.th+1); ctx.stroke();
+  ctx.restore();
+  label('RAMPE', (R.x1+R.x2)/2 - 40, (R.y1+R.y2)/2 - 16, 'rgba(120,230,175,0.8)', 11);
+}
+
+function drawLever(){
+  const L = M.lev;
+  // Riegel (Rastung) – wird durch Kollision gelöst
+  const c0 = Math.cos(L.thMin), s0 = Math.sin(L.thMin);
+  const bx = L.px + 88*c0 - (L.th+9)*s0;
+  const by = L.py + 88*s0 + (L.th+9)*c0;
+  ctx.save();
+  ctx.translate(bx, by + 48*L.latchAnim);
+  ctx.rotate(L.thMin);
+  ctx.globalAlpha = 1 - 0.85*L.latchAnim;
+  ctx.fillStyle = '#6d7f95'; rr(-8,-10,16,20,3); ctx.fill();
+  ctx.strokeStyle = '#93a6bd'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+  if(L.latchAnim < 0.5) label('RIEGEL', bx-18, by+32, 'rgba(160,185,215,0.8)', 10);
+
+  // Brett
+  ctx.save();
+  ctx.translate(L.px, L.py); ctx.rotate(L.theta);
+  const g = ctx.createLinearGradient(0,-L.th,0,L.th);
+  g.addColorStop(0,'#ff6b5e'); g.addColorStop(0.5,'#e0453c'); g.addColorStop(1,'#a02a24');
+  ctx.fillStyle = g; rr(-L.half,-L.th,L.half*2,L.th*2,4); ctx.fill();
+  ctx.strokeStyle = '#7c1f19'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(-L.half+4,-L.th+1,L.half*2-8,2);
+  ctx.restore();
+
+  // Drehpunkt
+  ctx.beginPath(); ctx.arc(L.px,L.py,8,0,Math.PI*2);
+  ctx.fillStyle = '#b9c6d6'; ctx.fill();
+  ctx.strokeStyle = '#5b6b80'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(L.px,L.py,3,0,Math.PI*2); ctx.fillStyle = '#33404f'; ctx.fill();
+  label('HEBEL', L.px-60, L.py+42, 'rgba(255,150,140,0.85)', 11);
+}
+
+function drawSwitch(){
+  const S = M.sw;
+  ctx.fillStyle = '#2a3a4f'; ctx.fillRect(S.x-16, S.y, 32, GROUND-S.y);
+  ctx.fillStyle = '#33455c'; ctx.fillRect(S.x-30, GROUND-9, 60, 9);
+
+  if(S.flash > 0.02){
+    ctx.beginPath(); ctx.arc(S.x,S.y,S.r + 40*(1-S.flash),0,Math.PI*2);
+    ctx.strokeStyle = 'rgba(150,230,255,'+(S.flash*0.6)+')'; ctx.lineWidth = 3; ctx.stroke();
+  }
+  ctx.save();
+  if(S.on){ ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 26*S.glow; }
+  const g = ctx.createRadialGradient(S.x-12,S.y-14,4,S.x,S.y,S.r);
+  if(S.on){ g.addColorStop(0,'#ffffff'); g.addColorStop(1,'#c9d8e8'); }
+  else    { g.addColorStop(0,'#242e3a'); g.addColorStop(1,'#05080c'); }
+  ctx.beginPath(); ctx.arc(S.x,S.y,S.r,0,Math.PI*2); ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath(); ctx.arc(S.x,S.y,S.r,0,Math.PI*2);
+  ctx.strokeStyle = S.on ? '#ffffff' : '#3b4a5d'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(S.x,S.y,S.r-11,0,Math.PI*2);
+  ctx.strokeStyle = S.on ? 'rgba(60,90,120,0.55)' : 'rgba(120,140,165,0.25)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = S.on ? '#1e2a38' : '#8fa4bb';
+  ctx.font = 'bold 11px "Segoe UI",system-ui,Arial,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SCHALTER', S.x, S.y+4);
+  ctx.textAlign = 'left';
+  label(S.on ? 'AKTIV (weiß)' : 'RUHE (schwarz)', S.x-38, S.y+S.r+18, S.on?'#dff3ff':'rgba(150,175,205,0.7)', 10);
+}
+
+function drawCable(){
+  const S = M.sw, F = M.fan;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(S.x + S.r*0.75, S.y + 10);
+  ctx.bezierCurveTo(S.x+60, S.y+52, F.x-90, GROUND-6, F.x - F.r - 4, F.y + 12);
+  ctx.strokeStyle = M.sw.on ? 'rgba(160,235,255,0.95)' : 'rgba(90,110,135,0.6)';
+  ctx.lineWidth = M.sw.on ? 3 : 2;
+  if(M.sw.on){ ctx.setLineDash([9,7]); ctx.lineDashOffset = -(M.t*1.6)%16; }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTarget(){
+  const T = M.tgt;
+  ctx.save();
+  ctx.setLineDash([5,5]);
+  ctx.strokeStyle = 'rgba(255,210,80,0.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(T.x, 200); ctx.lineTo(T.x, T.rim-6); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(T.x-T.hw, T.rim); ctx.lineTo(T.x+T.hw, T.rim);
+  ctx.lineTo(T.x+T.hw*0.66, GROUND); ctx.lineTo(T.x-T.hw*0.66, GROUND); ctx.closePath();
+  ctx.fillStyle = 'rgba(255,190,70,0.12)'; ctx.fill();
+  ctx.strokeStyle = '#e0a83c'; ctx.lineWidth = 2; ctx.stroke();
+  for(let i=1;i<4;i++){
+    ctx.beginPath();
+    ctx.moveTo(T.x-T.hw + i*(T.hw*2/4), T.rim);
+    ctx.lineTo(T.x-T.hw*0.66 + i*(T.hw*1.32/4), GROUND);
+    ctx.strokeStyle = 'rgba(224,168,60,0.45)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.strokeStyle = '#e0a83c'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(T.x, T.rim); ctx.lineTo(T.x, T.rim-34); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(T.x, T.rim-34); ctx.lineTo(T.x+24, T.rim-27); ctx.lineTo(T.x, T.rim-20); ctx.closePath();
+  ctx.fillStyle = M.over ? '#3ddc84' : '#ffb057'; ctx.fill();
+  ctx.textAlign = 'center';
+  label('ZIEL', T.x-13, GROUND-6, M.over ? '#8bf0b8' : '#ffd08a', 11);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawFan(){
+  const F = M.fan;
+  ctx.fillStyle = '#2b3a4e'; ctx.fillRect(F.x-9, F.y, 18, GROUND-F.y);
+  ctx.fillStyle = '#33455c'; ctx.fillRect(F.x-28, GROUND-9, 56, 9);
+
+  ctx.save(); ctx.translate(F.x, F.y);
+  ctx.beginPath(); ctx.arc(0,0,F.r+7,0,Math.PI*2);
+  ctx.fillStyle = '#182231'; ctx.fill();
+  ctx.strokeStyle = F.on ? '#7fe3ff' : '#46596f'; ctx.lineWidth = 3;
+  if(F.on){ ctx.shadowColor='rgba(127,227,255,0.6)'; ctx.shadowBlur=16; }
+  ctx.stroke(); ctx.shadowBlur = 0;
+
+  ctx.save(); ctx.rotate(F.spin);
+  for(let i=0;i<4;i++){
+    ctx.rotate(Math.PI/2);
+    ctx.beginPath();
+    ctx.moveTo(0,0);
+    ctx.quadraticCurveTo(F.r*0.75,-F.r*0.55, F.r*0.95,-F.r*0.05);
+    ctx.quadraticCurveTo(F.r*0.62, F.r*0.18, 0,0);
+    ctx.fillStyle = F.on ? 'rgba(155,228,255,0.85)' : 'rgba(120,140,165,0.5)';
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(0,0,5.5,0,Math.PI*2); ctx.fillStyle='#c9d8e8'; ctx.fill();
+  ctx.restore();
+
+  //_air-Auslassrichtung
+  ctx.save();
+  ctx.translate(F.x + F.dx*(F.r+14), F.y + F.dy*(F.r+14));
+  ctx.rotate(Math.atan2(F.dy,F.dx));
+  ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(-4,-6); ctx.lineTo(-4,6); ctx.closePath();
+  ctx.fillStyle = F.on ? 'rgba(127,227,255,'+(0.35+0.6*F.power)+')' : 'rgba(120,140,165,0.25)';
+  ctx.fill(); ctx.restore();
+
+  ctx.textAlign='center';
+  label('VENTILATOR ' + (F.on ? '· AN' : '· AUS'), F.x-40, GROUND-18, F.on?'#a9ecff':'rgba(150,175,205,0.7)', 11);
+  ctx.textAlign='left';
+}
+
+function drawParts(){
+  for(let i=0;i<M.parts.length;i++){
+    const p = M.parts[i];
+    ctx.strokeStyle = 'rgba(150,225,255,'+(p.life*0.5)+')';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-p.vx*3, p.y-p.vy*3); ctx.stroke();
+  }
+}
+
+function drawTrail(arr, rgb){
+  if(arr.length < 2) return;
+  ctx.save(); ctx.lineCap='round';
+  for(let i=1;i<arr.length;i++){
+    const a = i/arr.length;
+    ctx.strokeStyle = 'rgba('+rgb+','+(a*0.45)+')';
+    ctx.lineWidth = a*4;
+    ctx.beginPath(); ctx.moveTo(arr[i-1].x,arr[i-1].y); ctx.lineTo(arr[i].x,arr[i].y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBall(){
+  const B = M.ball;
+  drawTrail(B.trail,'63,162,255');
+  ctx.save();
+  ctx.shadowColor='rgba(63,162,255,0.55)'; ctx.shadowBlur=14;
+  const g = ctx.createRadialGradient(B.x-4,B.y-5,2,B.x,B.y,B.r);
+  g.addColorStop(0,'#bfe6ff'); g.addColorStop(0.5,'#3fa2ff'); g.addColorStop(1,'#1257a8');
+  ctx.beginPath(); ctx.arc(B.x,B.y,B.r,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(B.x,B.y,B.r,0,Math.PI*2);
+  ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=1; ctx.stroke();
+}
+
+function drawCube(){
+  const C = M.cube;
+  drawTrail(C.trail,'255,210,63');
+  ctx.save();
+  ctx.translate(C.x,C.y);
+  const g = ctx.createLinearGradient(-C.r,-C.r,C.r,C.r);
+  g.addColorStop(0,'#ffe487'); g.addColorStop(0.55,'#ffd23f'); g.addColorStop(1,'#d99b12');
+  ctx.fillStyle = g;
+  ctx.shadowColor='rgba(255,210,63,0.45)'; ctx.shadowBlur=12;
+  rr(-C.r,-C.r,C.r*2,C.r*2,3); ctx.fill();
+  ctx.shadowBlur=0;
+  ctx.strokeStyle='#a8760a'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,0.45)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(-C.r+3,-C.r+3); ctx.lineTo(C.r-3,-C.r+3); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlane(){
+  const P = M.plane;
+  drawTrail(P.trail,'255,176,87');
+  ctx.save();
+  ctx.translate(P.x,P.y); ctx.rotate(P.ang);
+  ctx.beginPath();
+  ctx.moveTo(15,0); ctx.lineTo(-11,-9); ctx.lineTo(-6,0); ctx.lineTo(-11,9); ctx.closePath();
+  const g = ctx.createLinearGradient(-11,-9,15,9);
+  g.addColorStop(0,'#ffe3c2'); g.addColorStop(1,'#ff9f45');
+  ctx.fillStyle = g;
+  ctx.shadowColor='rgba(255,159,69,0.55)'; ctx.shadowBlur=12;
+  ctx.fill(); ctx.shadowBlur=0;
+  ctx.strokeStyle='#c96a12'; ctx.lineWidth=1.2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(15,0); ctx.lineTo(-6,0);
+  ctx.strokeStyle='rgba(180,90,20,0.65)'; ctx.stroke();
+  ctx.restore();
+}
+
+function drawHUD(){
+  const x=14, y=12, w=286, h=185;
+  ctx.save();
+  rr(x,y,w,h,12);
+  ctx.fillStyle='rgba(8,14,24,0.86)'; ctx.fill();
+  ctx.strokeStyle='rgba(110,165,225,0.25)'; ctx.lineWidth=1; ctx.stroke();
+
+  label('STATUS DER KETTENREAKTION', x+14, y+20, '#7fc4ff', 11);
+  ctx.fillStyle = M.done ? '#8bf0b8' : '#ffffff';
+  ctx.font = '600 12px "Segoe UI",system-ui,Arial,sans-serif';
+  ctx.fillText(M.status, x+14, y+40);
+
+  ctx.strokeStyle='rgba(255,255,255,0.10)';
+  ctx.beginPath(); ctx.moveTo(x+14,y+49); ctx.lineTo(x+w-14,y+49); ctx.stroke();
+
+  for(let i=0;i<STEPS.length;i++){
+    const sy = y + 66 + i*15;
+    const done = i < M.phase, act = (i === Math.min(M.phase, STEPS.length-1) && !M.done);
+    ctx.beginPath(); ctx.arc(x+20, sy-4, 4.5, 0, Math.PI*2);
+    ctx.fillStyle = done ? '#3ddc84' : act ? '#ffd23f' : 'rgba(255,255,255,0.14)';
+    ctx.fill();
+    if(act){
+      ctx.beginPath(); ctx.arc(x+20, sy-4, 7.5, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(255,210,63,0.5)'; ctx.lineWidth=2; ctx.stroke();
+    }
+    ctx.fillStyle = done ? '#9fe8bf' : act ? '#ffffff' : '#7c8ea6';
+    ctx.font = (act?'600 ':'') + '10.5px "Segoe UI",system-ui,Arial,sans-serif';
+    ctx.fillText((i+1)+'. '+STEPS[i], x+32, sy);
+  }
+
+  if(M.done){
+    const left = ((RESET_FRAMES - M.doneFrames)/60).toFixed(1);
+    ctx.fillStyle = '#8bf0b8';
+    ctx.font = '600 11px "Segoe UI",system-ui,Arial,sans-serif';
+    ctx.fillText('FERTIG – Auto-Reset in '+left+' s', x+14, y+h-10);
+  }
+  ctx.restore();
+}
+
+function drawTelemetry(){
+  const L = M.lev, F = M.fan, C = M.cube;
+  ctx.save();
+  ctx.textAlign='right';
+  label('Hebelwinkel: '+(L.theta*57.2958).toFixed(1)+'°   ω: '+L.omega.toFixed(4)+' rad/F', W-16, 26, 'rgba(150,175,205,0.65)', 10);
+  label('Würfel v: '+Math.sqrt(C.vx*C.vx+C.vy*C.vy).toFixed(2)+' px/F', W-16, 42, 'rgba(150,175,205,0.55)', 10);
+  label('Flieger v: '+Math.sqrt(M.plane.vx*M.plane.vx+M.plane.vy*M.plane.vy).toFixed(2)+' px/F', W-16, 58, 'rgba(150,175,205,0.55)', 10);
+  ctx.textAlign='left';
+  ctx.restore();
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  drawBG();
+  drawSupports();
+  drawCable();
+  drawGround();
+  drawRamp();
+  drawTarget();
+  drawSwitch();
+  drawFan();
+  drawParts();
+  drawLever();
+  drawBall();
+  drawCube();
+  drawPlane();
+  drawHUD();
+  drawTelemetry();
+}
+
+/* ============================================================
+   HAUPTLOOP  (fester Physik-Takt über requestAnimationFrame)
+   ============================================================ */
+let acc = 0, last = performance.now();
+const STEP_SEC = 1/60;
+function loop(now){
+  let el = (now - last)/1000; last = now;
+  if(el > 0.25) el = 0.25;
+  acc += el;
+  let guard = 0;
+  while(acc >= STEP_SEC && guard < 6){
+    for(let i=0;i<SUB;i++) substep();
+    frame();
+    acc -= STEP_SEC; guard++;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('btnReset').addEventListener('click', init);
+
+init();
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
