@@ -1,0 +1,11 @@
+{
+  "name": "emberdeep",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Emberdeep - a procedural top-down action RPG built with vanilla JS + Canvas 2D.",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "start": "python -m http.server 8000"
+  }
+}

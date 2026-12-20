@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\assets\PandaBench.png" LogicalName="PandaBench.Core.assets.PandaBench.png" />
+    <EmbeddedResource Include="..\..\benchmarks\pandabench-v1\**\*"
+                      LogicalName="BundledSuite/benchmarks/pandabench-v1/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

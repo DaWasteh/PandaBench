@@ -97,6 +97,9 @@ public partial class MainWindow : Window
     private volatile bool _stopAfterCurrentRun;
     private bool _consoleInThinkingBlock;
     private bool _defaultScopeAutoInitialized;
+    private bool _userManuallySelectedArchiveScope;
+    private FileSystemWatcher? _archiveWatcher;
+    private DispatcherTimer? _archiveWatchDebounceTimer;
     private int _activeRunExpectedTotalItems;
     private int _activeRunCompletedCount;
 
@@ -183,6 +186,13 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
 
         _streamFlushTimer.Stop();
+        _archiveWatchDebounceTimer?.Stop();
+        if (_archiveWatcher is not null)
+        {
+            _archiveWatcher.EnableRaisingEvents = false;
+            _archiveWatcher.Dispose();
+            _archiveWatcher = null;
+        }
         _shutdownCts.Cancel();
 
         if (_hwndSource is not null)
@@ -244,14 +254,97 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await Task.Run(() => ArchiveStore.SyncRepositorySeedToUserPool(_paths), _shutdownCts.Token);
+        }
+        catch
+        {
+            // Non-fatal: repository archive seed sync is best-effort only.
+        }
+
         var toolchainTask = DiscoverToolchainAsync();
         var archiveTask = ReloadArchiveAsync(autoSelectDefaultScope: true, prefillOverviewFromLatest: true);
         await Task.WhenAll(toolchainTask, archiveTask);
+
+        StartArchiveFileWatcher();
 
         if (!_backgroundMaterializationStarted)
         {
             _backgroundMaterializationStarted = true;
             _ = MaterializeArchiveOneShotsInBackgroundAsync();
+        }
+    }
+
+    private void StartArchiveFileWatcher()
+    {
+        if (_archiveWatcher is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(_paths.ArchiveRoot);
+            _archiveWatchDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(350)
+            };
+            _archiveWatchDebounceTimer.Tick += async (_, _) =>
+            {
+                _archiveWatchDebounceTimer.Stop();
+                if (_shutdownCts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _loadedDiskRunsByRecordId.Clear();
+                await ReloadArchiveAsync(
+                    autoSelectDefaultScope: false,
+                    prefillOverviewFromLatest: false,
+                    preserveStudioReviewEdits: true);
+            };
+
+            void OnArchiveFileChanged(object sender, FileSystemEventArgs e)
+            {
+                if (_shutdownCts.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                var fullPath = e.FullPath ?? string.Empty;
+                if (fullPath.Contains("_reports", StringComparison.OrdinalIgnoreCase)
+                    || fullPath.Contains(".tmp-", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (_shutdownCts.IsCancellationRequested || _archiveWatchDebounceTimer is null)
+                    {
+                        return;
+                    }
+
+                    _archiveWatchDebounceTimer.Stop();
+                    _archiveWatchDebounceTimer.Start();
+                });
+            }
+
+            var watcher = new FileSystemWatcher(_paths.ArchiveRoot, "*.json")
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime
+            };
+            watcher.Created += OnArchiveFileChanged;
+            watcher.Changed += OnArchiveFileChanged;
+            watcher.Renamed += (s, e) => OnArchiveFileChanged(s, e);
+            watcher.EnableRaisingEvents = true;
+            _archiveWatcher = watcher;
+        }
+        catch
+        {
+            // Best-effort live archive watcher; manual Reload button always remains available.
         }
     }
 
@@ -590,7 +683,7 @@ public partial class MainWindow : Window
 
             _archiveRecords = records;
 
-            if (autoSelectDefaultScope && !_defaultScopeAutoInitialized)
+            if (!_userManuallySelectedArchiveScope && (autoSelectDefaultScope || _defaultScopeAutoInitialized))
             {
                 _defaultScopeAutoInitialized = true;
                 var smartScope = ResolveSmartDefaultScope(records);
@@ -634,6 +727,11 @@ public partial class MainWindow : Window
 
     private static ComparisonScope ResolveSmartDefaultScope(IReadOnlyList<ArchivedRunRecord> records)
     {
+        if (records.Any(r => !r.IsHistoricalImport && !r.IsComplete && (r.Items.Count > 0 || r.PillarScores.Count > 0)))
+        {
+            return ComparisonScope.AllRuns;
+        }
+
         if (records.Any(r => !r.IsHistoricalImport && r.IsOfficialComparable))
         {
             return ComparisonScope.OfficialComparableOnly;
@@ -974,6 +1072,12 @@ public partial class MainWindow : Window
         }
 
         UpdateLivePartialKpis(_liveCompletedItems, reasoningHint);
+
+        // BenchmarkRunner persists each completed task to run_result.json + archive before invoking
+        // itemCompleted; refresh the in-memory archive view so One-Shot Studio and Raw Outputs
+        // immediately expose the finished task without waiting for the entire pillar.
+        _loadedDiskRunsByRecordId.Clear();
+        _ = ReloadArchiveAsync(autoSelectDefaultScope: false, prefillOverviewFromLatest: false, selectRecordId: null, preserveStudioReviewEdits: true);
     }
 
     private void UpdateLivePartialKpis(IReadOnlyList<PillarItemResult> items, string reasoningHint)
@@ -1627,10 +1731,17 @@ public partial class MainWindow : Window
 
         if (string.Equals(row.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
         {
-            if (!string.IsNullOrWhiteSpace(_activeOverviewRecordId)
-                && OneShotRunComboBox.ItemsSource is List<ArchivedRunChoice> studioRuns)
+            if (OneShotRunComboBox.ItemsSource is List<ArchivedRunChoice> studioRuns)
             {
-                var rIdx = studioRuns.FindIndex(r => string.Equals(r.RecordId, _activeOverviewRecordId, StringComparison.OrdinalIgnoreCase));
+                var rIdx = !string.IsNullOrWhiteSpace(_activeOverviewRecordId)
+                    ? studioRuns.FindIndex(r => string.Equals(r.RecordId, _activeOverviewRecordId, StringComparison.OrdinalIgnoreCase))
+                    : -1;
+                if (rIdx < 0)
+                {
+                    rIdx = studioRuns.FindIndex(r => r.Record.Items.Any(i =>
+                        string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(i.ItemId, row.ItemId, StringComparison.OrdinalIgnoreCase)));
+                }
                 if (rIdx >= 0 && OneShotRunComboBox.SelectedIndex != rIdx)
                 {
                     OneShotRunComboBox.SelectedIndex = rIdx;
@@ -1647,6 +1758,23 @@ public partial class MainWindow : Window
             }
             MainTabControl.SelectedItem = OneShotStudioTabItem;
             return;
+        }
+
+        if (RawRunComboBox.ItemsSource is List<ArchivedRunChoice> rawRuns)
+        {
+            var rIdx = !string.IsNullOrWhiteSpace(_activeOverviewRecordId)
+                ? rawRuns.FindIndex(r => string.Equals(r.RecordId, _activeOverviewRecordId, StringComparison.OrdinalIgnoreCase))
+                : -1;
+            if (rIdx < 0)
+            {
+                rIdx = rawRuns.FindIndex(r => r.Record.Items.Any(i =>
+                    string.Equals(i.PillarId, row.PillarId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(i.ItemId, row.ItemId, StringComparison.OrdinalIgnoreCase)));
+            }
+            if (rIdx >= 0 && RawRunComboBox.SelectedIndex != rIdx)
+            {
+                RawRunComboBox.SelectedIndex = rIdx;
+            }
         }
 
         SelectRawItemByIds(row.PillarId, row.ItemId);
@@ -2015,6 +2143,12 @@ public partial class MainWindow : Window
                 var combinedText = hasReview
                     ? $"★ Note: {(review!.OverallScoreBps / 100.0).ToString("0.0", inv)}% ({review.VisualDesignScore10}/{review.FunctionalityScore10}/{review.CreativityScore10}/{review.PromptFidelityScore10})"
                     : (isQueried ? "☆ Noch unbewertet" : "⏳ Nicht abgefragt");
+                var requeryCount = archivedItem?.RequeryCount ?? 0;
+                var requeryNote = archivedItem?.RequeryNote;
+                if (requeryCount > 0)
+                {
+                    combinedText = $"{combinedText} · ↻{requeryCount}";
+                }
 
                 var fileStats = isPlayable && diskArt is not null && diskArt.FileCount > 0
                     ? $"{diskArt.FileCount} Datei(en) · {(diskArt.TotalBytes / 1024.0).ToString("0.0", inv)} KB · Startbereit"
@@ -2023,6 +2157,10 @@ public partial class MainWindow : Window
                         : (isQueried
                             ? (isErrorStatus ? "Fehler — kein spielbares Artefakt erzeugt" : "Kein spielbares Artefakt erzeugt")
                             : "Noch keine Dateien erzeugt"));
+                if (requeryCount > 0 && !string.IsNullOrWhiteSpace(requeryNote))
+                {
+                    fileStats = $"{fileStats} · {requeryNote}";
+                }
 
                 _oneShotTaskItems.Add(new OneShotStudioTaskItem
                 {
@@ -2054,7 +2192,9 @@ public partial class MainWindow : Window
                     PlayButtonText = isCpp ? "▶ EXE" : "▶ Browser",
                     RubricRows = rubricRows,
                     ExistingReview = review,
-                    ErrorDetail = errorDetail
+                    ErrorDetail = errorDetail,
+                    RequeryCount = requeryCount,
+                    RequeryNote = requeryNote
                 });
             }
 
@@ -2832,18 +2972,18 @@ public partial class MainWindow : Window
 
         RulerVectorChart.SetSeries(selectedSeries);
 
-        // Build Reasoning Scaling Cohorts.
-        var scopedForCohorts = candidateRecords.Any(r => r.IsComplete && !r.IsHistoricalImport)
-            ? candidateRecords.Where(r => r.IsComplete && !r.IsHistoricalImport).ToList()
+        // Build Reasoning Scaling Cohorts (include live in-progress runs alongside completed runs).
+        var scopedForCohorts = candidateRecords.Any(r => !r.IsHistoricalImport && (r.IsComplete || r.Items.Count > 0 || r.PillarScores.Count > 0))
+            ? candidateRecords.Where(r => !r.IsHistoricalImport && (r.IsComplete || r.Items.Count > 0 || r.PillarScores.Count > 0)).ToList()
             : candidateRecords;
 
         var cohorts = ComparisonReport.BuildReasoningScalingCohorts(scopedForCohorts);
         if (cohorts.Count == 0 && !string.IsNullOrWhiteSpace(modelFocus))
         {
-            var allComplete = _archiveRecords.Any(r => r.IsComplete && !r.IsHistoricalImport)
-                ? _archiveRecords.Where(r => r.IsComplete && !r.IsHistoricalImport).ToList()
+            var allLiveOrComplete = _archiveRecords.Any(r => !r.IsHistoricalImport && (r.IsComplete || r.Items.Count > 0 || r.PillarScores.Count > 0))
+                ? _archiveRecords.Where(r => !r.IsHistoricalImport && (r.IsComplete || r.Items.Count > 0 || r.PillarScores.Count > 0)).ToList()
                 : _archiveRecords;
-            cohorts = ComparisonReport.BuildReasoningScalingCohorts(allComplete);
+            cohorts = ComparisonReport.BuildReasoningScalingCohorts(allLiveOrComplete);
         }
 
         _isInitializing = true;
@@ -2874,7 +3014,9 @@ public partial class MainWindow : Window
 
         if (candidateRecords.Count > 0)
         {
-            var rep = candidateRecords.OrderByDescending(r => r.IsComplete).ThenByDescending(r => r.CompletedAt).First();
+            var rep = string.IsNullOrWhiteSpace(modelFocus)
+                ? candidateRecords.OrderByDescending(r => r.CompletedAt).ThenByDescending(r => r.IsComplete).First()
+                : candidateRecords.OrderByDescending(r => r.IsComplete).ThenByDescending(r => r.CompletedAt).First();
             UpdateSubBreakdowns(rep);
         }
         else
@@ -3074,6 +3216,10 @@ public partial class MainWindow : Window
     {
         if (!_isInitializing)
         {
+            if (ReferenceEquals(sender, ArchiveScopeComboBox))
+            {
+                _userManuallySelectedArchiveScope = true;
+            }
             RefreshLeaderboard();
         }
     }

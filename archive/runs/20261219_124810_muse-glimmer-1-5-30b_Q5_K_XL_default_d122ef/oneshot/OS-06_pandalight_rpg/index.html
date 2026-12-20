@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emberdeep — Action RPG</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <span class="logo">🔥 EMBERDEEP</span>
+    <span class="seed" id="seedLabel">Seed: — &nbsp; Floor: Town</span>
+    <span class="spacer"></span>
+    <button id="btnMute" title="Mute (N)">🔊 Sound: On</button>
+    <button id="btnHelp">? Help</button>
+    <button id="btnPause">⏸ Pause</button>
+  </div>
+  <div style="position:relative;flex:1;display:flex;flex-direction:column;min-height:0">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div id="damageVignette"></div>
+    <div id="hud">
+      <div class="bar"><div class="fill" id="hpFill" style="width:100%"></div><div class="label" id="hpLabel">HP 100 / 100</div></div>
+      <div class="bar"><div class="fill" id="mpFill" style="width:100%"></div><div class="label" id="mpLabel">MP 50 / 50</div></div>
+      <div class="bar" style="height:10px"><div class="fill" id="xpFill" style="width:0%"></div></div>
+      <div id="hudInfo">Lv 1 &nbsp;•&nbsp; Gold: <b id="goldVal">0</b> &nbsp;•&nbsp; 🧪 <b id="potVal">3</b> &nbsp;•&nbsp; Depth: <b id="depthVal">Town</b><br><span id="attrVal">STR 5 • AGI 5 • INT 5</span></div>
+    </div>
+    <div id="questBox"><div class="qt">QUEST</div><div id="questText">No active quest. Talk to Elder Maren.</div></div>
+    <div id="interactPrompt"><kbd>E</kbd> <span id="interactText">Interact</span></div>
+    <div id="toast"></div>
+    <div id="minimapWrap"><canvas id="minimap" width="160" height="120"></canvas></div>
+
+    <!-- Title -->
+    <div class="overlay open" id="titleScreen">
+      <div class="panel" style="text-align:center;max-width:620px">
+        <div class="titleArt">🔥🏰⚔️</div>
+        <div class="titleName">EMBERDEEP</div>
+        <div class="titleSub">A DARK PIXEL DUNGEON CRAWL</div>
+        <p style="margin:8px 0">Slay the Emberdeep, forge legend, and return richer — every floor is procedurally generated from a seed.</p>
+        <div class="menuBtns">
+          <button class="primary" id="btnNewGame">⚔ New Game</button>
+          <button id="btnContinue">▶ Continue</button>
+          <button id="btnTitleHelp">? How to Play</button>
+          <button class="danger" id="btnResetSave">🗑 Reset Save</button>
+        </div>
+        <p id="continueInfo" style="font-size:13px;color:#cbb98a"></p>
+        <p style="font-size:12px;color:#888;margin-top:12px">WASD move • Mouse aim • LMB attack • RMB magic • Space dash • E interact • Q potion • I inventory • M map</p>
+      </div>
+    </div>
+
+    <!-- Help -->
+    <div class="overlay" id="helpScreen"><div class="panel" style="max-width:640px">
+      <h2>📖 HOW TO PLAY</h2>
+      <p><b>Goal:</b> Explore endless procedurally generated floors, grow stronger, complete quests, and descend as deep as you can. Return to town to shop, store, and turn in quests.</p>
+      <h3>Controls</h3>
+      <table><tr><th>Key</th><th>Action</th></tr>
+      <tr><td><span class="kbd">W A S D</span></td><td>Move</td></tr>
+      <tr><td><span class="kbd">Mouse</span></td><td>Aim</td></tr>
+      <tr><td><span class="kbd">Left Click</span></td><td>Sword attack (melee arc)</td></tr>
+      <tr><td><span class="kbd">Right Click</span></td><td>Firebolt magic (costs mana)</td></tr>
+      <tr><td><span class="kbd">Space</span></td><td>Dash — brief invulnerability</td></tr>
+      <tr><td><span class="kbd">E</span></td><td>Interact: talk, chest, portal, pick up, stairs</td></tr>
+      <tr><td><span class="kbd">Q</span></td><td>Drink health potion</td></tr>
+      <tr><td><span class="kbd">I</span></td><td>Inventory &amp; equipment</td></tr>
+      <tr><td><span class="kbd">M</span></td><td>Toggle full map</td></tr>
+      <tr><td><span class="kbd">Esc</span></td><td>Pause / close</td></tr></table>
+      <h3>Tips</h3>
+      <p>• Talk to <b>Elder Maren</b> for quests. • Buy/sell at <b>Mira's shop</b>. • Store loot in the <b>chest</b>. • Potions drop from enemies and chests. • Guardians guard every 5th floor. • Dash through attacks to avoid damage.</p>
+      <div class="row" style="margin-top:14px"><button id="btnCloseHelp">Close</button></div>
+    </div></div>
+
+    <!-- Pause -->
+    <div class="overlay" id="pauseScreen"><div class="panel" style="max-width:560px">
+      <h2>⏸ PAUSED</h2>
+      <p id="pauseInfo">—</p>
+      <h3>Settings</h3>
+      <div class="row"><button id="btnPauseMute">🔊 Sound: On</button><button id="btnPauseVolume">Volume: 70%</button></div>
+      <div class="row" style="margin-top:16px">
+        <button class="primary" id="btnResume">▶ Resume</button>
+        <button id="btnPauseHelp">? Help</button>
+        <button id="btnPauseSave">💾 Save Now</button>
+        <button class="danger" id="btnPauseReset">🗑 Reset Save</button>
+      </div>
+      <p style="margin-top:12px;font-size:12px;color:#888">Seed and floor shown above. Same seed + floor = same layout.</p>
+    </div></div>
+
+    <!-- Death -->
+    <div class="overlay" id="deathScreen"><div class="panel" style="max-width:520px;text-align:center">
+      <h2 style="color:#ff5555">💀 YOU DIED</h2>
+      <p id="deathText">The Emberdeep claims another hero.</p>
+      <p>Your progress, gold and equipment are kept. You wake in town, healed.</p>
+      <div class="menuBtns"><button class="primary" id="btnRespawn">🏠 Respawn in Town</button><button id="btnDeathHelp">? Help</button></div>
+    </div></div>
+
+    <!-- Inventory -->
+    <div class="overlay" id="inventoryScreen"><div class="panel" style="max-width:860px">
+      <h2>🎒 INVENTORY &amp; EQUIPMENT</h2>
+      <div class="row"><span id="invStats"></span><span style="flex:1"></span><span>Gold: <b id="invGold" style="color:#ffd75a">0</b> &nbsp; Potions: <b id="invPot">0</b></span></div>
+      <h3>Equipped</h3><div class="equipRow" id="equipRow"></div>
+      <h3>Inventory <span id="invCount"></span> — click to select, double-click / Equip button to equip, Sell via merchant</h3>
+      <div class="grid" id="invGrid"></div>
+      <div class="row">
+        <button id="btnEquipSelected">⚔ Equip Selected</button>
+        <button id="btnUseSelected">🧪 Use Selected (potion)</button>
+        <button id="btnDropSelected">🗑 Drop Selected</button>
+        <span style="flex:1"></span>
+        <button id="btnCloseInv">Close (Esc)</button>
+      </div>
+      <p style="font-size:12px;color:#888;margin-top:8px">Hover an item for a tooltip comparing it with your equipped item.</p>
+    </div></div>
+
+    <!-- Merchant -->
+    <div class="overlay" id="merchantScreen"><div class="panel" style="max-width:860px">
+      <h2>🏪 MIRA'S TRADING POST</h2>
+      <p>"Fine wares, fair prices, darling. Stock refreshes when you return from a run or level up!"</p>
+      <div class="row"><span>Your gold: <b id="shopGold" style="color:#ffd75a">0</b></span><span id="shopRefreshInfo"></span><span style="flex:1"></span><button id="btnRefreshStock">🔄 Refresh Stock (free)</button></div>
+      <h3>Buy</h3><div id="shopBuyList"></div>
+      <h3>Sell — click an inventory item to sell it</h3>
+      <div class="grid" id="shopSellGrid"></div>
+      <div class="row" style="margin-top:12px"><button id="btnCloseShop">Close (Esc)</button></div>
+    </div></div>
+
+    <!-- Chest / Storage -->
+    <div class="overlay" id="chestScreen"><div class="panel" style="max-width:920px">
+      <h2>🧰 PERSONAL STORAGE CHEST</h2>
+      <p>Contents persist across floors and page reloads. Click an item to move it to the other side.</p>
+      <div class="row"><span>Your inventory: <b id="chestInvCount"></b></span><span style="flex:1"></span><span>Storage: <b id="chestStorCount"></b></span></div>
+      <h3>Your Inventory</h3><div class="grid" id="chestInvGrid"></div>
+      <h3>Storage</h3><div class="grid" id="chestStorGrid"></div>
+      <div class="row" style="margin-top:12px"><button id="btnCloseChest">Close (Esc)</button></div>
+    </div></div>
+
+    <!-- Quest -->
+    <div class="overlay" id="questScreen"><div class="panel" style="max-width:600px">
+      <h2>📜 ELDER MAREN — QUESTS</h2>
+      <div class="dialogue" id="questDialogue">Greetings, traveler.</div>
+      <div id="questActions"></div>
+      <div class="row" style="margin-top:14px"><button id="btnCloseQuest">Close (Esc)</button></div>
+    </div></div>
+
+    <!-- Map -->
+    <div class="overlay" id="mapScreen"><div class="panel" style="text-align:center">
+      <h2>🗺 MAP</h2><p id="mapInfo">Town</p>
+      <canvas id="bigMap" width="640" height="480" style="image-rendering:pixelated;border:2px solid #6b5a2a;background:#0a0a10;max-width:100%"></canvas>
+      <div class="row" style="justify-content:center;margin-top:12px"><button id="btnCloseMap">Close (M / Esc)</button></div>
+    </div></div>
+
+    <!-- Confirm Reset -->
+    <div class="overlay" id="confirmScreen" style="z-index:70"><div class="panel" style="max-width:440px;text-align:center">
+      <h2 style="color:#ff6666">⚠ RESET SAVE?</h2>
+      <p>This permanently deletes your character, gold, inventory, storage, quests and progress. This cannot be undone.</p>
+      <div class="menuBtns"><button class="danger" id="btnConfirmReset">Yes, Delete Everything</button><button id="btnCancelReset">Cancel</button></div>
+    </div></div>
+
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+</div>
+<script src="js/rng.js"></script>
+<script src="js/data.js"></script>
+<script src="js/dungeon.js"></script>
+<script src="js/save.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script>if(location.search.includes('test=1')){document.write('<script src="js/tests.js"><\/script>')}</script>
+</body>
+</html>

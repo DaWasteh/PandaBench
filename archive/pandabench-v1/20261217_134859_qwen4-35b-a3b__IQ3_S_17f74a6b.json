@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "recordId": "17f74a6b0cd4404e86c560a21715b090",
   "runId": "20261217_134859_qwen4-35b-a3b_IQ3_S_default_17f74a",
-  "toolVersion": "0.1.7",
+  "toolVersion": "0.1.9",
   "suiteId": "pandabench-v1",
-  "suiteManifestSha256": "129c3d93017a6b9f424925ffea414e84f530cfe2bbda1c1189decc7bfa0428d7",
+  "suiteManifestSha256": "c3d790d17ccdb7c095f52dd6e90366040b0670dbc790702fcbe931b3d17058d2",
   "suiteProfile": "OfficialFull",
   "isHistoricalImport": false,
   "isComplete": true,
   "isOfficialComparable": true,
   "startedAt": "2026-12-17T13:48:59.3647034+00:00",
-  "completedAt": "2026-12-18T04:51:25.2517926+00:00",
+  "completedAt": "2026-12-20T11:47:44.3239121+00:00",
   "modelId": "Qwen4-35B-A3B-GSQ-RCO",
   "modelFamily": "qwen4-35b-a3b",
   "quant": "IQ3_S",
@@ -30,8 +30,8 @@
   "reasoningSource": "model_default",
   "reasoningBudgetTokens": null,
   "seed": 12345,
-  "compositeArithmeticBps": 6959,
-  "compositeHarmonicBps": 6486,
+  "compositeArithmeticBps": 7159,
+  "compositeHarmonicBps": 6852,
   "compositeWilsonLowerBps": 5921,
   "compositeWilsonUpperBps": 7758,
   "pillarScores": {
@@ -74,14 +74,14 @@
     "oneshot_repo": {
       "pillarId": "oneshot_repo",
       "displayName": "One-Shot Repo",
-      "scoreBps": 4454,
+      "scoreBps": 5454,
       "wilsonLowerBps": 0,
       "wilsonUpperBps": 3903,
       "executedItems": 6,
       "passedItems": 0,
       "skippedItems": 0,
       "totalItems": 6,
-      "durationMs": 3365666
+      "durationMs": 4360367
     },
     "bidi_perturb": {
       "pillarId": "bidi_perturb",
@@ -268,8 +268,8 @@
     }
   },
   "oneShotDiagnostics": {
-    "pillarScoreBps": 4454,
-    "compiledCount": 4,
+    "pillarScoreBps": 5454,
+    "compiledCount": 5,
     "negativeConstraintViolationCount": 1,
     "cleanPassCount": 0,
     "totalItems": 6,
@@ -279,7 +279,7 @@
       "OS-03": 6125,
       "OS-04": 2500,
       "OS-05": 0,
-      "OS-06": 0
+      "OS-06": 6000
     },
     "artifacts": {
       "OS-01": {
@@ -508,13 +508,54 @@
         "title": "PandaLight (Modular Procedural Pixel-Art Action RPG)",
         "artifactType": "multifile_html",
         "relativeFolderPath": "oneshot/OS-06_pandalight_rpg",
-        "relativeEntryPath": "",
-        "relativeSourcePath": "",
-        "relativePreviewImagePath": "",
-        "isPlayable": false,
-        "fileCount": 2,
-        "totalBytes": 13146,
-        "rubricBreakdown": []
+        "relativeEntryPath": "oneshot/OS-06_pandalight_rpg/index.html",
+        "relativeSourcePath": "oneshot/OS-06_pandalight_rpg/index.html",
+        "relativePreviewImagePath": "oneshot/OS-06_pandalight_rpg/preview.png",
+        "isPlayable": true,
+        "fileCount": 31,
+        "totalBytes": 499621,
+        "rubricBreakdown": [
+          {
+            "checkId": "modular_offline_project_and_tests",
+            "name": "Modular Offline Architecture, README \u0026 Passing Logic Tests",
+            "weight": 15,
+            "scoreBps": 10000,
+            "passed": true,
+            "detail": "jsFiles=23, cssFiles=1, readme=True, testsPassed=True, badUrls=0"
+          },
+          {
+            "checkId": "canvas_atmosphere_lighting_and_controls",
+            "name": "16:9 Canvas Presentation, Lighting/Particles \u0026 Full Controls",
+            "weight": 20,
+            "scoreBps": 0,
+            "passed": false,
+            "detail": "canvasNonBlank=False, contextMenuBlocked=True, lightingParticles=True"
+          },
+          {
+            "checkId": "town_hub_economy_and_quests",
+            "name": "Starting Town, Merchant, Persistent Chest \u0026 Procedural Quests",
+            "weight": 20,
+            "scoreBps": 10000,
+            "passed": true,
+            "detail": "townChestMerchantQuestPortal=True"
+          },
+          {
+            "checkId": "endless_seeded_procedural_dungeon",
+            "name": "Endless Seeded Floors, Reachability \u0026 Enemy/Boss Variety",
+            "weight": 25,
+            "scoreBps": 10000,
+            "passed": true,
+            "detail": "seededDungeonBossMinimap=True"
+          },
+          {
+            "checkId": "combat_persistence_and_browser_loop",
+            "name": "Combat, Loot/Equipment, localStorage Persistence \u0026 Clean Playloop",
+            "weight": 20,
+            "scoreBps": 0,
+            "passed": false,
+            "detail": "localStorageAndEquip=True, runtimeErrors=1"
+          }
+        ]
       },
       "OS-03": {
         "taskId": "OS-03",
@@ -575,8 +616,8 @@
     "manualReviews": {},
     "manualReviewedCount": 0,
     "manualMeanScoreBps": null,
-    "humanPreferredPillarScoreBps": 4454,
-    "hybridPillarScoreBps": 4454
+    "humanPreferredPillarScoreBps": 5454,
+    "hybridPillarScoreBps": 5454
   },
   "bidiPerturbDiagnostics": {
     "pillarScoreBps": 8214,
@@ -919,36 +960,41 @@
     "executedItemCount": 94,
     "thinkingActiveItemCount": 94,
     "thinkingActiveRateBps": 10000,
-    "totalThinkingChars": 3003464,
-    "totalEstimatedThinkingTokens": 1085241,
-    "totalEstimatedAnswerTokens": 186066,
-    "meanThinkingTokensPerItem": 11545,
-    "thinkingTokenShareBps": 8536,
-    "compositeHarmonicBpsPer1kThinkingTokens": 562,
+    "totalThinkingChars": 3097378,
+    "totalEstimatedThinkingTokens": 1119532,
+    "totalEstimatedAnswerTokens": 260693,
+    "meanThinkingTokensPerItem": 11910,
+    "thinkingTokenShareBps": 8111,
+    "compositeHarmonicBpsPer1kThinkingTokens": 575,
     "thinkingLoopCount": 0,
     "truncatedInThinkingCount": 13,
-    "totalDurationMs": 53998240,
+    "totalDurationMs": 54992941,
     "meanThinkingTokensByPillar": {
       "code_hybrid": 36006,
       "ruler_ctx": 6006,
       "bfcl_tools": 135,
-      "oneshot_repo": 35381,
+      "oneshot_repo": 41096,
       "bidi_perturb": 6339
     },
     "thinkingShareBpsByPillar": {
       "code_hybrid": 9325,
       "ruler_ctx": 9864,
       "bfcl_tools": 2271,
-      "oneshot_repo": 6204,
+      "oneshot_repo": 5466,
       "bidi_perturb": 9921
     }
   },
-  "meanPrefillTokPerSec": 1242.32,
-  "meanGenTokPerSec": 93.18,
-  "totalDurationMs": 53998329,
+  "meanPrefillTokPerSec": 1232.03,
+  "meanGenTokPerSec": 93.36,
+  "totalDurationMs": 54993030,
   "runDirectory": "",
   "campaignId": "camp_20261217_134807_925632",
   "campaignItemLabel": "qwen4-35b-a3b-gsq-rco-iq3_s--ce2255ccb9 | b13417-vulkan-llama-cpp | kv=default | reason=default | #1",
+  "requeriedTaskCount": 1,
+  "totalRequeryCount": 1,
+  "requeryAuditLog": [
+    "oneshot_repo/OS-06: Retry #1 am 2026-12-20 11:47 UTC auf b13541-fae5626b7 (vulkan): vorher Failed (0.00%) -\u003E neu Partial (60.00%)"
+  ],
   "items": [
     {
       "itemId": "PY-EDIT-01",
@@ -969,7 +1015,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 77.94,
-      "prefillTokPerSec": 2104.74
+      "prefillTokPerSec": 2104.74,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "JS-EDIT-02",
@@ -990,7 +1038,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 106.8,
-      "prefillTokPerSec": 2099.2
+      "prefillTokPerSec": 2099.2,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "CS-EDIT-03",
@@ -1011,7 +1061,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 90.83,
-      "prefillTokPerSec": 2118.97
+      "prefillTokPerSec": 2118.97,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RS-EDIT-04",
@@ -1032,7 +1084,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 101.56,
-      "prefillTokPerSec": 1680.86
+      "prefillTokPerSec": 1680.86,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "CPP-EDIT-05",
@@ -1053,7 +1107,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 96.55,
-      "prefillTokPerSec": 2192.36
+      "prefillTokPerSec": 2192.36,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "PY-EDIT-06",
@@ -1074,7 +1130,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 132.46,
-      "prefillTokPerSec": 2097.53
+      "prefillTokPerSec": 2097.53,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RS-EDIT-07",
@@ -1095,7 +1153,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 103.7,
-      "prefillTokPerSec": 2089.66
+      "prefillTokPerSec": 2089.66,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "CPP-EDIT-08",
@@ -1116,7 +1176,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.91,
-      "prefillTokPerSec": 2095.46
+      "prefillTokPerSec": 2095.46,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-01",
@@ -1137,7 +1199,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 95.55,
-      "prefillTokPerSec": 905.88
+      "prefillTokPerSec": 905.88,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-02",
@@ -1158,7 +1222,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 88.68,
-      "prefillTokPerSec": 1093.09
+      "prefillTokPerSec": 1093.09,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-03",
@@ -1179,7 +1245,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 104.03,
-      "prefillTokPerSec": 1430.64
+      "prefillTokPerSec": 1430.64,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-04",
@@ -1200,7 +1268,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 97.43,
-      "prefillTokPerSec": 1255.73
+      "prefillTokPerSec": 1255.73,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-05",
@@ -1221,7 +1291,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 104.18,
-      "prefillTokPerSec": 1212.73
+      "prefillTokPerSec": 1212.73,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-06",
@@ -1242,7 +1314,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 93.74,
-      "prefillTokPerSec": 1245.56
+      "prefillTokPerSec": 1245.56,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-07",
@@ -1263,7 +1337,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 90.8,
-      "prefillTokPerSec": 1492.23
+      "prefillTokPerSec": 1492.23,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "LCB-SYN-08",
@@ -1284,7 +1360,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 103.92,
-      "prefillTokPerSec": 1530.21
+      "prefillTokPerSec": 1530.21,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-32K",
@@ -1305,7 +1383,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 133.55,
-      "prefillTokPerSec": 2273.05
+      "prefillTokPerSec": 2273.05,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-32K",
@@ -1326,7 +1406,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 111.69,
-      "prefillTokPerSec": 2337.94
+      "prefillTokPerSec": 2337.94,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-32K",
@@ -1347,7 +1429,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 124.38,
-      "prefillTokPerSec": 2382.76
+      "prefillTokPerSec": 2382.76,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-32K",
@@ -1368,7 +1452,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 129.29,
-      "prefillTokPerSec": 2357.07
+      "prefillTokPerSec": 2357.07,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-64K",
@@ -1389,7 +1475,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 140.26,
-      "prefillTokPerSec": 2134.99
+      "prefillTokPerSec": 2134.99,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-64K",
@@ -1410,7 +1498,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 118.01,
-      "prefillTokPerSec": 2219.86
+      "prefillTokPerSec": 2219.86,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-64K",
@@ -1431,7 +1521,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 40.7,
-      "prefillTokPerSec": 734.35
+      "prefillTokPerSec": 734.35,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-64K",
@@ -1452,7 +1544,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 121.95,
-      "prefillTokPerSec": 2232.25
+      "prefillTokPerSec": 2232.25,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-128K",
@@ -1473,7 +1567,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 119.9,
-      "prefillTokPerSec": 1845.25
+      "prefillTokPerSec": 1845.25,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-128K",
@@ -1494,7 +1590,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 126.06,
-      "prefillTokPerSec": 2030.63
+      "prefillTokPerSec": 2030.63,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-128K",
@@ -1515,7 +1613,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 35.31,
-      "prefillTokPerSec": 619.63
+      "prefillTokPerSec": 619.63,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-128K",
@@ -1536,7 +1636,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 124.13,
-      "prefillTokPerSec": 2066.11
+      "prefillTokPerSec": 2066.11,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-256K",
@@ -1557,7 +1659,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 51.35,
-      "prefillTokPerSec": 389.81
+      "prefillTokPerSec": 389.81,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-256K",
@@ -1578,7 +1682,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 48.02,
-      "prefillTokPerSec": 434.77
+      "prefillTokPerSec": 434.77,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-256K",
@@ -1599,7 +1705,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 35.61,
-      "prefillTokPerSec": 503.66
+      "prefillTokPerSec": 503.66,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-256K",
@@ -1620,7 +1728,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 48.53,
-      "prefillTokPerSec": 458.28
+      "prefillTokPerSec": 458.28,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-420K",
@@ -1641,7 +1751,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 39.51,
-      "prefillTokPerSec": 363.47
+      "prefillTokPerSec": 363.47,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-420K",
@@ -1662,7 +1774,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 39.29,
-      "prefillTokPerSec": 396.56
+      "prefillTokPerSec": 396.56,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-420K",
@@ -1683,7 +1797,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 29.66,
-      "prefillTokPerSec": 437.51
+      "prefillTokPerSec": 437.51,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-420K",
@@ -1704,7 +1820,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 41.71,
-      "prefillTokPerSec": 426.1
+      "prefillTokPerSec": 426.1,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-512K",
@@ -1725,7 +1843,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 35.93,
-      "prefillTokPerSec": 391.63
+      "prefillTokPerSec": 391.63,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-512K",
@@ -1746,7 +1866,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 36.95,
-      "prefillTokPerSec": 393.2
+      "prefillTokPerSec": 393.2,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-512K",
@@ -1767,7 +1889,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 29.25,
-      "prefillTokPerSec": 407.12
+      "prefillTokPerSec": 407.12,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-512K",
@@ -1788,7 +1912,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 36.48,
-      "prefillTokPerSec": 397.47
+      "prefillTokPerSec": 397.47,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-768K",
@@ -1809,7 +1935,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 20.79,
-      "prefillTokPerSec": 311.54
+      "prefillTokPerSec": 311.54,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-768K",
@@ -1830,7 +1958,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 27.44,
-      "prefillTokPerSec": 303.88
+      "prefillTokPerSec": 303.88,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-768K",
@@ -1851,7 +1981,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 24.25,
-      "prefillTokPerSec": 331.71
+      "prefillTokPerSec": 331.71,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-768K",
@@ -1872,7 +2004,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 21.82,
-      "prefillTokPerSec": 308.75
+      "prefillTokPerSec": 308.75,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MK-1024K",
@@ -1893,7 +2027,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 18.33,
-      "prefillTokPerSec": 266.55
+      "prefillTokPerSec": 266.55,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-MV-1024K",
@@ -1914,7 +2050,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 18.33,
-      "prefillTokPerSec": 277.02
+      "prefillTokPerSec": 277.02,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-FQ-1024K",
@@ -1935,7 +2073,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 19.19,
-      "prefillTokPerSec": 277.47
+      "prefillTokPerSec": 277.47,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "RULER-QA-1024K",
@@ -1956,7 +2096,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 20.06,
-      "prefillTokPerSec": 281.93
+      "prefillTokPerSec": 281.93,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C1-CLOUD-01",
@@ -1977,7 +2119,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 125.42,
-      "prefillTokPerSec": 1506.02
+      "prefillTokPerSec": 1506.02,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C1-TREASURY-02",
@@ -1998,7 +2142,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 140.59,
-      "prefillTokPerSec": 1601.78
+      "prefillTokPerSec": 1601.78,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C1-SUPPLY-03",
@@ -2019,7 +2165,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 122.33,
-      "prefillTokPerSec": 1687.89
+      "prefillTokPerSec": 1687.89,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C1-GRID-04",
@@ -2040,7 +2188,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 140.86,
-      "prefillTokPerSec": 1673.63
+      "prefillTokPerSec": 1673.63,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C2-CLOUD-05",
@@ -2061,7 +2211,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 109.94,
-      "prefillTokPerSec": 1756.11
+      "prefillTokPerSec": 1756.11,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C2-TREASURY-06",
@@ -2082,7 +2234,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 93.33,
-      "prefillTokPerSec": 1718.86
+      "prefillTokPerSec": 1718.86,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C2-SUPPLY-07",
@@ -2103,7 +2257,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 142.36,
-      "prefillTokPerSec": 1741.95
+      "prefillTokPerSec": 1741.95,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C2-GRID-08",
@@ -2124,7 +2280,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 132.95,
-      "prefillTokPerSec": 1719.64
+      "prefillTokPerSec": 1719.64,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C3-CLOUD-09",
@@ -2145,7 +2303,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 118.04,
-      "prefillTokPerSec": 1530.78
+      "prefillTokPerSec": 1530.78,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C3-TREASURY-10",
@@ -2166,7 +2326,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 138.38,
-      "prefillTokPerSec": 1593.8
+      "prefillTokPerSec": 1593.8,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C3-SUPPLY-11",
@@ -2187,7 +2349,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 133.36,
-      "prefillTokPerSec": 1499.38
+      "prefillTokPerSec": 1499.38,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C3-GRID-12",
@@ -2208,7 +2372,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 127.03,
-      "prefillTokPerSec": 1638.17
+      "prefillTokPerSec": 1638.17,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C4-CLOUD-13",
@@ -2229,7 +2395,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 80.19,
-      "prefillTokPerSec": 1819.35
+      "prefillTokPerSec": 1819.35,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C4-GRID-14",
@@ -2250,7 +2418,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 78.35,
-      "prefillTokPerSec": 1857.06
+      "prefillTokPerSec": 1857.06,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C4-TREASURY-15",
@@ -2271,7 +2441,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 86.22,
-      "prefillTokPerSec": 1613.09
+      "prefillTokPerSec": 1613.09,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C4-SUPPLY-16",
@@ -2292,7 +2464,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 87.95,
-      "prefillTokPerSec": 1617
+      "prefillTokPerSec": 1617,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C5-CLOUD-17",
@@ -2313,7 +2487,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 99.05,
-      "prefillTokPerSec": 1025.36
+      "prefillTokPerSec": 1025.36,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C5-TREASURY-18",
@@ -2334,7 +2510,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 118.07,
-      "prefillTokPerSec": 1089.43
+      "prefillTokPerSec": 1089.43,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C5-SUPPLY-19",
@@ -2355,7 +2533,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.01,
-      "prefillTokPerSec": 1262.83
+      "prefillTokPerSec": 1262.83,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C5-GRID-20",
@@ -2376,7 +2556,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 110.39,
-      "prefillTokPerSec": 852.16
+      "prefillTokPerSec": 852.16,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C6-CLOUD-21",
@@ -2397,7 +2579,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.05,
-      "prefillTokPerSec": 331.8
+      "prefillTokPerSec": 331.8,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C6-TREASURY-22",
@@ -2418,7 +2602,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 106.61,
-      "prefillTokPerSec": 819.77
+      "prefillTokPerSec": 819.77,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C6-SUPPLY-23",
@@ -2439,7 +2625,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.47,
-      "prefillTokPerSec": 1089.34
+      "prefillTokPerSec": 1089.34,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BFCL-C6-GRID-24",
@@ -2460,7 +2648,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 88.24,
-      "prefillTokPerSec": 731.8
+      "prefillTokPerSec": 731.8,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-01",
@@ -2481,7 +2671,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 116.74,
-      "prefillTokPerSec": 1224.36
+      "prefillTokPerSec": 1224.36,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-02",
@@ -2502,7 +2694,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 96.68,
-      "prefillTokPerSec": 1516.57
+      "prefillTokPerSec": 1516.57,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-03",
@@ -2523,7 +2717,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 105.62,
-      "prefillTokPerSec": 2313.77
+      "prefillTokPerSec": 2313.77,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-04",
@@ -2544,7 +2740,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 109.19,
-      "prefillTokPerSec": 1501.14
+      "prefillTokPerSec": 1501.14,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-05",
@@ -2565,7 +2763,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 105.27,
-      "prefillTokPerSec": 1708.43
+      "prefillTokPerSec": 1708.43,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "OS-06",
@@ -2573,20 +2773,22 @@
       "category": "multifile_html",
       "subCategory": "pandalight_rpg",
       "tier": "OS-06",
-      "scoreBps": 0,
+      "scoreBps": 6000,
       "passed": false,
-      "status": "Failed",
+      "status": "Partial",
       "skippedDueToContextLimit": false,
-      "durationMs": 153915,
+      "durationMs": 1148616,
       "promptTokens": 2822,
-      "completionTokens": 13804,
-      "thinkingChars": 50853,
-      "estimatedThinkingTokens": 13744,
-      "estimatedAnswerTokens": 60,
+      "completionTokens": 122722,
+      "thinkingChars": 144767,
+      "estimatedThinkingTokens": 48035,
+      "estimatedAnswerTokens": 74687,
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
-      "genTokPerSec": 90.99,
-      "prefillTokPerSec": 1297.84
+      "genTokPerSec": 107.89,
+      "prefillTokPerSec": 330.02,
+      "requeryCount": 1,
+      "requeryNote": "Retry #1 am 2026-12-20 11:47 UTC auf b13541-fae5626b7 (vulkan): vorher Failed (0.00%) -\u003E neu Partial (60.00%)"
     },
     {
       "itemId": "BP-ET-01",
@@ -2607,7 +2809,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": true,
       "genTokPerSec": 131.19,
-      "prefillTokPerSec": 1261.61
+      "prefillTokPerSec": 1261.61,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-ET-02",
@@ -2628,7 +2832,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 135.3,
-      "prefillTokPerSec": 1191.25
+      "prefillTokPerSec": 1191.25,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-ET-03",
@@ -2649,7 +2855,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 103.48,
-      "prefillTokPerSec": 1462.95
+      "prefillTokPerSec": 1462.95,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-ET-04",
@@ -2670,7 +2878,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 127.08,
-      "prefillTokPerSec": 1109.3
+      "prefillTokPerSec": 1109.3,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SC-05",
@@ -2691,7 +2901,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 102.72,
-      "prefillTokPerSec": 814.1
+      "prefillTokPerSec": 814.1,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SC-06",
@@ -2712,7 +2924,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 117.61,
-      "prefillTokPerSec": 837.63
+      "prefillTokPerSec": 837.63,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SC-07",
@@ -2733,7 +2947,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 111.58,
-      "prefillTokPerSec": 1093.96
+      "prefillTokPerSec": 1093.96,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SC-08",
@@ -2754,7 +2970,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 115.86,
-      "prefillTokPerSec": 895.54
+      "prefillTokPerSec": 895.54,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SD-09",
@@ -2775,7 +2993,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 112.88,
-      "prefillTokPerSec": 987.24
+      "prefillTokPerSec": 987.24,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SD-10",
@@ -2796,7 +3016,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 132.05,
-      "prefillTokPerSec": 925.18
+      "prefillTokPerSec": 925.18,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SD-11",
@@ -2817,7 +3039,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 117.29,
-      "prefillTokPerSec": 972.86
+      "prefillTokPerSec": 972.86,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-SD-12",
@@ -2838,7 +3062,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 122,
-      "prefillTokPerSec": 992.11
+      "prefillTokPerSec": 992.11,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-AI-13",
@@ -2859,7 +3085,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.97,
-      "prefillTokPerSec": 1040.04
+      "prefillTokPerSec": 1040.04,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-AI-14",
@@ -2880,7 +3108,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 99.19,
-      "prefillTokPerSec": 820.21
+      "prefillTokPerSec": 820.21,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-AI-15",
@@ -2901,7 +3131,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 125.97,
-      "prefillTokPerSec": 862.51
+      "prefillTokPerSec": 862.51,
+      "requeryCount": 0,
+      "requeryNote": null
     },
     {
       "itemId": "BP-AI-16",
@@ -2922,7 +3154,9 @@
       "thinkingLoopDetected": false,
       "truncatedInThinking": false,
       "genTokPerSec": 107.6,
-      "prefillTokPerSec": 935.65
+      "prefillTokPerSec": 935.65,
+      "requeryCount": 0,
+      "requeryNote": null
     }
   ]
 }

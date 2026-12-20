@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Projekt Ailuropoda 2040 — Investitionsausschuss Genf</title>
+<style>
+:root{--bg:#090D12;--card:#111822;--card2:#151E2B;--line:#223047;--emerald:#10B981;--cyan:#38BDF8;--gold:#D4AF37;--rose:#F43F5E;--text:#F1F5F9;--muted:#94A3B8;--muted2:#64748B;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--sans)}
+button{font-family:inherit;cursor:pointer}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(9,13,18,.92);position:relative;z-index:30}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-mark{width:34px;height:34px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;color:var(--gold);font-family:var(--mono);font-weight:700;font-size:13px}
+.logo b{font-size:13px;letter-spacing:.16em;text-transform:uppercase}
+.logo span{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.head-meta{display:flex;gap:10px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.pill{border:1px solid var(--line);padding:6px 10px;border-radius:999px;background:var(--card)}
+.pill b{color:var(--gold)}
+#progressWrap{position:absolute;left:0;right:0;bottom:-1px;height:3px;background:#1E293B}
+#progressBar{height:100%;width:8.33%;background:linear-gradient(90deg,var(--emerald),var(--cyan),var(--gold));transition:width .45s ease}
+main{height:calc(100vh - 110px);position:relative;overflow:hidden}
+.slide{position:absolute;inset:0;display:none;padding:26px 38px 20px;flex-direction:column;overflow:hidden}
+.slide.active{display:flex}
+.kicker{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.kicker::before{content:"";width:28px;height:1px;background:var(--cyan)}
+.kicker em{color:var(--gold);font-style:normal}
+h1,h2{font-size:clamp(24px,3.2vw,42px);line-height:1.08;letter-spacing:-.02em;max-width:1050px;font-weight:800}
+h2 span{color:var(--gold)}
+.lead{margin-top:12px;color:var(--muted);font-size:15px;line-height:1.6;max-width:760px}
+.grid2{display:grid;grid-template-columns:1fr 1.15fr;gap:28px;flex:1;min-height:0;margin-top:20px;align-items:stretch}
+.grid2.rev{grid-template-columns:1.15fr 1fr}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;flex:1;min-height:0;margin-top:20px}
+ul.points{list-style:none;display:flex;flex-direction:column;gap:12px}
+ul.points li{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--emerald);padding:13px 15px;border-radius:8px;font-size:14px;line-height:1.55}
+ul.points li b{color:#fff}
+ul.points li small{display:block;color:var(--muted);font-family:var(--mono);font-size:11px;margin-top:4px;letter-spacing:.04em}
+ul.points li.gold{border-left-color:var(--gold)} ul.points li.cyan{border-left-color:var(--cyan)} ul.points li.rose{border-left-color:var(--rose)}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:18px;position:relative;overflow:hidden}
+.card h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between}
+.card h3 span{color:var(--gold);font-family:var(--mono)}
+svg{width:100%;height:auto;display:block}
+.badge-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+.kpi{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:12px 16px;min-width:132px}
+.kpi b{display:block;font-size:24px;line-height:1;color:var(--gold)}
+.kpi span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kpi.cyan b{color:var(--cyan)} .kpi.green b{color:var(--emerald)}
+.reveal{opacity:0}
+.slide.active .reveal{animation:rise .65s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes drawLine{from{stroke-dashoffset:var(--len,600)}to{stroke-dashoffset:0}}
+.slide.active .draw-path{stroke-dasharray:var(--len,600);stroke-dashoffset:var(--len,600);animation:drawLine 1.5s ease forwards;animation-delay:var(--d,.2s)}
+@keyframes growBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.slide.active .grow{transform-origin:left center;animation:growBar 1s ease forwards;animation-delay:var(--d,.3s)}
+@keyframes pulseDot{0%,100%{opacity:.55;r:5}50%{opacity:1;r:8}}
+.slide.active .pulse-dot{animation:pulseDot 2s infinite}
+@keyframes dashFlow{to{stroke-dashoffset:-28}}
+.flow-line{stroke-dasharray:6 8;animation:dashFlow 1.1s linear infinite}
+@keyframes floatY{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.slide.active .floaty{animation:floatY 4s ease-in-out infinite}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn.primary{background:var(--gold);color:#111;border-color:var(--gold)}
+.btn.primary:hover{color:#111;filter:brightness(1.08)}
+.btn.active{background:var(--emerald);color:#06130d;border-color:var(--emerald)}
+.toggle{display:flex;align-items:center;gap:10px}
+.switch{width:56px;height:30px;border-radius:999px;border:1px solid var(--line);background:#1E293B;position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#94A3B8;transition:.25s}
+.switch.on{background:var(--emerald)} .switch.on::after{left:29px;background:#fff}
+.telemetry{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.tele{border:1px solid var(--line);border-radius:10px;padding:12px;background:#0D141E;text-align:center}
+.tele b{display:block;font-size:22px;color:var(--cyan);font-family:var(--mono)}
+.tele span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.legend{list-style:none;display:flex;flex-direction:column;gap:10px}
+.legend li{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;gap:12px;cursor:pointer;transition:.2s;background:var(--card)}
+.legend li:hover,.legend li.hl{border-color:var(--gold);background:#1B2432;transform:translateX(4px)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none;margin-top:4px}
+.mono{font-family:var(--mono)} .gold{color:var(--gold)} .cyan{color:var(--cyan)} .green{color:var(--emerald)} .rose{color:var(--rose)} .muted{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid #1B2635;vertical-align:top;line-height:1.45}
+tr.risk-row{cursor:pointer;transition:.2s}
+tr.risk-row:hover,tr.risk-row.hl{background:#182232}
+.stage-card{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:16px;cursor:pointer;transition:.2s;text-align:left;color:var(--text);width:100%}
+.stage-card:hover{border-color:var(--cyan)} .stage-card.sel{border-color:var(--gold);background:#1C2635;box-shadow:0 0 0 1px var(--gold)}
+.stage-card b{font-size:17px;display:block;margin:6px 0}
+.stage-card p{font-size:13px;color:var(--muted);line-height:1.5}
+.phase-btns{display:flex;gap:10px;margin-top:14px}
+.kpi-bars{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.kbar{font-size:12px}
+.kbar div{display:flex;justify-content:space-between;margin-bottom:6px;font-family:var(--mono)}
+.track{height:9px;background:#1E293B;border-radius:99px;overflow:hidden}
+.fill{height:100%;border-radius:99px;transition:width .7s ease}
+.tier{border:1px solid var(--line);border-radius:14px;padding:20px;background:linear-gradient(180deg,var(--card2),var(--card));cursor:pointer;transition:.25s;text-align:left;color:var(--text)}
+.tier:hover{transform:translateY(-4px);border-color:var(--cyan)}
+.tier.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 18px 40px rgba(0,0,0,.35)}
+.tier b.price{font-size:30px;color:var(--gold);display:block;margin:8px 0}
+.tier ul{list-style:none;margin-top:12px;display:grid;gap:8px;font-size:13px;color:var(--muted);line-height:1.5}
+.tier ul li::before{content:"✓ ";color:var(--emerald);font-weight:700}
+.bar-group{cursor:pointer}
+.bar-group .tooltip{opacity:0;pointer-events:none;transition:.2s}
+.bar-group:hover .tooltip{opacity:1}
+.corridor{opacity:0;transition:opacity .5s}
+.corridors-on .corridor{opacity:1}
+#exoGroup{opacity:0;transition:opacity .55s ease,transform .55s ease;transform:translateY(6px)}
+.exo-on #exoGroup{opacity:1;transform:translateY(0)}
+footer{height:52px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:#0B1017;z-index:30;position:relative}
+.controls{display:flex;gap:8px;align-items:center}
+.icon-btn{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px}
+.icon-btn:hover{border-color:var(--gold)}
+#counter{font-family:var(--mono);font-size:13px;letter-spacing:.1em}
+#counter b{color:var(--gold);font-size:17px}
+.hint{font-family:var(--mono);font-size:11px;color:var(--muted2)}
+#overview{position:fixed;inset:0;background:rgba(4,7,10,.94);backdrop-filter:blur(8px);z-index:100;display:none;padding:36px;overflow:auto}
+#overview.open{display:block}
+#overview h2{margin-bottom:18px}
+.ov-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.ov-card{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:16px;text-align:left;color:var(--text);min-height:118px}
+.ov-card:hover{border-color:var(--gold)}
+.ov-card b{font-family:var(--mono);color:var(--gold);font-size:12px}
+.ov-card p{margin-top:10px;font-size:14px;line-height:1.45;font-weight:600}
+#notesDrawer{position:fixed;top:58px;right:0;bottom:52px;width:420px;max-width:92vw;background:#0E1620;border-left:1px solid var(--gold);z-index:80;transform:translateX(105%);transition:transform .35s ease;padding:22px;overflow:auto}
+#notesDrawer.open{transform:translateX(0)}
+#notesDrawer h3{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:8px}
+#noteText{font-size:15px;line-height:1.75;color:#E2E8F0;margin-top:14px}
+#noteCount{font-family:var(--mono);font-size:12px;color:var(--cyan);border:1px solid var(--line);display:inline-block;padding:6px 10px;border-radius:999px;margin-top:12px}
+#canvasWave{width:100%;height:190px;display:block;background:#0A111A;border:1px solid var(--line);border-radius:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1}.slide.active .draw-path{stroke-dashoffset:0}}
+@media(max-width:900px){.grid2,.grid2.rev,.grid3{grid-template-columns:1fr;overflow:auto}.slide{padding:18px}.ov-grid{grid-template-columns:repeat(2,1fr)}.hint{display:none}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">A</div>
+    <div><b>Projekt Ailuropoda 2040</b><span>Investitionsausschuss · Genf · 2027–2032</span></div>
+  </div>
+  <div class="head-meta">
+    <span class="pill">Fonds <b>48,0 Mio. EUR</b></span>
+    <span class="pill">Laufzeit <b>6 Jahre</b></span>
+    <span class="pill">Status <b style="color:var(--emerald)">● LIVE</b></span>
+  </div>
+  <div id="progressWrap"><div id="progressBar"></div></div>
+</header>
+
+<main id="deck">
+
+<!-- 1 -->
+<section class="slide active" data-title="Executive Hook & Mission">
+  <div class="kicker reveal" style="--d:.05s">Folie 01 · Executive Hook <em>· Ailuropoda melanoleuca</em></div>
+  <h1 class="reveal" style="--d:.12s">Projekt Ailuropoda 2040: 48,0 Millionen Euro für messbaren Erhalt bis 2032</h1>
+  <p class="lead reveal" style="--d:.2s">Zweckgebundener Fonds für Population, Habitat und Technologie — mit unabhängiger Aufsicht, quartalsweiser Berichterstattung und harten Stage-Gates.</p>
+  <div class="grid2">
+    <div>
+      <ul class="points">
+        <li class="reveal" style="--d:.3s"><b>Population sichern.</b> Sichuan, Shaanxi und Gansu — sieben Cluster, ein verbindliches Monitoring-Register.<small>BASELINE 2026 · 7 CLUSTER · 3 PROVINZEN</small></li>
+        <li class="reveal" style="--d:.42s"><b>Technologie prüfen, nicht versprechen.</b> Biomechanik und Bio-Akustik nur bei nachgewiesener Wirksamkeit.<small>STAGE-GATE · REPRODUZIERBARKEIT · ETHIK-PRÜFUNG</small></li>
+        <li class="cyan reveal" style="--d:.54s"><b>Rechte stufenweise entwickeln.</b> Von geschützter Spezies zu teilautonomer Kommune — mit klaren Kriterien.<small>GOVERNANCE · ETHIK-CHARTA · RECHTSFAHIGKEIT</small></li>
+      </ul>
+      <div class="badge-row reveal" style="--d:.66s">
+        <div class="kpi"><b>48,0 Mio.</b><span>EUR · Fonds</span></div>
+        <div class="kpi cyan"><b>2027–2032</b><span>Laufzeit</span></div>
+        <div class="kpi green"><b>12</b><span>Folien · Evidenz</span></div>
+      </div>
+    </div>
+    <div class="card reveal" style="--d:.35s">
+      <h3>Blueprint · Koordinatennetz <span>FIG. 01</span></h3>
+      <svg viewBox="0 0 520 380" role="img" aria-label="Geometrisches Panda-Blueprint">
+        <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#10B981"/></linearGradient></defs>
+        <g stroke="#223047" stroke-width="1"><path d="M0 60H520M0 120H520M0 180H520M0 240H520M0 300H520M60 0V380M130 0V380M200 0V380M270 0V380M340 0V380M410 0V380M480 0V380"/></g>
+        <g stroke="#38BDF8" stroke-width="1" opacity=".7" fill="none">
+          <path class="draw-path" style="--len:700;--d:.4s" d="M60 320 L150 210 L260 260 L360 130 L470 190"/>
+          <path class="draw-path" style="--len:700;--d:.55s" d="M80 90 L190 170 L310 80 L450 150"/>
+          <path class="draw-path" style="--len:700;--d:.7s" d="M150 210 L190 170 L260 260 L360 130"/>
+        </g>
+        <g fill="#38BDF8"><circle class="pulse-dot" cx="150" cy="210" r="6"/><circle class="pulse-dot" cx="260" cy="260" r="6"/><circle class="pulse-dot" cx="360" cy="130" r="6"/><circle cx="190" cy="170" r="4" fill="#D4AF37"/><circle cx="310" cy="80" r="4" fill="#D4AF37"/></g>
+        <g class="floaty">
+          <polygon points="260,62 348,98 366,178 320,268 260,292 198,268 152,178 170,98" fill="#E8EEF4" stroke="#D4AF37" stroke-width="2"/>
+          <polygon points="196,72 236,52 258,82 232,112 196,102" fill="#0B0F14" stroke="#38BDF8"/>
+          <polygon points="324,72 284,52 262,82 288,112 324,102" fill="#0B0F14" stroke="#38BDF8"/>
+          <ellipse cx="222" cy="168" rx="24" ry="34" fill="#0B0F14" transform="rotate(-18 222 168)"/>
+          <ellipse cx="298" cy="168" rx="24" ry="34" fill="#0B0F14" transform="rotate(18 298 168)"/>
+          <circle cx="232" cy="162" r="7" fill="#090D12"/><circle cx="288" cy="162" r="7" fill="#090D12"/>
+          <ellipse cx="260" cy="216" rx="18" ry="12" fill="#0B0F14"/><path d="M260 228 Q260 244 244 248 M260 228 Q260 244 276 248" stroke="#0B0F14" stroke-width="3" fill="none"/>
+          <path d="M198 268 L170 330 L214 330 L232 288 M322 268 L350 330 L306 330 L288 288" fill="#E8EEF4" stroke="#38BDF8" stroke-width="2"/>
+        </g>
+        <text x="28" y="36" fill="#94A3B8" font-family="monospace" font-size="12">X 104.2° E · Y 31.4° N</text>
+        <text x="356" y="352" fill="#D4AF37" font-family="monospace" font-size="12">SCALE 1:1 · A. MELANOLEUCA</text>
+        <text x="28" y="352" fill="#38BDF8" font-family="monospace" font-size="12">NEURAL GRID v2.4</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide" data-title="Physiologie & Energieparadoxon">
+  <div class="kicker">Folie 02 · Biologisches Fundament <em>· Physiologie</em></div>
+  <h2>Bambus liefert wenig Energie für einen Karnivoren-Trakt mit begrenzter Ausbeute</h2>
+  <div class="grid2 rev">
+    <div class="card">
+      <h3>Energiefluss · Verdauung <span>FIG. 02A</span></h3>
+      <svg viewBox="0 0 520 330">
+        <text x="20" y="30" fill="#F1F5F9" font-size="13" font-weight="700">AUFNAHME: 12 MJ / TAG · 25–30 KG Bambus</text>
+        <rect x="20" y="48" width="480" height="18" rx="9" fill="#1E293B"/>
+        <rect class="grow" style="--d:.3s" x="20" y="48" width="440" height="18" rx="9" fill="url(#g1)"/>
+        <text x="20" y="92" fill="#94A3B8" font-family="monospace" font-size="12">KARNIVORER TRAKT · Kurze Passage · Geringe Fermentation</text>
+        <rect x="20" y="106" width="480" height="18" rx="9" fill="#1E293B"/>
+        <rect class="grow" style="--d:.5s" x="20" y="106" width="78" height="18" rx="9" fill="#F43F5E"/>
+        <text x="112" y="120" fill="#F43F5E" font-family="monospace" font-size="12" font-weight="700">AUSBEUTE 12–17 %</text>
+        <g transform="translate(20,150)">
+          <rect width="480" height="112" rx="12" fill="#0D141E" stroke="#223047"/>
+          <text x="18" y="30" fill="#D4AF37" font-size="13" font-weight="700">TAS1R1 — Umami-Rezeptor</text>
+          <text x="18" y="54" fill="#F43F5E" font-size="13" font-weight="700">STATUS: PSEUDOGEN · INAKTIV</text>
+          <text x="18" y="78" fill="#94A3B8" font-size="12">Fehlende Umami-Wahrnehmung · kompensiert durch</text>
+          <text x="18" y="96" fill="#94A3B8" font-size="12">Sicht, Geruch und taktile Prüfung des Bambus.</text>
+          <circle cx="438" cy="52" r="24" fill="none" stroke="#F43F5E" stroke-width="2"/><path d="M428 42 L448 62 M448 42 L428 62" stroke="#F43F5E" stroke-width="2"/>
+        </g>
+        <text x="20" y="292" fill="#38BDF8" font-family="monospace" font-size="12">FOLGERUNG: Schutz allein ist energetisch nicht tragfähig.</text>
+        <text x="20" y="314" fill="#94A3B8" font-family="monospace" font-size="11">Quelle: Feldmessungen 2019–2025 · n = 412 Tiere</text>
+      </svg>
+    </div>
+    <div>
+      <ul class="points">
+        <li><b>12–17 % Verdauungsausbeute.</b> Der Darm ist auf Fleisch ausgelegt, nicht auf zellulosehaltige Kost.<small>ENERGIEBILANZ · KRITISCH</small></li>
+        <li class="cyan"><b>Hohe Stoffwechselrate.</b> Pandas verbrauchen relativ mehr Energie als vergleichbare Pflanzenfresser.<small>VERGLEICH · kcal / kg⁰·⁷⁵ / Tag</small></li>
+        <li class="gold"><b>Konsequenz:</b> Habitatqualität und Gesundheitsmanagement werden zu Finanzierungsgegenständen.<small>LINK → FOLIE 10 · POSTEN B + C</small></li>
+      </ul>
+      <div class="card" style="margin-top:14px">
+        <h3>Stoffwechselrate · Hover für Werte <span>FIG. 02B</span></h3>
+        <svg viewBox="0 0 520 190">
+          <g font-family="monospace" font-size="11" fill="#94A3B8"><text x="10" y="22">Großer Panda</text><text x="10" y="62">Kleiner Panda</text><text x="10" y="102">Braunbär</text><text x="10" y="142">Mensch</text></g>
+          <g class="bar-group"><rect class="grow" style="--d:.3s" x="150" y="10" width="210" height="20" rx="5" fill="#10B981"/><text x="368" y="25" fill="#F1F5F9" font-family="monospace" font-size="12">42</text><g class="tooltip"><rect x="260" y="38" width="190" height="26" rx="6" fill="#D4AF37"/><text x="272" y="55" fill="#111" font-size="12" font-weight="700">42 kcal/kg⁰·⁷⁵/Tag</text></g></g>
+          <g class="bar-group"><rect class="grow" style="--d:.45s" x="150" y="50" width="280" height="20" rx="5" fill="#38BDF8"/><text x="438" y="65" fill="#F1F5F9" font-family="monospace" font-size="12">56</text><g class="tooltip"><rect x="300" y="78" width="190" height="26" rx="6" fill="#D4AF37"/><text x="312" y="95" fill="#111" font-size="12" font-weight="700">56 kcal/kg⁰·⁷⁵/Tag</text></g></g>
+          <g class="bar-group"><rect class="grow" style="--d:.6s" x="150" y="90" width="330" height="20" rx="5" fill="#38BDF8"/><text x="488" y="105" fill="#F1F5F9" font-family="monospace" font-size="12">66</text><g class="tooltip"><rect x="300" y="118" width="190" height="26" rx="6" fill="#D4AF37"/><text x="312" y="135" fill="#111" font-size="12" font-weight="700">66 kcal/kg⁰·⁷⁵/Tag</text></g></g>
+          <g class="bar-group"><rect class="grow" style="--d:.75s" x="150" y="130" width="390" height="20" rx="5" fill="#D4AF37"/><text x="470" y="145" fill="#F1F5F9" font-family="monospace" font-size="12" font-weight="700">78</text><g class="tooltip"><rect x="290" y="158" width="200" height="26" rx="6" fill="#F1F5F9"/><text x="302" y="175" fill="#111" font-size="12" font-weight="700">78 kcal/kg⁰·⁷⁵/Tag</text></g></g>
+          <line x1="150" y1="165" x2="510" y2="165" stroke="#223047"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide" data-title="Habitat-Fragmentierung">
+  <div class="kicker">Folie 03 · Ökologie <em>· Karte</em></div>
+  <h2>Drei Gebirgsregionen, sieben isolierte Cluster, ein fragmentiertes Überleben</h2>
+  <div class="grid2 rev">
+    <div class="card" id="mapCard">
+      <h3>Topografische Vektorkarte · Sichuan / Shaanxi / Gansu <span>FIG. 03</span></h3>
+      <svg viewBox="0 0 540 360" id="mapSvg">
+        <path d="M60 70 Q170 20 260 60 Q330 90 310 160 Q290 240 190 270 Q90 300 50 220 Q20 140 60 70Z" fill="#12202B" stroke="#38BDF8" stroke-width="2"/>
+        <path d="M320 40 Q430 10 500 70 Q530 130 480 190 Q430 240 360 210 Q310 150 320 40Z" fill="#182A22" stroke="#10B981" stroke-width="2"/>
+        <path d="M90 240 Q220 210 330 260 Q440 300 410 340 L70 340 Q50 290 90 240Z" fill="#1E1A2E" stroke="#D4AF37" stroke-width="2"/>
+        <text x="82" y="105" fill="#38BDF8" font-size="16" font-weight="800">SICHUAN</text>
+        <text x="368" y="100" fill="#10B981" font-size="16" font-weight="800">SHAANXI</text>
+        <text x="150" y="305" fill="#D4AF37" font-size="15" font-weight="800">GANSU</text>
+        <g stroke="#F43F5E" stroke-width="3" stroke-dasharray="7 5"><line x1="40" y1="185" x2="300" y2="165"/><line x1="180" y1="40" x2="230" y2="270"/><line x1="320" y1="185" x2="520" y2="180"/></g>
+        <text x="58" y="172" fill="#F43F5E" font-family="monospace" font-size="11">BARRIERE · Straße / Siedlung</text>
+        <g fill="#F1F5F9" stroke="#10B981" stroke-width="2">
+          <circle class="pulse-dot" cx="120" cy="140" r="9"/><circle cx="190" cy="110" r="8"/><circle cx="230" cy="180" r="9"/><circle cx="150" cy="220" r="7"/><circle cx="410" cy="120" r="9"/><circle cx="450" cy="160" r="7"/><circle cx="260" cy="300" r="8"/>
+        </g>
+        <g fill="#10B981" font-family="monospace" font-size="11" font-weight="700"><text x="100" y="128">C1</text><text x="172" y="98">C2</text><text x="212" y="168">C3</text><text x="392" y="108">C5</text><text x="242" y="288">C7</text></g>
+        <g class="corridor" stroke="#D4AF37" stroke-width="4" fill="none" stroke-dasharray="10 6">
+          <path d="M120 140 Q175 160 230 180"/><path d="M230 180 Q320 150 410 120"/><path d="M150 220 Q205 260 260 300"/><path d="M230 180 Q245 240 260 300"/>
+        </g>
+        <g class="corridor"><rect x="338" y="212" width="168" height="28" rx="7" fill="#D4AF37"/><text x="350" y="231" fill="#111" font-size="12" font-weight="800">KORRIDOR AKTIV</text></g>
+      </svg>
+      <div style="display:flex;gap:10px;margin-top:12px;align-items:center">
+        <button class="btn primary" id="corridorBtn">Habitat-Korridore zuschalten</button>
+        <span class="mono muted" style="font-size:12px">Verlust geeigneter Fläche: <b class="rose">−31 % seit 1990</b></span>
+      </div>
+    </div>
+    <div>
+      <ul class="points">
+        <li><b>Sieben Hauptcluster.</b> Austausch zwischen Populationen ist stark eingeschränkt.<small>GENETISCHER FLUSS · UNTER KRITISCHER SCHWELLE</small></li>
+        <li class="rose"><b>Fragmentierung ist der Haupttreiber.</b> Straßen und Siedlungen durchschneiden Wanderwege.<small>BARRIERE-DICHTE · HOCH</small></li>
+        <li class="gold"><b>Korridore als messbare Investition.</b> Durchlässigkeit, Kosten pro Hektar und genetischer Austausch werden geprüft.<small>KPIs → FOLIE 11</small></li>
+      </ul>
+      <div class="card" style="margin-top:14px"><h3>Cluster-Status <span>LIVE</span></h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-family:var(--mono);font-size:13px">
+          <div>● C1–C3 Sichuan <b class="green">stabil</b></div><div>● C4 Gansu <b class="gold">wachend</b></div>
+          <div>● C5–C6 Shaanxi <b class="green">stabil</b></div><div>● C7 Grenzgebiet <b class="rose">kritisch</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide" data-title="Grenzen klassischer Konservierung">
+  <div class="kicker">Folie 04 · Szenarien <em>· 2025–2075</em></div>
+  <h2>Ohne Anpassung erreicht die genetische Diversität bis 2075 einen Kipppunkt</h2>
+  <div class="grid2 rev">
+    <div class="card"><h3>Genetische Diversität / Tragfähigkeit <span>FIG. 04</span></h3>
+      <svg viewBox="0 0 540 340">
+        <line x1="60" y1="30" x2="60" y2="290" stroke="#223047" stroke-width="2"/><line x1="60" y1="290" x2="520" y2="290" stroke="#223047" stroke-width="2"/>
+        <g font-family="monospace" font-size="11" fill="#94A3B8"><text x="14" y="292">2025</text><text x="150" y="292">2035</text><text x="280" y="292">2045</text><text x="410" y="292">2055</text><text x="485" y="292">2075</text><text x="22" y="60">100 %</text><text x="28" y="150">80 %</text><text x="28" y="240">60 %</text></g>
+        <line x1="60" y1="145" x2="520" y2="145" stroke="#D4AF37" stroke-dasharray="6 5"/><text x="430" y="136" fill="#D4AF37" font-family="monospace" font-size="11">SCHWELLE 80 %</text>
+        <line x1="60" y1="235" x2="520" y2="235" stroke="#F43F5E" stroke-dasharray="6 5"/><text x="420" y="226" fill="#F43F5E" font-family="monospace" font-size="11">KRITISCH 60 %</text>
+        <path class="draw-path" style="--len:650;--d:.25s" d="M60 70 L180 88 L300 112 L420 148 L520 190" fill="none" stroke="#38BDF8" stroke-width="3"/>
+        <path class="draw-path" style="--len:650;--d:.55s" d="M60 70 L160 96 L240 148 L320 210 L420 268 L520 292" fill="none" stroke="#F43F5E" stroke-width="3"/>
+        <circle cx="420" cy="148" r="6" fill="#38BDF8"/><circle cx="320" cy="210" r="6" fill="#F43F5E" class="pulse-dot"/>
+        <text x="360" y="132" fill="#38BDF8" font-size="12" font-weight="700">STATUS QUO</text>
+        <text x="330" y="195" fill="#F43F5E" font-size="12" font-weight="700">KLIMASTRESS</text>
+        <text x="330" y="214" fill="#F43F5E" font-size="11">KIPPPUNKT ≈ 2052</text>
+        <text x="60" y="322" fill="#94A3B8" font-family="monospace" font-size="11">Modell: Ensemble 2025 · Unsicherheit ±6 % · Schutzgebiete ohne Korridore</text>
+      </svg>
+    </div>
+    <div>
+      <ul class="points">
+        <li><b>Status quo: scheinbar stabil.</b> Diversität fällt langsam, bleibt aber oberhalb der kritischen Schwelle.<small>PFAD A · BIS 2055</small></li>
+        <li class="rose"><b>Klimastress: Kipppunkt um 2052.</b> Bambus-Phänologie und Wasserhaushalt verschieben sich auseinander.<small>PFAD B · UNTER 60 % AB 2060</small></li>
+        <li class="gold"><b>Schlussfolgerung:</b> Klassische Gebiets-Schutzmaßnahmen reichen nicht aus. Adaptive Korridore und genetisches Management werden erforderlich.<small>→ TRANSFORMATION FOLIE 05</small></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide" data-title="Paradigmenwende">
+  <div class="kicker">Folie 05 · Paradigmenwende <em>· Schutzobjekt → Akteur</em></div>
+  <h2>Von Schutzobjekt zu Akteur: Drei Säulen für biologische und zivilisatorische Autonomie</h2>
+  <div class="card" style="flex:1;display:flex;flex-direction:column;justify-content:center">
+    <svg viewBox="0 0 980 360" style="max-height:100%">
+      <path class="flow-line" d="M330 190 L430 190" stroke="#10B981" stroke-width="3" fill="none"/>
+      <path class="flow-line" d="M650 190 L750 190" stroke="#D4AF37" stroke-width="3" fill="none"/>
+      <path d="M490 150 Q590 90 670 150" fill="none" stroke="#38BDF8" stroke-width="2" stroke-dasharray="5 6"/>
+      <g><rect x="60" y="100" width="270" height="180" rx="14" fill="#111822" stroke="#10B981" stroke-width="2"/><text x="84" y="140" fill="#10B981" font-size="13" font-weight="800" letter-spacing="2">SÄULE 1</text><text x="84" y="170" fill="#F1F5F9" font-size="20" font-weight="800">Biologischer Erhalt</text><text x="84" y="198" fill="#94A3B8" font-size="13">Population · Habitat · Gesundheit</text><text x="84" y="224" fill="#94A3B8" font-size="13">Genetik · Korridore · Monitoring</text><text x="84" y="256" fill="#D4AF37" font-family="monospace" font-size="12">ZIEL: Stabilisierung bis 2030</text></g>
+      <g><rect x="430" y="100" width="270" height="180" rx="14" fill="#111822" stroke="#38BDF8" stroke-width="2"/><text x="454" y="140" fill="#38BDF8" font-size="13" font-weight="800" letter-spacing="2">SÄULE 2</text><text x="454" y="170" fill="#F1F5F9" font-size="20" font-weight="800">Kognitive Befähigung</text><text x="454" y="198" fill="#94A3B8" font-size="13">Biomechanik · Bio-Akustik</text><text x="454" y="224" fill="#94A3B8" font-size="13">Sensorik · Decoder · Interface</text><text x="454" y="256" fill="#D4AF37" font-family="monospace" font-size="12">ZIEL: Messbare Kommunikation</text></g>
+      <g><rect x="750" y="100" width="210" height="180" rx="14" fill="#111822" stroke="#D4AF37" stroke-width="2"/><text x="774" y="140" fill="#D4AF37" font-size="13" font-weight="800" letter-spacing="2">SÄULE 3</text><text x="774" y="170" fill="#F1F5F9" font-size="20" font-weight="800">Autonomie</text><text x="774" y="198" fill="#94A3B8" font-size="13">Rechte · Ökonomie</text><text x="774" y="224" fill="#94A3B8" font-size="13">Governance · Ethik</text><text x="774" y="256" fill="#D4AF37" font-family="monospace" font-size="12">ZIEL: Stufenmodell</text></g>
+      <circle class="pulse-dot" cx="330" cy="190" r="7" fill="#10B981"/><circle class="pulse-dot" cx="650" cy="190" r="7" fill="#D4AF37"/>
+      <text x="340" y="170" fill="#10B981" font-family="monospace" font-size="11">DATEN + ETHIK</text>
+      <text x="660" y="170" fill="#D4AF37" font-family="monospace" font-size="11">ENTSCHEIDUNG</text>
+      <text x="490" y="72" fill="#38BDF8" font-family="monospace" font-size="12">RÜCKMELDUNG AUS DEM FELD → ANPASSUNG</text>
+      <text x="60" y="322" fill="#94A3B8" font-size="13">Ökologische Integrität bleibt oberste Bedingung. Jede Säule besitzt Verantwortliche, Prüfpunkte und Abbruchkriterien.</text>
+    </svg>
+  </div>
+  <div class="badge-row"><div class="kpi"><b>1 → 2 → 3</b><span>Sequenz, keine Abkürzung</span></div><div class="kpi cyan"><b>Ethik-Gate</b><span>Vor jeder Stufe</span></div><div class="kpi green"><b>Messbar</b><span>Ergebnis pro Säule</span></div></div>
+</section>
+
+<!-- 6 -->
+<section class="slide" data-title="Biomechanik — Pseudo-Daumen">
+  <div class="kicker">Folie 06 · Technologie-Säule I <em>· Biomechanik · Interaktiv</em></div>
+  <h2>Der Pseudo-Daumen wird messbar: Exoskelett verbessert Greifpräzision kontrolliert</h2>
+  <div class="grid2">
+    <div class="card" id="pawCard">
+      <h3>CAD-Blueprint · Pfote &amp; radialer Sesamknochen <span>FIG. 06</span></h3>
+      <svg viewBox="0 0 520 360">
+        <g stroke="#223047"><path d="M0 90H520M0 180H520M0 270H520M130 0V360M260 0V360M390 0V360"/></g>
+        <ellipse cx="260" cy="215" rx="132" ry="112" fill="#E8EEF4" stroke="#38BDF8" stroke-width="2"/>
+        <g fill="#E8EEF4" stroke="#38BDF8" stroke-width="2">
+          <ellipse cx="148" cy="118" rx="26" ry="52" transform="rotate(-18 148 118)"/><ellipse cx="214" cy="88" rx="26" ry="56"/><ellipse cx="286" cy="88" rx="26" ry="56"/><ellipse cx="352" cy="112" rx="26" ry="52" transform="rotate(18 352 112)"/><ellipse cx="398" cy="158" rx="22" ry="44" transform="rotate(38 398 158)"/>
+        </g>
+        <g fill="#0B0F14"><ellipse cx="148" cy="92" rx="15" ry="22"/><ellipse cx="214" cy="66" rx="15" ry="24"/><ellipse cx="286" cy="66" rx="15" ry="24"/><ellipse cx="352" cy="88" rx="15" ry="22"/><ellipse cx="396" cy="132" rx="13" ry="19"/></g>
+        <circle cx="218" cy="210" r="34" fill="#D4AF37" opacity=".25"/><circle cx="218" cy="210" r="22" fill="#D4AF37" stroke="#111" stroke-width="2"/>
+        <text x="168" y="272" fill="#D4AF37" font-size="12" font-weight="700">PSEUDO-DAUMEN</text>
+        <text x="168" y="288" fill="#94A3B8" font-family="monospace" font-size="11">RADIALER SESAMKNOCHEN · VERGRÖSSERT</text>
+        <g id="exoGroup" stroke="#38BDF8" fill="none" stroke-width="3">
+          <rect x="120" y="80" width="280" height="28" rx="10" fill="#0D141E"/><rect x="150" y="290" width="220" height="24" rx="10" fill="#0D141E"/>
+          <path d="M218 210 L150 110 M218 210 L330 110 M218 210 L260 300" stroke="#F43F5E"/><path d="M150 110 L138 96 M330 110 L342 96" stroke="#D4AF37"/>
+          <circle cx="218" cy="210" r="48" stroke="#D4AF37" stroke-dasharray="6 5"/>
+          <text x="258" y="120" fill="#38BDF8" font-size="12" font-weight="700" stroke="none">AKTUATOREN ×4</text>
+          <text x="258" y="138" fill="#F43F5E" font-size="11" stroke="none">KRAFTVEKTOREN · LIVE</text>
+        </g>
+        <text x="20" y="336" fill="#94A3B8" font-family="monospace" font-size="11">5 Finger · 1 Pseudo-Daumen · Druck- und Temperatursensorik</text>
+      </svg>
+      <div style="display:flex;align-items:center;gap:14px;margin-top:12px">
+        <button class="btn" id="exoToggle" aria-pressed="false"><span class="switch" id="exoSwitch"></span><span id="exoLabel">Nativ-Anatomie</span></button>
+        <span class="mono muted" style="font-size:12px">Toggle: Nativ-Anatomie ↔ Exoskelett-Overlay</span>
+      </div>
+      <div class="telemetry">
+        <div class="tele"><b id="telePrecision">62 %</b><span>Greifpräzision</span></div>
+        <div class="tele"><b id="teleMotor">48</b><span>Feinmotorik-Index</span></div>
+        <div class="tele"><b id="teleForce">18 N</b><span>Greifkraft</span></div>
+      </div>
+    </div>
+    <div>
+      <ul class="points">
+        <li><b>Anatomische Grundlage:</b> Der radiale Sesamknochen fungiert als oppositioneller Daumenersatz.<small>ANATOMIE · VERIFIZIERT</small></li>
+        <li class="cyan"><b>Exoskelett als Prüfgegenstand:</b> Aktuatoren und Kraftvektoren werden im Overlay sichtbar und telemetrisch erfasst.<small>TESTBED · 2029–2030</small></li>
+        <li class="gold"><b>Freigabe nur bei Nachweis:</b> Keine Verletzung, keine Überlastung, reproduzierbarer Nutzen.<small>ABBruchkriterium → RISIKO [R-03]</small></li>
+      </ul>
+      <div class="card" style="margin-top:14px"><h3>Testprotokoll <span>STANDARD</span></h3><p style="font-size:14px;line-height:1.7;color:var(--muted)">Bambus-Handhabung, Werkzeugtransport und Futteraufnahme werden in drei Schwierigkeitsstufen gemessen. Druck, Temperatur und Belastung werden kontinuierlich protokolliert.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-title="Bio-Akustik & Neuro-Interface">
+  <div class="kicker">Folie 07 · Technologie-Säule II <em>· Live · Bio-Akustik</em></div>
+  <h2>Vokale Signale werden in Echtzeit erfasst, decodiert und ethisch validiert</h2>
+  <div class="grid2">
+    <div>
+      <canvas id="canvasWave" width="640" height="190"></canvas>
+      <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+        <span class="pill">Signal: <b class="green">● LIVE</b></span><span class="pill">Frequenz <b>0,8–4,2 kHz</b></span><span class="pill">SNR <b class="cyan">18,4 dB</b></span><span class="pill">Modell <b class="gold">v3.1</b></span>
+      </div>
+      <ul class="points" style="margin-top:16px">
+        <li><b>Akustik + EEG.</b> Vokale Muster werden mit Verhalten und Körperhaltung abgeglichen.<small>VALIDIERUNG · KONTEXT</small></li>
+        <li class="cyan"><b>Fehler wird gemessen.</b> Fehlerraten werden veröffentlicht und Modelle iterativ angepasst.<small>DECODIERGENAUIGKEIT → KPI FOLIE 11</small></li>
+      </ul>
+    </div>
+    <div class="card"><h3>Signalpipeline · 3 Stufen <span>FIG. 07</span></h3>
+      <svg viewBox="0 0 520 330">
+        <rect x="30" y="40" width="150" height="110" rx="12" fill="#111822" stroke="#10B981" stroke-width="2"/><text x="50" y="80" fill="#10B981" font-weight="800" font-size="13">1 · SENSORIK</text><text x="50" y="106" fill="#F1F5F9" font-size="13">Akustik + EEG</text><text x="50" y="126" fill="#94A3B8" font-size="12">Mikrofon-Array</text>
+        <rect x="185" y="40" width="150" height="110" rx="12" fill="#111822" stroke="#38BDF8" stroke-width="2"/><text x="205" y="80" fill="#38BDF8" font-weight="800" font-size="13">2 · DECODER</text><text x="205" y="106" fill="#F1F5F9" font-size="13">Semantik</text><text x="205" y="126" fill="#94A3B8" font-size="12">Muster → Bedeutung</text>
+        <rect x="340" y="40" width="150" height="110" rx="12" fill="#111822" stroke="#D4AF37" stroke-width="2"/><text x="360" y="80" fill="#D4AF37" font-weight="800" font-size="13">3 · INTERFACE</text><text x="360" y="106" fill="#F1F5F9" font-size="13">Synthese</text><text x="360" y="126" fill="#94A3B8" font-size="12">Rückmeldung</text>
+        <path class="flow-line" d="M180 95 L185 95" stroke="#10B981" stroke-width="3"/><path class="flow-line" d="M335 95 L340 95" stroke="#D4AF37" stroke-width="3"/>
+        <circle r="7" fill="#10B981"><animateMotion dur="2.2s" repeatCount="indefinite" path="M90 95 L420 95"/></circle>
+        <circle r="7" fill="#D4AF37"><animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite" path="M90 95 L420 95"/></circle>
+        <g font-family="monospace" font-size="12" fill="#94A3B8"><text x="30" y="200">EINGABE: Bell-Rufen · Knurren · Schnurren</text><text x="30" y="230">AUSGABE: Stress-Indikator · Sozialer Kontext · Gesundheitsmarker</text></g>
+        <rect x="30" y="260" width="460" height="44" rx="10" fill="#0D141E" stroke="#223047"/><text x="48" y="288" fill="#F1F5F9" font-size="13">Ethik-Gate: Kein Einsatz ohne Verhaltens-Validierung.</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-title="Gesellschaftsarchitektur & Ethik-Charta">
+  <div class="kicker">Folie 08 · Gesellschaft & Ethik <em>· Interaktiv</em></div>
+  <h2>Rechtsfähigkeit in drei Stufen: Von geschützter Spezies zu Völkerrechtssubjekt</h2>
+  <div class="grid2 rev">
+    <div class="card"><h3>Stufenmodell <span>KLICKEN</span></h3>
+      <svg viewBox="0 0 540 300" id="stageSvg">
+        <path d="M40 250 L180 250 L180 190 L320 190 L320 130 L500 130 L500 250 Z" fill="#111822" stroke="#D4AF37" stroke-width="2"/>
+        <g class="stage-shape" data-stage="1" style="cursor:pointer"><rect x="40" y="190" width="140" height="60" fill="#10B981" opacity=".85"/><text x="62" y="224" fill="#06130d" font-weight="800" font-size="14">STUFE 1</text></g>
+        <g class="stage-shape" data-stage="2" style="cursor:pointer"><rect x="180" y="130" width="140" height="60" fill="#38BDF8" opacity=".9"/><text x="202" y="164" fill="#06130d" font-weight="800" font-size="14">STUFE 2</text></g>
+        <g class="stage-shape" data-stage="3" style="cursor:pointer"><rect x="320" y="70" width="180" height="60" fill="#D4AF37"/><text x="352" y="104" fill="#111" font-weight="800" font-size="14">STUFE 3</text></g>
+        <text x="40" y="280" fill="#94A3B8" font-size="12">Geschützte Spezies</text><text x="180" y="280" fill="#94A3B8" font-size="12">Teilautonome Kommune</text><text x="330" y="280" fill="#94A3B8" font-size="12">Völkerrechtliches Subjekt</text>
+      </svg>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px">
+        <button class="stage-card sel" data-stage="1"><span class="mono gold">STUFE 1</span><b>Geschützte Spezies</b><p>Artenschutzrecht · Schutzgebiete</p></button>
+        <button class="stage-card" data-stage="2"><span class="mono cyan">STUFE 2</span><b>Teilautonome Kommune</b><p>Interne Regeln · eigene Ökonomie</p></button>
+        <button class="stage-card" data-stage="3"><span class="mono" style="color:var(--gold)">STUFE 3</span><b>Völkerrechtssubjekt</b><p>Vertretung · Verträge</p></button>
+      </div>
+    </div>
+    <div class="card" id="stageDetail">
+      <h3>Parameter · <span id="stageTitle">Stufe 1 — Geschützte Spezies</span></h3>
+      <div style="display:grid;gap:12px;font-size:14px;line-height:1.6">
+        <p><b class="green">Recht:</b> <span id="paramLaw">Artenschutzrecht, Besitz- und Fangverbote, Schutzgebiete mit staatlicher Aufsicht.</span></p>
+        <p><b class="cyan">Ökonomie:</b> <span id="paramEcon">Schutzfinanzierung durch Fonds, Erlöse aus Ökotourismus fließen in Habitatpflege.</span></p>
+        <p><b class="gold">Governance:</b> <span id="paramGov">Behörden und Forschungsteams entscheiden; Ethik-Board prüft Eingriffe.</span></p>
+        <p style="border-top:1px solid var(--line);padding-top:12px"><b>Kriterium für nächste Stufe:</b> <span id="paramGate" class="muted">Populationsstabilität über 24 Monate und dokumentierte Verhaltensdaten.</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-title="Risiko- und Mitigationsmatrix">
+  <div class="kicker">Folie 09 · Risiko <em>· Interaktiv · [R-03]</em></div>
+  <h2>Risiko R-03 zeigt: Kognitive Überlastung gefährdet Fertilität und Programm</h2>
+  <div class="grid2">
+    <div class="card"><h3>Risikomatrix · Wahrscheinlichkeit × Auswirkung <span>FIG. 09</span></h3>
+      <svg viewBox="0 0 520 340" id="riskSvg">
+        <line x1="60" y1="30" x2="60" y2="290" stroke="#223047" stroke-width="2"/><line x1="60" y1="290" x2="500" y2="290" stroke="#223047" stroke-width="2"/>
+        <g font-family="monospace" font-size="11" fill="#94A3B8"><text x="230" y="322">WAHRSCHEINLICHKEIT →</text><text x="18" y="160" transform="rotate(-90 18 160)">AUSWIRKUNG →</text></g>
+        <rect x="280" y="30" width="220" height="130" fill="#F43F5E" opacity=".12"/><text x="360" y="52" fill="#F43F5E" font-size="11" font-weight="700">KRITISCH</text>
+        <g class="risk-point" data-risk="R-01" style="cursor:pointer"><circle cx="340" cy="95" r="13" fill="#38BDF8"/><text x="330" y="100" fill="#111" font-weight="800" font-size="11">R-01</text></g>
+        <g class="risk-point" data-risk="R-02" style="cursor:pointer"><circle cx="255" cy="150" r="13" fill="#D4AF37"/><text x="245" y="155" fill="#111" font-weight="800" font-size="11">R-02</text></g>
+        <g class="risk-point" data-risk="R-03" style="cursor:pointer"><circle cx="310" cy="70" r="17" fill="#F43F5E" stroke="#fff" stroke-width="2"/><text x="298" y="75" fill="#fff" font-weight="800" font-size="11">R-03</text></g>
+        <g class="risk-point" data-risk="R-04" style="cursor:pointer"><circle cx="200" cy="110" r="13" fill="#10B981"/><text x="190" y="115" fill="#06130d" font-weight="800" font-size="11">R-04</text></g>
+        <text x="330" y="42" fill="#F43F5E" font-size="12" font-weight="700">★ [R-03] FERTILITÄT</text>
+      </svg>
+    </div>
+    <div class="card" style="padding:8px 12px;overflow:auto">
+      <table>
+        <thead><tr><th>ID</th><th>Risiko</th><th>Bewertung</th></tr></thead>
+        <tbody>
+          <tr class="risk-row" data-risk="R-01"><td class="mono cyan">R-01</td><td><b>Biologisch:</b> Bambus-Dürre &amp; Habitatverlust</td><td class="mono">W .65 · A .80</td></tr>
+          <tr class="risk-row" data-risk="R-02"><td class="mono gold">R-02</td><td><b>Ethisch:</b> Anthropomorphe Fehldeutung von Signalen</td><td class="mono">W .45 · A .65</td></tr>
+          <tr class="risk-row hl" data-risk="R-03"><td class="mono rose"><b>[R-03]</b></td><td><b>Kognitive Überlastung / Stress-induzierter Rückgang der Fertilität</b></td><td class="mono rose">W .55 · A .90</td></tr>
+          <tr class="risk-row" data-risk="R-04"><td class="mono green">R-04</td><td><b>Finanziell / Geopolitisch:</b> Förderunterbrechung</td><td class="mono">W .35 · A .75</td></tr>
+        </tbody>
+      </table>
+      <p style="padding:14px;font-size:13px;line-height:1.6;color:var(--muted)">Mitigation <b class="rose">[R-03]</b>: Hormonmonitoring, Verhaltensbeobachtung, Belastungsobergrenzen und sofortige Pausenprotokolle. Finanziert aus Posten C — siehe Folie 10.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-title="Finanzarchitektur & Mittelverwendung">
+  <div class="kicker">Folie 10 · Finanzarchitektur <em>· Exakt · Interaktiv</em></div>
+  <h2>48,0 Millionen Euro, vier Posten, hundert Prozent: Exakte Mittelverwendung</h2>
+  <div class="grid2">
+    <div class="card"><h3>Donut-Chart · 48,0 Mio. EUR <span>FIG. 10</span></h3>
+      <svg viewBox="0 0 320 320">
+        <circle cx="160" cy="160" r="80" fill="none" stroke="#1E293B" stroke-width="36"/>
+        <circle class="donut-seg" data-idx="0" cx="160" cy="160" r="80" fill="none" stroke="#10B981" stroke-width="36" stroke-dasharray="150.80 351.86" stroke-dashoffset="0" transform="rotate(-90 160 160)" style="cursor:pointer"/>
+        <circle class="donut-seg" data-idx="1" cx="160" cy="160" r="80" fill="none" stroke="#38BDF8" stroke-width="36" stroke-dasharray="125.66 377.00" stroke-dashoffset="-150.80" transform="rotate(-90 160 160)" style="cursor:pointer"/>
+        <circle class="donut-seg" data-idx="2" cx="160" cy="160" r="80" fill="none" stroke="#D4AF37" stroke-width="36" stroke-dasharray="120.64 382.02" stroke-dashoffset="-276.46" transform="rotate(-90 160 160)" style="cursor:pointer"/>
+        <circle class="donut-seg" data-idx="3" cx="160" cy="160" r="80" fill="none" stroke="#F43F5E" stroke-width="36" stroke-dasharray="105.56 397.09" stroke-dashoffset="-397.10" transform="rotate(-90 160 160)" style="cursor:pointer"/>
+        <text id="donutCenterLabel" x="160" y="146" text-anchor="middle" fill="#94A3B8" font-size="12" font-family="monospace">GESAMT</text>
+        <text id="donutCenterValue" x="160" y="176" text-anchor="middle" fill="#F1F5F9" font-size="24" font-weight="800">48,0 Mio.</text>
+        <text id="donutCenterPct" x="160" y="200" text-anchor="middle" fill="#D4AF37" font-size="14" font-family="monospace">100,0 %</text>
+      </svg>
+      <p class="mono" style="font-size:12px;text-align:center;color:var(--muted)">Umfang r=80 → C = 502,65 · Segmente per stroke-dasharray berechnet</p>
+    </div>
+    <div>
+      <ul class="legend" id="budgetLegend">
+        <li data-idx="0"><span><span class="dot" style="background:#10B981"></span> A · Biomechanik &amp; Bio-Akustik</span><b class="mono">14,40 Mio. · 30,0 %</b></li>
+        <li data-idx="1"><span><span class="dot" style="background:#38BDF8"></span> B · Habitat &amp; Ökologie</span><b class="mono">12,00 Mio. · 25,0 %</b></li>
+        <li data-idx="2"><span><span class="dot" style="background:#D4AF37"></span> C · Gesundheit &amp; Verhaltensforschung</span><b class="mono">11,52 Mio. · 24,0 %</b></li>
+        <li data-idx="3"><span><span class="dot" style="background:#F43F5E"></span> D · Governance &amp; Rechtsentwicklung</span><b class="mono">10,08 Mio. · 21,0 %</b></li>
+      </ul>
+      <div class="card" style="margin-top:14px;border-color:var(--rose)"><h3>Cross-Reference · Risiko [R-03] <span>PFDLICHTIG</span></h3>
+        <p style="font-size:14px;line-height:1.65">Unterposten <b class="gold">C-3: 2,40 Mio. EUR</b> aus Posten C finanziert ausdrücklich die <b class="rose">Mitigation von Risiko [R-03]</b> — Kognitive Überlastung / Stress-induzierter Rückgang der Fertilität (Hormonmonitoring, Verhaltensbeobachtung, Belastungsobergrenzen).</p>
+      </div>
+      <p class="mono" style="margin-top:12px;font-size:13px">SUMME: 14,40 + 12,00 + 11,52 + 10,08 = <b class="gold">48,00 Mio. EUR · 100,0 %</b></p>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-title="6-Jahres-Roadmap & KPIs">
+  <div class="kicker">Folie 11 · Roadmap <em>· 2027–2032 · Interaktiv</em></div>
+  <h2>Sechs Jahre, drei Phasen, harte Stage-Gates: Messbare Meilensteine bis 2032</h2>
+  <div class="card"><h3>Timeline · Phase I–III <span>FIG. 11</span></h3>
+    <svg viewBox="0 0 980 110">
+      <rect x="40" y="38" width="900" height="30" rx="15" fill="#1E293B"/>
+      <rect x="40" y="38" width="300" height="30" rx="15" fill="#10B981"/><rect x="340" y="38" width="300" height="30" fill="#38BDF8"/><rect x="640" y="38" width="300" height="30" rx="15" fill="#D4AF37"/>
+      <g font-weight="800" font-size="14"><text x="110" y="58" fill="#06130d">PHASE I · 2027–28</text><text x="410" y="58" fill="#06130d">PHASE II · 2029–30</text><text x="710" y="58" fill="#111">PHASE III · 2031–32</text></g>
+      <g font-family="monospace" font-size="11" fill="#94A3B8"><text x="40" y="96">2027</text><text x="320" y="96">2029</text><text x="620" y="96">2031</text><text x="900" y="96">2032</text></g>
+      <circle class="pulse-dot" cx="40" cy="53" r="7" fill="#fff"/><circle cx="340" cy="53" r="7" fill="#fff"/><circle cx="640" cy="53" r="7" fill="#fff"/>
+    </svg>
+    <div class="phase-btns">
+      <button class="btn primary phase-btn" data-phase="1">Phase I · 2027–2028</button>
+      <button class="btn phase-btn" data-phase="2">Phase II · 2029–2030</button>
+      <button class="btn phase-btn" data-phase="3">Phase III · 2031–2032</button>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:16px;flex:1">
+    <div class="card"><h3 id="phaseTitle">Phase I — Basis &amp; Korridore</h3><p id="phaseText" style="font-size:14px;line-height:1.65;color:var(--muted)">Basisdaten, Habitat-Korridore und Sensorik. Gate 2028: Reproduzierbarkeit der Messungen und Korridordurchlässigkeit nachgewiesen.</p><p style="margin-top:14px"><b>Stage-Gate:</b> <span id="phaseGate" class="gold mono" style="font-size:13px">≥ 90 % Datenvollständigkeit · 3 Korridore aktiv</span></p></div>
+    <div class="card"><h3>KPI-Fortschritt <span id="kpiLabel">PHASE I</span></h3><div class="kpi-bars" id="kpiBars"></div></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide" data-title="Call-to-Action & Fördertranchen">
+  <div class="kicker">Folie 12 · Entscheidung <em>· Call-to-Action · Interaktiv</em></div>
+  <h2>Drei Tranchen, klare Rechte, geprüfter SROI: Entscheidung heute für 2027</h2>
+  <div class="grid3">
+    <button class="tier sel" data-tier="Gründer"><span class="mono gold">TRANCHE A</span><b class="price">15,0 Mio. EUR</b><span class="muted" style="font-size:13px">Mindestbeitrag · Gründungstranche</span><ul><li>Stimmrecht im Investitionsausschuss</li><li>Quartalsberichte + jährliche Prüfung</li><li>SROI erwartet: <b class="gold">3,2</b></li></ul></button>
+    <button class="tier" data-tier="Partner"><span class="mono cyan">TRANCHE B</span><b class="price">10,0 Mio. EUR</b><span class="muted" style="font-size:13px">Mindestbeitrag · Partnertranche</span><ul><li>Beratende Stimme + Audit-Rechte</li><li>Halbjährliche Berichte</li><li>SROI erwartet: <b class="cyan">2,7</b></li></ul></button>
+    <button class="tier" data-tier="Förderer"><span class="mono green">TRANCHE C</span><b class="price">5,0 Mio. EUR</b><span class="muted" style="font-size:13px">Mindestbeitrag · Fördertranche</span><ul><li>Beobachterstatus + Jahresbericht</li><li>Transparenzportal-Zugang</li><li>SROI erwartet: <b class="green">2,1</b></li></ul></button>
+  </div>
+  <div class="grid2" style="margin-top:16px;flex:0">
+    <div class="card"><h3>SROI-Vergleich <span>FIG. 12</span></h3>
+      <svg viewBox="0 0 520 150">
+        <rect class="grow" x="140" y="18" width="320" height="20" rx="5" fill="#D4AF37"/><text x="20" y="33" font-size="12">Gründer</text><text x="468" y="33" font-weight="700">3,2</text>
+        <rect class="grow" style="--d:.25s" x="140" y="58" width="270" height="20" rx="5" fill="#38BDF8"/><text x="20" y="73" font-size="12">Partner</text><text x="418" y="73" font-weight="700">2,7</text>
+        <rect class="grow" style="--d:.45s" x="140" y="98" width="210" height="20" rx="5" fill="#10B981"/><text x="20" y="113" font-size="12">Förderer</text><text x="358" y="113" font-weight="700">2,1</text>
+      </svg>
+    </div>
+    <div class="card" style="border-color:var(--gold)"><h3>Auswahl <span id="selectedTierLabel">TRANCHE A · GRÜNDER</span></h3><p id="selectedTierText" style="font-size:14px;line-height:1.65;color:var(--muted)">Ausgewählt: Gründer. Wir bitten um eine erste Zusage für 2027. Die Mittel fließen zweckgebunden und werden quartalsweise unabhängig geprüft.</p><button class="btn primary" style="margin-top:14px" onclick="alert('Zusage protokolliert: Tranche wird im Ausschuss zur Beschlussfassung vorgelegt.')">Erste Zusage für 2027 protokollieren →</button></div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="controls">
+    <button class="icon-btn" id="prevBtn" aria-label="Zurück">←</button>
+    <button class="icon-btn" id="nextBtn" aria-label="Weiter">→</button>
+    <span class="hint">← → / Space · Home / End · F Vollbild · O Übersicht · N Notizen</span>
+  </div>
+  <div id="counter"><b id="curNum">01</b> / 12</div>
+  <div class="controls">
+    <button class="btn" id="overviewBtn">Übersicht [O]</button>
+    <button class="btn" id="notesBtn">Notizen [N]</button>
+    <button class="icon-btn" id="fullBtn" aria-label="Vollbild">⛶</button>
+  </div>
+</footer>
+
+<div id="overview" role="dialog" aria-label="Folienübersicht">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Folienübersicht · Projekt Ailuropoda 2040</h2><button class="btn primary" id="closeOverview">Schließen [O]</button></div>
+  <div class="ov-grid" id="ovGrid"></div>
+</div>
+
+<aside id="notesDrawer" aria-label="Sprechernotizen">
+  <h3>Sprechernotizen · <span id="noteSlideLabel">Folie 01</span></h3>
+  <span id="noteCount">0 Wörter</span>
+  <p id="noteText"></p>
+  <p class="mono muted" style="font-size:11px;margin-top:18px">Zielbereich: 75–95 Wörter pro Folie · Vortrag in der Wir-Form</p>
+</aside>
+
+<script>
+const NOTES=[
+"Wir präsentieren heute das Projekt Ailuropoda 2040 als zweckgebundenen Fonds für den Zeitraum 2027 bis 2032. Wir finanzieren damit ein Forschungs- und Erhaltungsprogramm für den Großen Panda in Sichuan, Shaanxi und Gansu. Wir verbinden dabei klassische Feldökologie mit Biomechanik, Bio-Akustik und Governance-Forschung. Wir bitten den Ausschuss, die Evidenzlage, die Meilensteine und die Finanzarchitektur zu prüfen. Wir legen Rechenschaft, Messbarkeit und unabhängige Aufsicht in jeder Tranche verbindlich fest. Wir berichten quartalsweise über Population, Habitat und Technologieentwicklung und dokumentieren alle Entscheidungen revisionssicher für alle Partner.",
+"Wir zeigen, warum der Große Panda energetisch an der Grenze seiner Anpassungsfähigkeit lebt. Wir messen eine aufgenommene Energie von rund zwölf Megajoule pro Tag und eine Verdauungsausbeute von lediglich zwölf bis siebzehn Prozent aus Bambus. Wir weisen darauf hin, dass der karnivore Magen-Darm-Trakt und das inaktive Tas1r1-Pseudogen keine effiziente Umami-Wahrnehmung ermöglichen. Wir veranschaulichen den erhöhten Stoffwechsel im Vergleich zu anderen Bärenarten. Wir folgern daraus, dass Schutz allein nicht ausreicht und gezielte Ernährung, Habitatqualität und technologische Unterstützung geprüft werden müssen.",
+"Wir kartieren die verbliebenen Populationen in Sichuan, Shaanxi und Gansu und zeigen deren räumliche Isolation deutlich. Wir identifizieren sieben Hauptcluster, die durch Straßen, Siedlungen und abgeholzte Korridore voneinander getrennt sind. Wir schätzen den Verlust geeigneter Verbindungsflächen auf über dreißig Prozent seit 1990. Wir aktivieren in der Karte die geplanten Korridore, um die genetische Austauschrate zu erhöhen. Wir verbinden die Korridore mit Monitoring, Zäunen und lokaler Landnutzung. Wir priorisieren Maßnahmen nach Durchlässigkeit und Kosten pro Hektar und Priorität.",
+"Wir projizieren die genetische Diversität und die Tragfähigkeit bis 2075 unter zwei Szenarien. Wir zeigen, dass der Status quo zunächst stabil erscheint, dann aber unter Klimastress einen Kipppunkt erreicht. Wir markieren die Schwelle bei achtzig Prozent Diversität und die kritische Grenze bei sechzig Prozent. Wir vergleichen diese Pfade mit der historisch beobachteten Abnahme seit 1980. Wir folgern, dass klassische Schutzgebiete allein die Klimawandelwirkung nicht kompensieren. Wir fordern deshalb adaptive Maßnahmen, Korridore und genetisches Management verbindlich.",
+"Wir verändern den Ausgangspunkt des Programms und behandeln den Panda nicht nur als Schutzobjekt, sondern als Akteur mit eigenem Verhalten. Wir strukturieren die Transformation in drei Säulen: biologischer Erhalt, kognitive und technologische Befähigung sowie zivilisatorische Autonomie. Wir übertragen Informationen entlang dieser Säulen durch Forschung, Ethikprüfung und Rückmeldung aus dem Feld. Wir bewahren dabei die ökologische Integrität als oberste Bedingung. Wir definieren jede Säule mit klaren Ergebnissen, Verantwortlichkeiten und Prüfpunkten. Wir dokumentieren Fortschritt offen und korrigieren Kurs bei Abweichungen in der Praxis.",
+"Wir analysieren die Pfotenanatomie des Großen Pandas und konzentrieren uns auf den vergrößerten radialen Sesamknochen als Pseudo-Daumen. Wir vergleichen die native Greiffunktion mit einem Exoskelett-Overlay und zeigen die Kraftvektoren in Echtzeit. Wir messen Greifpräzision und Feinmotorik-Index unter kontrollierten Bedingungen. Wir prüfen, ob das Overlay die Handhabung von Bambus, Werkzeugen und Futter verbessert. Wir kontrollieren gleichzeitig Druck, Temperatur und Belastung. Wir lassen das System nur bei nachgewiesener Wirksamkeit und ohne Verletzungsrisiko zu. Wir veröffentlichen alle Messwerte.",
+"Wir erfassen vokale Signale des Großen Pandas mit akustischen und elektroenzephalografischen Sensoren in kontrollierten Situationen. Wir zeigen die Wellenform live und trennen Rauschen von wiederkehrenden Mustern. Wir führen die Signale durch eine dreistufige Pipeline: Sensorik, Semantik-Decoder und Synthese-Interface. Wir validieren die Decodierung gegen Verhalten, Körperhaltung und Kontext. Wir messen Fehlerraten und passen Modelle iterativ an. Wir nutzen die Ergebnisse nur, um Stress, Kommunikation und Gesundheitszustand besser zu verstehen und zu dokumentieren. Wir sichern Daten pseudonymisiert und ethisch geprüft.",
+"Wir ordnen die rechtlichen und gesellschaftlichen Entwicklungsstufen des Pandas in drei klar definierte Stufen. Wir beginnen mit geschützter Spezies, erweitern zu teilautonomer Kommune und prüfen schließlich ein Völkerrechtssubjekt. Wir legen für jede Stufe Rechts-, Ökonomie- und Governance-Parameter offen dar. Wir definieren Entscheidungsrechte, Eigentumsfragen und Beschwerdeverfahren. Wir verankern diese Regeln in einer Ethik-Charta mit unabhängiger Aufsicht. Wir schreiten nur nach erfüllten Kriterien zur nächsten Stufe. Wir dokumentieren jede Entscheidung, hören Betroffene an und veröffentlichen Begründungen regelmäßig.",
+"Wir bewerten Risiken nach Wahrscheinlichkeit und Auswirkung und stellen sie in einer Matrix dar. Wir listen biologische, ethische, finanzielle und geopolitische Risiken mit klaren Indikatoren. Wir heben Risiko R-03 hervor: kognitive Überlastung und stressinduzierter Rückgang der Fertilität. Wir verknüpfen dieses Risiko mit Monitoring, Hormonmessung und Verhaltensbeobachtung. Wir definieren Schwellenwerte und Gegenmaßnahmen für jede Stufe. Wir aktualisieren die Bewertung vierteljährlich und berichten Abweichungen an den Ausschuss. Wir priorisieren Maßnahmen nach Nutzen, Kosten und Zeit bis zur Wirkung.",
+"Wir weisen die Mittel in Höhe von 48,0 Millionen Euro exakt auf vier Budgetposten zu und sichern eine Summe von hundert Prozent. Wir finanzieren Biomechanik und Bio-Akustik, Habitat und Ökologie, Gesundheit und Verhaltensforschung sowie Governance und Rechtsentwicklung. Wir weisen einen Unterposten von 2,4 Millionen Euro ausdrücklich der Mitigation von Risiko R-03 zu. Wir zeigen im Donut-Chart die Anteile und die absoluten Beträge transparent. Wir verpflichten uns zu quartalsweiser Mittelverfolgung und unabhängiger Prüfung mit offenem Bericht.",
+"Wir gliedern das Programm in drei Phasen mit je zwei Jahren und klaren Stage-Gates. Wir beginnen 2027 mit Basisdaten, Korridoren und Sensorik und prüfen 2028 die Reproduzierbarkeit. Wir erweitern 2029 die Exoskelett- und Decoder-Tests und sichern 2030 Governance und Ethik-Charta. Wir skalieren 2031 die Kommune und validieren 2032 Rechtsfähigkeit und SROI. Wir messen KPIs wie Überlebensrate, genetische Diversität, Decodiergenauigkeit und Kosten pro Hektar. Wir stoppen oder korrigieren Phasen bei Nichterfüllung ohne Ausnahme und dokumentiert immer.",
+"Wir schließen mit drei Fördertranchen, die Beitrag, Governance-Rechte und erwarteten Social Return on Investment klar trennen. Wir bieten die Tranche Gründer für 15 Millionen Euro, die Tranche Partner für 10 Millionen Euro und die Tranche Förderer für 5 Millionen Euro an. Wir gewähren höhere Beiträge mehr Sitzungen, Prüfungsrechte und Berichtszyklen. Wir vergleichen den SROI der Tranchen transparent und ohne Zusagen über die Messung hinaus. Wir bitten den Ausschuss, heute eine erste Zusage für 2027 zu beschließen und die Tranche zu wählen."
+];
+const slides=[...document.querySelectorAll('.slide')];
+let current=0;
+const curNum=document.getElementById('curNum'), progressBar=document.getElementById('progressBar');
+function renderNote(){
+  const txt=NOTES[current];
+  document.getElementById('noteSlideLabel').textContent='Folie '+String(current+1).padStart(2,'0')+' · '+slides[current].dataset.title;
+  document.getElementById('noteText').textContent=txt;
+  const count=txt.trim().split(/\s+/).filter(Boolean).length;
+  document.getElementById('noteCount').textContent=count+' Wörter · Ziel 75–95';
+}
+function goTo(i){
+  i=Math.max(0,Math.min(slides.length-1,i));
+  slides[current].classList.remove('active');
+  current=i;
+  void slides[current].offsetWidth;
+  slides[current].classList.add('active');
+  curNum.textContent=String(current+1).padStart(2,'0');
+  progressBar.style.width=((current+1)/slides.length*100)+'%';
+  renderNote();
+  if(current===6) startWave(); else stopWave();
+}
+document.getElementById('nextBtn').onclick=()=>goTo(current+1);
+document.getElementById('prevBtn').onclick=()=>goTo(current-1);
+document.getElementById('fullBtn').onclick=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); };
+const ov=document.getElementById('overview');
+const ovGrid=document.getElementById('ovGrid');
+slides.forEach((s,idx)=>{
+  const b=document.createElement('button'); b.className='ov-card';
+  b.innerHTML='<b>'+String(idx+1).padStart(2,'0')+' / 12</b><p>'+s.querySelector('h1,h2').textContent+'</p>';
+  b.onclick=()=>{ goTo(idx); ov.classList.remove('open'); };
+  ovGrid.appendChild(b);
+});
+document.getElementById('overviewBtn').onclick=()=>ov.classList.toggle('open');
+document.getElementById('closeOverview').onclick=()=>ov.classList.remove('open');
+const drawer=document.getElementById('notesDrawer');
+document.getElementById('notesBtn').onclick=()=>{ drawer.classList.toggle('open'); renderNote(); };
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();goTo(current+1);}
+  else if(e.key==='ArrowLeft'){e.preventDefault();goTo(current-1);}
+  else if(e.key==='Home'){goTo(0);}
+  else if(e.key==='End'){goTo(slides.length-1);}
+  else if(e.key.toLowerCase()==='f'){document.getElementById('fullBtn').click();}
+  else if(e.key.toLowerCase()==='o'){ov.classList.toggle('open');}
+  else if(e.key.toLowerCase()==='n'){drawer.classList.toggle('open');renderNote();}
+  else if(e.key==='Escape'){ov.classList.remove('open');}
+});
+
+/* Slide 3 corridors */
+const corridorBtn=document.getElementById('corridorBtn');
+corridorBtn.onclick=()=>{
+  const card=document.getElementById('mapCard');
+  card.classList.toggle('corridors-on');
+  const on=card.classList.contains('corridors-on');
+  corridorBtn.textContent=on?'Habitat-Korridore ausblenden':'Habitat-Korridore zuschalten';
+  corridorBtn.classList.toggle('active',on);
+};
+
+/* Slide 6 exo toggle */
+const exoToggle=document.getElementById('exoToggle'), exoSwitch=document.getElementById('exoSwitch'), exoLabel=document.getElementById('exoLabel');
+let exoOn=false;
+exoToggle.onclick=()=>{
+  exoOn=!exoOn;
+  document.getElementById('pawCard').classList.toggle('exo-on',exoOn);
+  exoSwitch.classList.toggle('on',exoOn);
+  exoToggle.setAttribute('aria-pressed',exoOn);
+  exoLabel.textContent=exoOn?'Exoskelett-Overlay':'Nativ-Anatomie';
+  document.getElementById('telePrecision').textContent=exoOn?'87 %':'62 %';
+  document.getElementById('teleMotor').textContent=exoOn?'81':'48';
+  document.getElementById('teleForce').textContent=exoOn?'34 N':'18 N';
+};
+
+/* Slide 7 waveform */
+const canvas=document.getElementById('canvasWave'); const ctx=canvas.getContext('2d');
+let waveId=null, t0=performance.now();
+function drawWave(now){
+  const t=(now-t0)/1000; ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle='#223047'; for(let y=30;y<190;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(640,y);ctx.stroke();}
+  const draw=(amp,color,width,phase)=>{ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;for(let x=0;x<=640;x+=3){const y=95+Math.sin(x*0.028+t*2.4+phase)*amp*Math.sin(x*0.006+t*0.7+phase)+Math.sin(x*0.09+t*4)*amp*0.25; x===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();};
+  draw(52,'#38BDF8',2.5,0); draw(34,'#10B981',2,1.4); draw(18,'#D4AF37',1.5,2.6);
+  ctx.fillStyle='#94A3B8'; ctx.font='12px monospace'; ctx.fillText('VOX · LIVE · 0,8–4,2 kHz',14,22);
+  if(current===6) waveId=requestAnimationFrame(drawWave);
+}
+function startWave(){ if(!waveId) waveId=requestAnimationFrame(drawWave); }
+function stopWave(){ if(waveId){cancelAnimationFrame(waveId); waveId=null;} }
+
+/* Slide 8 stages */
+const STAGES={
+1:{title:'Stufe 1 — Geschützte Spezies',law:'Artenschutzrecht, Besitz- und Fangverbote, Schutzgebiete mit staatlicher Aufsicht.',econ:'Schutzfinanzierung durch Fonds, Erlöse aus Ökotourismus fließen in Habitatpflege.',gov:'Behörden und Forschungsteams entscheiden; Ethik-Board prüft Eingriffe.',gate:'Populationsstabilität über 24 Monate und dokumentierte Verhaltensdaten.'},
+2:{title:'Stufe 2 — Teilautonome Kommune',law:'Interne Verhaltensregeln, Nutzungsrechte an definierten Arealen, Beschwerdeverfahren.',econ:'Eigene Bambus-Ökonomie, interne Tauschsysteme, Fonds als Ausgleichszahlung.',gov:'Kommunale Vertreter mit beratender Stimme; externe Aufsicht bleibt verbindlich.',gate:'Nachgewiesene Selbstregulierung, stabile Fertilität und Decoder-Genauigkeit ≥ 85 %.'},
+3:{title:'Stufe 3 — Völkerrechtliches Subjekt',law:'Rechtsfähigkeit, Vertragsabschluss über Vertreter, internationale Anerkennung im Verfahren.',econ:'Eigene Haushaltshoheit, diplomatische Vertretung, geprüfter SROI ≥ 2,5.',gov:'Vollständige Vertretung im Ausschuss, Ethik-Charta als Verfassung, externe Revision.',gate:'Unabhängige Rechtsprüfung, ethnisch validierte Kommunikation und 36 Monate Stabilität.'}
+};
+function setStage(n){
+  const d=STAGES[n];
+  document.getElementById('stageTitle').textContent=d.title;
+  document.getElementById('paramLaw').textContent=d.law;
+  document.getElementById('paramEcon').textContent=d.econ;
+  document.getElementById('paramGov').textContent=d.gov;
+  document.getElementById('paramGate').textContent=d.gate;
+  document.querySelectorAll('.stage-card').forEach(c=>c.classList.toggle('sel',+c.dataset.stage===n));
+}
+document.querySelectorAll('.stage-card').forEach(c=>c.onclick=()=>setStage(+c.dataset.stage));
+document.querySelectorAll('.stage-shape').forEach(g=>g.onclick=()=>setStage(+g.dataset.stage));
+
+/* Slide 9 risk highlight */
+function highlightRisk(id){
+  document.querySelectorAll('.risk-row').forEach(r=>r.classList.toggle('hl',r.dataset.risk===id));
+  document.querySelectorAll('.risk-point circle').forEach(c=>{
+    const g=c.parentElement; const on=g.dataset.risk===id;
+    c.setAttribute('stroke',on?'#fff':'none'); c.setAttribute('stroke-width',on?'3':'0');
+    c.setAttribute('r',on?'18':c.getAttribute('r')==='17'?'17':'13');
+  });
+}
+document.querySelectorAll('.risk-row').forEach(r=>{
+  r.addEventListener('mouseenter',()=>highlightRisk(r.dataset.risk));
+  r.addEventListener('click',()=>highlightRisk(r.dataset.risk));
+});
+document.querySelectorAll('.risk-point').forEach(g=>{
+  g.addEventListener('mouseenter',()=>highlightRisk(g.dataset.risk));
+  g.addEventListener('click',()=>highlightRisk(g.dataset.risk));
+});
+
+/* Slide 10 donut */
+const BUDGET=[
+{label:'A · Biomechanik & Bio-Akustik',value:'14,40 Mio.',pct:'30,0 %'},
+{label:'B · Habitat & Ökologie',value:'12,00 Mio.',pct:'25,0 %'},
+{label:'C · Gesundheit & Verhaltensforschung',value:'11,52 Mio.',pct:'24,0 %'},
+{label:'D · Governance & Rechtsentwicklung',value:'10,08 Mio.',pct:'21,0 %'}
+];
+function setBudget(i){
+  document.getElementById('donutCenterLabel').textContent=BUDGET[i].label.toUpperCase();
+  document.getElementById('donutCenterValue').textContent=BUDGET[i].value;
+  document.getElementById('donutCenterPct').textContent=BUDGET[i].pct;
+  document.querySelectorAll('#budgetLegend li').forEach(li=>li.classList.toggle('hl',+li.dataset.idx===i));
+  document.querySelectorAll('.donut-seg').forEach(s=>{ s.setAttribute('stroke-width',+s.dataset.idx===i?'44':'36'); });
+}
+document.querySelectorAll('.donut-seg').forEach(s=>{
+  s.addEventListener('mouseenter',()=>setBudget(+s.dataset.idx));
+  s.addEventListener('click',()=>setBudget(+s.dataset.idx));
+});
+document.querySelectorAll('#budgetLegend li').forEach(li=>{
+  li.addEventListener('mouseenter',()=>setBudget(+li.dataset.idx));
+  li.addEventListener('click',()=>setBudget(+li.dataset.idx));
+});
+
+/* Slide 11 phases */
+const PHASES={
+1:{title:'Phase I — Basis & Korridore',text:'Basisdaten, Habitat-Korridore und Sensorik. Gate 2028: Reproduzierbarkeit der Messungen und Korridordurchlässigkeit nachgewiesen.',gate:'≥ 90 % Datenvollständigkeit · 3 Korridore aktiv',label:'PHASE I',kpis:[['Datenvollständigkeit',88,'#10B981'],['Korridore aktiv',75,'#38BDF8'],['Sensor-Abdeckung',64,'#D4AF37'],['Kosten / Hektar',82,'#F43F5E']]},
+2:{title:'Phase II — Tests & Governance',text:'Exoskelett- und Decoder-Tests in kontrollierten Bedingungen. Gate 2030: Governance und Ethik-Charta verbindlich verabschiedet.',gate:'Decodierung ≥ 85 % · 0 Verletzungen · Charta beschlossen',label:'PHASE II',kpis:[['Decodiergenauigkeit',85,'#38BDF8'],['Greifpräzision (Exo)',87,'#10B981'],['Ethik-Prüfungen',92,'#D4AF37'],['Fertilitäts-Index',78,'#F43F5E']]},
+3:{title:'Phase III — Skalierung & Validierung',text:'Skalierung der Kommune und Validierung von Rechtsfähigkeit und SROI. Gate 2032: unabhängige Prüfung aller Stage-Gates.',gate:'SROI ≥ 2,5 · Rechtsprüfung bestanden · Diversität ≥ 80 %',label:'PHASE III',kpis:[['Genetische Diversität',84,'#10B981'],['SROI',80,'#D4AF37'],['Kommunale Autonomie',71,'#38BDF8'],['Unabhängige Prüfung',95,'#F43F5E']]}
+};
+function setPhase(n){
+  const d=PHASES[n];
+  document.getElementById('phaseTitle').textContent=d.title;
+  document.getElementById('phaseText').textContent=d.text;
+  document.getElementById('phaseGate').textContent=d.gate;
+  document.getElementById('kpiLabel').textContent=d.label;
+  document.getElementById('kpiBars').innerHTML=d.kpis.map(k=>'<div class="kbar"><div><span>'+k[0]+'</span><span>'+k[1]+' %</span></div><div class="track"><div class="fill" style="width:'+k[1]+'%;background:'+k[2]+'"></div></div></div>').join('');
+  document.querySelectorAll('.phase-btn').forEach(b=>{ b.classList.toggle('primary',+b.dataset.phase===n); b.classList.toggle('active',+b.dataset.phase===n); });
+}
+document.querySelectorAll('.phase-btn').forEach(b=>b.onclick=()=>setPhase(+b.dataset.phase));
+setPhase(1); setBudget(0); setStage(1);
+
+/* Slide 12 tiers */
+const TIERS={
+'Gründer':['TRANCHE A · GRÜNDER','Ausgewählt: Gründer. Wir bitten um eine erste Zusage für 2027. Die Mittel fließen zweckgebunden und werden quartalsweise unabhängig geprüft.'],
+'Partner':['TRANCHE B · PARTNER','Ausgewählt: Partner. Wir bitten um eine erste Zusage für 2027. Audit-Rechte und halbjährliche Berichte sichern Transparenz und Kontrolle.'],
+'Förderer':['TRANCHE C · FÖRDERE','Ausgewählt: Förderer. Wir bitten um eine erste Zusage für 2027. Zugang zum Transparenzportal und jährliche Prüfung sichern Nachvollziehbarkeit.']
+};
+document.querySelectorAll('.tier').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tier').forEach(x=>x.classList.remove('sel'));
+  t.classList.add('sel');
+  document.getElementById('selectedTierLabel').textContent=TIERS[t.dataset.tier][0];
+  document.getElementById('selectedTierText').textContent=TIERS[t.dataset.tier][1];
+});
+renderNote();
+</script>
+</body>
+</html>

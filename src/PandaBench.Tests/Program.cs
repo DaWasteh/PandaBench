@@ -26,7 +26,10 @@ internal static class Program
             ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
             ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync),
             ("LoopDetector_PhaseShift_DriftingNumeric_And_CampaignResume", TestLoopHardeningAndCampaignResumeAsync),
-            ("Incremental_Checkpoint_And_Universal_5Pillar_Augment", TestIncrementalCheckpointAndUniversal5PillarAugmentAsync)
+            ("Incremental_Checkpoint_And_Universal_5Pillar_Augment", TestIncrementalCheckpointAndUniversal5PillarAugmentAsync),
+            ("SharedDataPool_BundledAssets_And_MultiTurnReasoningPreservation", TestSharedDataPoolBundledAssetsAndMultiTurnReasoningAsync),
+            ("PerTask_Checkpoint_And_Pillar_ExecutionOrder", TestPerTaskCheckpointAndPillarExecutionOrderAsync),
+            ("TaskRequeryProvenance_And_LiveDashboardStreaming", TestTaskRequeryProvenanceAndLiveDashboardStreamingAsync)
         };
 
         var passed = 0;
@@ -2103,6 +2106,457 @@ internal static class Program
                         && resumedArchives[0].PillarScores.ContainsKey(PillarId.BidiPerturb),
             "Resumed partial archive must contain both BfclTools and BidiPerturb");
     }
+
+    private static async Task TestSharedDataPoolBundledAssetsAndMultiTurnReasoningAsync(string tempDir)
+    {
+        // Part A: Bare directory without benchmarks/ on disk materializes embedded BundledSuite and passes SHA-256 manifest validation.
+        var bareDir = Path.Combine(tempDir, "bare_exe_dir");
+        var bareDataRoot = Path.Combine(tempDir, "bare_data_root");
+        Directory.CreateDirectory(bareDir);
+
+        var barePaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            CurrentDirectory = bareDir,
+            BaseDirectory = bareDir,
+            ExplicitDataRoot = bareDataRoot
+        });
+
+        TestAssert.True(barePaths.AssetRoot.StartsWith(Path.GetFullPath(bareDataRoot), StringComparison.OrdinalIgnoreCase),
+            $"Expected bundled AssetRoot under '{bareDataRoot}', got '{barePaths.AssetRoot}'");
+        TestAssert.True(barePaths.RepositoryArchiveRoot is null, "Isolated explicit data root without IncludeRepositoryArchive must keep RepositoryArchiveRoot null");
+
+        var bundledValidation = SuiteManifestLoader.LoadAndValidate(barePaths.AssetRoot);
+        TestAssert.True(bundledValidation.IsValid && bundledValidation.LoadedSuite is not null,
+            $"Bundled embedded suite failed manifest validation: {string.Join(" | ", bundledValidation.Errors)}");
+        TestAssert.Equal(94, bundledValidation.LoadedSuite!.TotalFullTasks, "Bundled suite full task count");
+
+        // Part B: Repository archive (<AssetRoot>/archive) resolution, One-Shot run fallback, and non-destructive SyncRepositorySeedToUserPool.
+        var fakeRepoRoot = Path.Combine(tempDir, "fake_repo");
+        Directory.CreateDirectory(Path.Combine(fakeRepoRoot, ".git"));
+        var repoSuiteDir = Path.Combine(fakeRepoRoot, "benchmarks", BenchmarkDefaults.SuiteId);
+        CopyDirectoryRecursive(Path.Combine(barePaths.AssetRoot, "benchmarks", BenchmarkDefaults.SuiteId), repoSuiteDir);
+
+        var repoArchiveDir = Path.Combine(fakeRepoRoot, BenchmarkDefaults.RepositoryArchiveFolderName);
+        var seedRunId = "20261219_000001_seed-model_Q8_0_default_aabbcc";
+        var seedRec = new ArchivedRunRecord
+        {
+            RecordId = "aabbcc11223344556677889900112233",
+            RunId = seedRunId,
+            ModelId = "seed-model-q8_0",
+            ModelFamily = "seed-model",
+            Quant = "Q8_0",
+            ModelGroupKey = "seed-model__Q8_0",
+            IsComplete = true,
+            IsOfficialComparable = true,
+            StartedAt = new DateTimeOffset(2026, 12, 19, 1, 0, 0, TimeSpan.Zero),
+            CompletedAt = new DateTimeOffset(2026, 12, 19, 2, 0, 0, TimeSpan.Zero),
+            CompositeHarmonicBps = 7_500L,
+            CompositeArithmeticBps = 7_500L,
+            RunDirectory = string.Empty
+        };
+        ArchiveStore.SaveRecord(seedRec, repoArchiveDir);
+        var repoOneShotDir = Path.Combine(repoArchiveDir, "runs", seedRunId, "oneshot", "OS-01_katzen_portal");
+        Directory.CreateDirectory(repoOneShotDir);
+        await File.WriteAllTextAsync(Path.Combine(repoOneShotDir, "index.html"), "<html><body>seed</body></html>").ConfigureAwait(false);
+
+        var sharedUserData = Path.Combine(tempDir, "shared_user_pool");
+        var repoPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            CurrentDirectory = fakeRepoRoot,
+            BaseDirectory = fakeRepoRoot,
+            ExplicitDataRoot = sharedUserData,
+            IncludeRepositoryArchive = true
+        });
+
+        TestAssert.True(repoPaths.RepositoryArchiveRoot is not null
+                        && BenchmarkPathResolver.SamePath(repoPaths.RepositoryArchiveRoot, repoArchiveDir),
+            $"RepositoryArchiveRoot must resolve to '{repoArchiveDir}', got '{repoPaths.RepositoryArchiveRoot}'");
+
+        var resolvedBeforeSync = OneShotArtifactStore.ResolveRunDirectory(seedRec, repoPaths);
+        TestAssert.True(resolvedBeforeSync is not null
+                        && BenchmarkPathResolver.SamePath(resolvedBeforeSync, Path.Combine(repoArchiveDir, "runs", seedRunId)),
+            $"ResolveRunDirectory must fall back to repository archive runs folder before sync, got '{resolvedBeforeSync}'");
+
+        var importedCount = ArchiveStore.SyncRepositorySeedToUserPool(repoPaths);
+        TestAssert.Equal(1, importedCount, "SyncRepositorySeedToUserPool imported count");
+        TestAssert.Equal(0, ArchiveStore.SyncRepositorySeedToUserPool(repoPaths), "SyncRepositorySeedToUserPool must be idempotent");
+        TestAssert.True(File.Exists(Path.Combine(sharedUserData, "Runs", seedRunId, "oneshot", "OS-01_katzen_portal", "index.html")),
+            "SyncRepositorySeedToUserPool must copy playable One-Shot artifacts into shared Runs directory");
+
+        // Standalone launch from outside fakeRepoRoot (using the same sharedUserData) now sees the synced run & One-Shot files!
+        var standalonePaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            CurrentDirectory = bareDir,
+            BaseDirectory = bareDir,
+            ExplicitDataRoot = sharedUserData
+        });
+        var standaloneRecords = ArchiveStore.LoadAll(standalonePaths);
+        TestAssert.Equal(1, standaloneRecords.Count, "Standalone EXE outside repo must see synced repository run");
+        TestAssert.Equal(seedRec.RecordId, standaloneRecords[0].RecordId, "Standalone EXE recordId parity");
+        var resolvedStandaloneRunDir = OneShotArtifactStore.ResolveRunDirectory(standaloneRecords[0], standalonePaths);
+        TestAssert.True(resolvedStandaloneRunDir is not null
+                        && BenchmarkPathResolver.SamePath(resolvedStandaloneRunDir, Path.Combine(sharedUserData, "Runs", seedRunId)),
+            "Standalone EXE outside repo must resolve synced One-Shot run directory");
+
+        // Part C: Multi-turn ChatMessageInput preserves reasoning_content and normalizes blank tool_calls arguments to "{}".
+        var capturedBodies = new List<string>();
+        var captureHandler = new FuncHttpMessageHandler(async (req, ct) =>
+        {
+            var body = req.Content is not null ? await req.Content.ReadAsStringAsync(ct).ConfigureAwait(false) : string.Empty;
+            capturedBodies.Add(body);
+            var okJson = """
+                {"id":"chatcmpl-test","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":4}}
+                """;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(okJson, System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var client = new LlamaCppClient(TimeSpan.FromSeconds(10), handler: captureHandler);
+        var messages = new List<ChatMessageInput>
+        {
+            ChatMessageInput.User("Check cluster status."),
+            ChatMessageInput.Assistant(
+                null,
+                [new ChatToolCall { Id = "call_1", Function = new ChatToolCallFunction { Name = "get_status", Arguments = "   " } }],
+                reasoningContent: "Inspecting cluster status before mutating."),
+            ChatMessageInput.Tool("call_1", "get_status", "{\"ok\":true}")
+        };
+        var reply = await client.CreateChatCompletionAsync(
+            "http://127.0.0.1:9999",
+            "muse-glimmer-1.5-30b",
+            messages,
+            new LlamaRequestOptions { SkipResponseFormat = true, AbortOnLoop = false }).ConfigureAwait(false);
+
+        TestAssert.Equal("Done.", reply.AssistantContent, "Multi-turn completion response");
+        TestAssert.True(capturedBodies.Count == 1, $"Expected 1 wire request, got {capturedBodies.Count}");
+        using var reqDoc = JsonDocument.Parse(capturedBodies[0]);
+        var assistantMsg = reqDoc.RootElement.GetProperty("messages")[1];
+        TestAssert.Equal("Inspecting cluster status before mutating.", assistantMsg.GetProperty("reasoning_content").GetString(),
+            "Assistant turn must preserve reasoning_content on the wire");
+        TestAssert.Equal("{}", assistantMsg.GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments").GetString(),
+            "Blank tool_calls.function.arguments must be normalized to '{}' for strict Jinja templates");
+    }
+
+    private static async Task TestPerTaskCheckpointAndPillarExecutionOrderAsync(string tempDir)
+    {
+        // 1. Verify execution order: One-Shot first, shortest pillars next, RULER long-context last.
+        var fullOrder = BenchmarkRunner.GetResolvedEnabledPillars(new BenchmarkOptions
+        {
+            SuiteProfile = SuiteProfileKind.OfficialFull,
+            EnabledPillars = PillarId.All
+        });
+        TestAssert.Equal(5, fullOrder.Count, "OfficialFull must include all 5 pillars");
+        TestAssert.Equal(PillarId.OneShotRepo, fullOrder[0], "One-Shot Repo must execute first");
+        TestAssert.Equal(PillarId.BfclTools, fullOrder[1], "BFCL Tool Calling must execute second");
+        TestAssert.Equal(PillarId.BidiPerturb, fullOrder[2], "Bidirectional & Perturbation must execute third");
+        TestAssert.Equal(PillarId.CodeHybrid, fullOrder[3], "Code Hybrid must execute fourth");
+        TestAssert.Equal(PillarId.RulerCtx, fullOrder[4], "RULER Long-Context must execute last");
+
+        // 2. Verify per-task checkpointing writes run_result.json, run_summary.md, and Archive
+        // immediately after the first completed task (before the whole pillar finishes).
+        var paths = BenchmarkPathResolver.Resolve();
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var bfclResponder = TestFixtures.CreateBfclResponder(suite.BfclTools);
+        await using var mockLlama = new MockLlamaServer
+        {
+            ModelId = "PerTask-Checkpoint-Test-Q8_0",
+            ModelFtype = "Q8_0",
+            ContextSize = 65_536,
+            ModelTrainContextSize = 131_072
+        };
+        mockLlama.ChatResponder = (req, root) => bfclResponder(req, root);
+
+        var chkPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = Path.Combine(tempDir, "per_task_chk")
+        });
+        var runDir = Path.Combine(chkPaths.RunsRoot, "per_task_run");
+        Directory.CreateDirectory(runDir);
+
+        var observedFirstTaskInDiskJson = false;
+        var observedFirstTaskInSummaryMd = false;
+        var observedFirstTaskInArchive = false;
+        var seenCount = 0;
+
+        using var abortCts = new CancellationTokenSource();
+        var abortedRun = await BenchmarkRunner.RunSingleAsync(
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.BfclTools, PillarId.RulerCtx],
+                OutputDirectory = runDir,
+                ArchiveDirectory = chkPaths.ArchiveRoot,
+                AssetDirectory = chkPaths.AssetRoot,
+                ToolchainOverride = await ToolchainLocator.DiscoverAsync(validateVersions: false).ConfigureAwait(false)
+            },
+            itemCompleted: item =>
+            {
+                seenCount++;
+                if (seenCount == 1)
+                {
+                    var jsonPath = Path.Combine(runDir, "run_result.json");
+                    var mdPath = Path.Combine(runDir, "run_summary.md");
+                    if (File.Exists(jsonPath))
+                    {
+                        observedFirstTaskInDiskJson = File.ReadAllText(jsonPath).Contains(item.ItemId, StringComparison.OrdinalIgnoreCase);
+                    }
+                    if (File.Exists(mdPath))
+                    {
+                        observedFirstTaskInSummaryMd = File.ReadAllText(mdPath).Contains(item.ItemId, StringComparison.OrdinalIgnoreCase);
+                    }
+                    var arch = ArchiveStore.LoadFromDirectory(chkPaths.ArchiveRoot);
+                    observedFirstTaskInArchive = arch.Count == 1
+                        && !arch[0].IsComplete
+                        && arch[0].Items.Any(i => string.Equals(i.ItemId, item.ItemId, StringComparison.OrdinalIgnoreCase));
+                    abortCts.Cancel();
+                }
+            },
+            manualAbortToken: abortCts.Token).ConfigureAwait(false);
+
+        TestAssert.True(observedFirstTaskInDiskJson, "First completed task must already be persisted in run_result.json mid-pillar");
+        TestAssert.True(observedFirstTaskInSummaryMd, "First completed task must already be listed in run_summary.md mid-pillar");
+        TestAssert.True(observedFirstTaskInArchive, "First completed task must already be persisted in Archive mid-pillar");
+        TestAssert.False(abortedRun.IsComplete, "Aborted mid-pillar run must have IsComplete == false");
+        TestAssert.True(abortedRun.Pillars.TryGetValue(PillarId.BfclTools, out var partialBfcl) && partialBfcl.ExecutedItems >= 1,
+            "Mid-pillar abort must preserve already-completed tasks of the interrupted pillar");
+    }
+
+    private static async Task TestTaskRequeryProvenanceAndLiveDashboardStreamingAsync(string tempDir)
+    {
+        // 1. Direct rule checks for CountsAsPriorEvaluatedAttempt
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt(null, false), "null status must not count");
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("", false), "empty status must not count");
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("Error", false), "Error status must not count");
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("SkippedServerContextLimit", false), "SkippedServerContextLimit must not count");
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("SkippedModelContextLimit", false), "SkippedModelContextLimit must not count");
+        TestAssert.False(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("Passed", true), "skippedDueToContextLimit=true must not count");
+        TestAssert.True(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("Passed", false), "Passed must count");
+        TestAssert.True(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("Partial", false), "Partial must count");
+        TestAssert.True(BenchmarkRunner.CountsAsPriorEvaluatedAttempt("Failed", false), "Failed must count");
+
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitDataRoot = Path.Combine(tempDir, "root")
+        });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: false).ConfigureAwait(false);
+        var bidiResponder = TestFixtures.CreateBidiPerturbResponder(suite.BidiPerturb);
+        var bidiPrompts = suite.BidiPerturb.Quartets
+            .SelectMany(q => new[] { q.FwdPrompt.Trim(), q.InvPrompt.Trim(), q.CfPrompt.Trim(), q.IsoPrompt.Trim() })
+            .ToHashSet(StringComparer.Ordinal);
+        var oneShotByPrompt = suite.OneShotRepo.Tasks.ToDictionary(t => t.PromptText.Trim(), StringComparer.Ordinal);
+
+        var os01Valid = false;
+        await using var mockLlama = new MockLlamaServer
+        {
+            ModelId = "Retry-Live-Model-Q4_K_M",
+            ModelFtype = "Q4_K_M",
+            SystemInfo = "Vulkan : TestGPU | CPU : AVX2",
+            ContextSize = 65_536,
+            ModelTrainContextSize = 524_288
+        };
+
+        mockLlama.ChatResponder = (req, root) =>
+        {
+            var trimmed = req.UserPrompt.Trim();
+            if (oneShotByPrompt.TryGetValue(trimmed, out var osTask))
+            {
+                var content = osTask.Id switch
+                {
+                    "OS-01" => os01Valid ? TestFixtures.BuildValidOs01Html() : "no html artifact generated",
+                    "OS-02" => TestFixtures.BuildOs02TimerFakeHtml(),
+                    "OS-03" => TestFixtures.BuildOs03KeynoteHtml(),
+                    "OS-04" => "<!DOCTYPE html><html><body><canvas id=\"c\" width=\"640\" height=\"360\"></canvas><script>const c=document.getElementById('c').getContext('2d');c.fillRect(0,0,640,360);</script></body></html>",
+                    "OS-05" => $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```",
+                    _ => "<html></html>"
+                };
+                return new MockChatReply(AssistantContent: content);
+            }
+
+            if (bidiPrompts.Contains(trimmed))
+            {
+                return bidiResponder(req, root);
+            }
+
+            return new MockChatReply(AssistantContent: MockLlamaServer.SolveRulerPromptOrFallback(req.UserPrompt));
+        };
+
+        var runDir = Path.Combine(paths.RunsRoot, "retry_live_run");
+        Directory.CreateDirectory(runDir);
+
+        var observedLiveHtmlMidRun = false;
+        var observedAllRunsDefaultScopeMidRun = false;
+        var observedLiveBadgeMidRun = false;
+        var observedNoHttpUrlsMidRun = false;
+        var midTaskCounter = 0;
+
+        var initialRun = await BenchmarkRunner.RunSingleAsync(
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                SuiteProfile = SuiteProfileKind.QuickScreening,
+                EnabledPillars = [PillarId.OneShotRepo, PillarId.RulerCtx],
+                OutputDirectory = runDir,
+                ArchiveDirectory = paths.ArchiveRoot,
+                AssetDirectory = paths.AssetRoot,
+                ToolchainOverride = toolchain
+            },
+            itemCompleted: _ =>
+            {
+                midTaskCounter++;
+                if (midTaskCounter == 1)
+                {
+                    var htmlPath = Path.Combine(paths.ArchiveRoot, "_reports", "comparison.html");
+                    if (File.Exists(htmlPath))
+                    {
+                        var html = File.ReadAllText(htmlPath);
+                        observedLiveHtmlMidRun = true;
+                        observedAllRunsDefaultScopeMidRun = html.Contains("\"defaultScope\":\"AllRuns\"", StringComparison.Ordinal);
+                        observedLiveBadgeMidRun = html.Contains("⏳ Live", StringComparison.Ordinal);
+                        observedNoHttpUrlsMidRun = !Regex.IsMatch(html, @"https?://", RegexOptions.IgnoreCase);
+                    }
+                }
+            }).ConfigureAwait(false);
+
+        TestAssert.True(observedLiveHtmlMidRun, "Mid-run per-task checkpoint must already generate _reports/comparison.html");
+        TestAssert.True(observedAllRunsDefaultScopeMidRun, "Live comparison.html during incomplete run must default to AllRuns scope");
+        TestAssert.True(observedLiveBadgeMidRun, "Live comparison.html must render the ⏳ Live badge for incomplete runs");
+        TestAssert.True(observedNoHttpUrlsMidRun, "Live comparison.html must contain zero http(s):// URLs");
+
+        var rec = ArchiveStore.LoadFromDirectory(paths.ArchiveRoot).Single();
+        TestAssert.Equal(0, rec.TotalRequeryCount, "Initial run must have TotalRequeryCount == 0");
+
+        var baseEndpointOpts = new BenchmarkOptions
+        {
+            ServerUrl = mockLlama.BaseUrl,
+            Model = mockLlama.ModelId,
+            AssetDirectory = paths.AssetRoot,
+            ArchiveDirectory = paths.ArchiveRoot,
+            ToolchainOverride = toolchain,
+            ProbeRuntime = false,
+            PresetRuntime = new ServerRuntimeInfo
+            {
+                Engine = "llama.cpp",
+                EngineVersion = "b13525-test",
+                Backend = "vulkan",
+                ContextSize = 524_288,
+                ModelTrainContextSize = 524_288
+            }
+        };
+
+        // 2. Backfilling a MISSING pillar (BidiPerturb) must NOT count as a retry.
+        rec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
+            rec,
+            PillarId.BidiPerturb,
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        TestAssert.Equal(0, rec.TotalRequeryCount, "Backfilling missing BidiPerturb pillar must keep TotalRequeryCount == 0");
+        TestAssert.Equal(0, rec.RequeriedTaskCount, "Backfilling missing pillar must keep RequeriedTaskCount == 0");
+
+        // 3. Backfilling CONTEXT-SKIPPED RULER tiers must NOT count as a retry.
+        TestAssert.True(rec.Items.Any(i => i.PillarId == PillarId.RulerCtx && i.SkippedDueToContextLimit),
+            "Initial run at 64k must have context-skipped RULER tasks");
+        mockLlama.ContextSize = 524_288;
+        rec = await BenchmarkRunner.AugmentArchivedRunWithSkippedRulerAsync(
+            rec,
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        TestAssert.Equal(0, rec.TotalRequeryCount, "Backfilling skipped RULER tiers must keep TotalRequeryCount == 0");
+        TestAssert.False(rec.Items.Any(i => i.PillarId == PillarId.RulerCtx && i.SkippedDueToContextLimit),
+            "All skipped RULER tiers should now be executed after 512k backfill");
+
+        // 4. Re-running a task whose previous status was "Error" must NOT count as a retry.
+        var runJsonPath = Path.Combine(runDir, "run_result.json");
+        var runJsonOpts = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        };
+        var diskRun = JsonSerializer.Deserialize<BenchmarkRunResult>(File.ReadAllText(runJsonPath), runJsonOpts)!;
+        var osPillar = diskRun.Pillars[PillarId.OneShotRepo];
+        var os02Idx = osPillar.Items.FindIndex(i => string.Equals(i.ItemId, "OS-02", StringComparison.OrdinalIgnoreCase));
+        TestAssert.True(os02Idx >= 0, "QuickScreening OneShotRepo must include OS-02");
+        osPillar.Items[os02Idx] = osPillar.Items[os02Idx] with { Status = "Error", ScoreBps = 0, Passed = false };
+        File.WriteAllText(runJsonPath, JsonSerializer.Serialize(diskRun, runJsonOpts));
+        rec = ArchiveStore.ToArchivedRecord(diskRun);
+        ArchiveStore.SaveOrReplace(rec, paths.ArchiveRoot);
+
+        rec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+            rec,
+            ["OS-02"],
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        var os02AfterErr = rec.Items.Single(i => i.PillarId == PillarId.OneShotRepo && i.ItemId == "OS-02");
+        TestAssert.Equal(0, os02AfterErr.RequeryCount, "Re-running an Error task must NOT increment RequeryCount");
+        TestAssert.Equal(0, rec.TotalRequeryCount, "TotalRequeryCount must remain 0 after Error re-run");
+
+        // 5. Re-querying an already-evaluated task (OS-01: Failed -> Passed) MUST count as Retry #1.
+        os01Valid = true;
+        rec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+            rec,
+            ["OS-01"],
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        var os01Retry1 = rec.Items.Single(i => i.PillarId == PillarId.OneShotRepo && i.ItemId == "OS-01");
+        TestAssert.Equal(1, os01Retry1.RequeryCount, "Re-querying evaluated OS-01 must set RequeryCount == 1");
+        TestAssert.True(os01Retry1.RequeryNote?.Contains("Retry #1", StringComparison.Ordinal) == true
+                        && os01Retry1.RequeryNote.Contains("b13525-test", StringComparison.Ordinal),
+            $"OS-01 RequeryNote must mention Retry #1 and runtime version, got: {os01Retry1.RequeryNote}");
+        TestAssert.Equal(1, rec.TotalRequeryCount, "TotalRequeryCount must be 1");
+        TestAssert.Equal(1, rec.RequeriedTaskCount, "RequeriedTaskCount must be 1");
+        TestAssert.Equal(1, rec.RequeryAuditLog.Count, "RequeryAuditLog must have 1 entry");
+
+        var summaryMd = File.ReadAllText(Path.Combine(runDir, "run_summary.md"));
+        TestAssert.True(summaryMd.Contains("Counted Task Retries", StringComparison.Ordinal), "run_summary.md must report Counted Task Retries");
+        TestAssert.True(summaryMd.Contains("(↻1)", StringComparison.Ordinal), "run_summary.md task table must show (↻1)");
+
+        var finalHtml = File.ReadAllText(Path.Combine(paths.ArchiveRoot, "_reports", "comparison.html"));
+        TestAssert.True(finalHtml.Contains("\"totalRequeryCount\":1", StringComparison.Ordinal), "comparison.html bundle must include totalRequeryCount:1");
+        TestAssert.True(finalHtml.Contains("Retry #1", StringComparison.Ordinal), "comparison.html bundle must include Retry #1 audit entry");
+        TestAssert.False(Regex.IsMatch(finalHtml, @"https?://", RegexOptions.IgnoreCase), "comparison.html must still contain zero http(s):// URLs");
+
+        // 6. Re-querying OS-01 a second time MUST increment to Retry #2.
+        rec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+            rec,
+            ["OS-01"],
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        var os01Retry2 = rec.Items.Single(i => i.PillarId == PillarId.OneShotRepo && i.ItemId == "OS-01");
+        TestAssert.Equal(2, os01Retry2.RequeryCount, "Second re-query of OS-01 must set RequeryCount == 2");
+        TestAssert.Equal(2, rec.TotalRequeryCount, "TotalRequeryCount must be 2");
+        TestAssert.Equal(1, rec.RequeriedTaskCount, "RequeriedTaskCount must still be 1 (one distinct task)");
+        TestAssert.Equal(2, rec.RequeryAuditLog.Count, "RequeryAuditLog must contain both retries");
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, file);
+            var dest = Path.Combine(targetDir, rel);
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrWhiteSpace(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+            }
+            File.Copy(file, dest, overwrite: true);
+        }
+    }
+}
+
+internal sealed class FuncHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => send(request, cancellationToken);
 }
 
 internal sealed class InlineSseHandler(string sseBody) : HttpMessageHandler

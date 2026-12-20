@@ -6,6 +6,7 @@ public sealed class BenchmarkPathResolutionOptions
     public string? BaseDirectory { get; init; }
     public string? ExplicitAssetRoot { get; init; }
     public string? ExplicitDataRoot { get; init; }
+    public bool IncludeRepositoryArchive { get; init; }
 }
 
 public sealed class BenchmarkPathSet
@@ -15,6 +16,8 @@ public sealed class BenchmarkPathSet
     public required string RunsRoot { get; init; }
     public required string ArchiveRoot { get; init; }
     public required string SettingsFile { get; init; }
+    public bool IsDefaultUserDataPool { get; init; }
+    public bool EnableRepositoryArchive { get; init; }
 
     public string SuiteRoot => Path.Combine(AssetRoot, "benchmarks", BenchmarkDefaults.SuiteId);
     public string SuiteManifestPath => Path.Combine(SuiteRoot, "suite_manifest.json");
@@ -25,12 +28,14 @@ public sealed class BenchmarkPathSet
     public string LegacyArchiveRoot => Path.Combine(AssetRoot, BenchmarkDefaults.DefaultArchiveFolderName);
 
     /// <summary>
-    /// Tracked archive in a Git checkout. Null for standalone/portable asset folders, where
-    /// benchmark results must remain exclusively in the shared per-user data pool.
+    /// Tracked archive in a Git checkout (<c>&lt;AssetRoot&gt;/archive</c>). Null for isolated
+    /// explicit data roots (unless opted in) and for standalone/portable asset folders without
+    /// <c>.git</c>, where benchmark results remain exclusively in the shared per-user data pool.
     /// </summary>
-    public string? RepositoryArchiveRoot => Directory.Exists(Path.Combine(AssetRoot, ".git"))
-                                            || File.Exists(Path.Combine(AssetRoot, ".git"))
-        ? LegacyArchiveRoot
+    public string? RepositoryArchiveRoot => EnableRepositoryArchive
+                                            && (Directory.Exists(Path.Combine(AssetRoot, ".git"))
+                                                || File.Exists(Path.Combine(AssetRoot, ".git")))
+        ? Path.Combine(AssetRoot, BenchmarkDefaults.RepositoryArchiveFolderName)
         : null;
 }
 
@@ -57,15 +62,21 @@ public static class BenchmarkPathResolver
             options.ExplicitDataRoot,
             Environment.GetEnvironmentVariable(DataRootEnvironmentVariable));
 
-        var assetRoot = ResolveAssetRoot(explicitAssetRoot, currentDirectory, baseDirectory);
         var dataRoot = ResolveDataRoot(explicitDataRoot, currentDirectory);
+        var defaultUserDataRoot = ResolveDefaultUserDataRoot();
+        var isDefaultUserDataPool = string.IsNullOrWhiteSpace(explicitDataRoot)
+                                    && SamePath(dataRoot, defaultUserDataRoot);
+        var enableRepositoryArchive = isDefaultUserDataPool || options.IncludeRepositoryArchive;
+        var assetRoot = ResolveAssetRoot(explicitAssetRoot, currentDirectory, baseDirectory, dataRoot);
         return new BenchmarkPathSet
         {
             AssetRoot = assetRoot,
             DataRoot = dataRoot,
             RunsRoot = Path.Combine(dataRoot, "Runs"),
             ArchiveRoot = Path.Combine(dataRoot, BenchmarkDefaults.DefaultArchiveFolderName),
-            SettingsFile = Path.Combine(dataRoot, "settings.json")
+            SettingsFile = Path.Combine(dataRoot, "settings.json"),
+            IsDefaultUserDataPool = isDefaultUserDataPool,
+            EnableRepositoryArchive = enableRepositoryArchive
         };
     }
 
@@ -80,6 +91,11 @@ public static class BenchmarkPathResolver
             return NormalizePath(explicitDataRoot, currentDirectory);
         }
 
+        return ResolveDefaultUserDataRoot();
+    }
+
+    public static string ResolveDefaultUserDataRoot()
+    {
         string baseDataDir;
         if (OperatingSystem.IsWindows())
         {
@@ -216,7 +232,9 @@ public static class BenchmarkPathResolver
         }
     }
 
-    private static string ResolveAssetRoot(string? explicitRoot, string currentDirectory, string baseDirectory)
+    private const string BundledSuiteResourcePrefix = "BundledSuite/";
+
+    private static string ResolveAssetRoot(string? explicitRoot, string currentDirectory, string baseDirectory, string dataRoot)
     {
         if (!string.IsNullOrWhiteSpace(explicitRoot))
         {
@@ -247,9 +265,119 @@ public static class BenchmarkPathResolver
             return launchRoot;
         }
 
+        var materialized = TryMaterializeBundledAssets(dataRoot);
+        if (!string.IsNullOrWhiteSpace(materialized) && IsAssetRoot(materialized))
+        {
+            return materialized;
+        }
+
         throw new DirectoryNotFoundException(
             $"Could not locate PandaBench benchmark assets from current directory '{currentDirectory}' or application directory '{baseDirectory}'. "
             + $"Set {AssetRootEnvironmentVariable} to a folder containing {RequiredManifestRelativePath}.");
+    }
+
+    internal static string? TryMaterializeBundledAssets(string dataRoot)
+    {
+        if (string.IsNullOrWhiteSpace(dataRoot))
+        {
+            return null;
+        }
+
+        try
+        {
+            var assembly = typeof(BenchmarkPathResolver).Assembly;
+            var resources = assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith(BundledSuiteResourcePrefix, StringComparison.Ordinal))
+                .ToList();
+            if (resources.Count == 0)
+            {
+                return null;
+            }
+
+            var targetRoot = Path.GetFullPath(Path.Combine(dataRoot, "BundledAssets", BenchmarkDefaults.ToolVersion));
+            var manifestResName = resources.FirstOrDefault(r =>
+                r[BundledSuiteResourcePrefix.Length..].Replace('\\', '/')
+                    .Equals($"benchmarks/{BenchmarkDefaults.SuiteId}/suite_manifest.json", StringComparison.OrdinalIgnoreCase));
+
+            var needsRefresh = !IsAssetRoot(targetRoot);
+            if (!needsRefresh && manifestResName is not null)
+            {
+                using var manifestStream = assembly.GetManifestResourceStream(manifestResName);
+                if (manifestStream is not null)
+                {
+                    using var ms = new MemoryStream();
+                    manifestStream.CopyTo(ms);
+                    var diskManifest = Path.Combine(targetRoot, RequiredManifestRelativePath);
+                    if (!File.Exists(diskManifest) || !File.ReadAllBytes(diskManifest).AsSpan().SequenceEqual(ms.ToArray()))
+                    {
+                        needsRefresh = true;
+                    }
+                }
+            }
+
+            if (needsRefresh)
+            {
+                foreach (var resName in resources)
+                {
+                    var relNormalized = resName[BundledSuiteResourcePrefix.Length..].Replace('\\', '/').TrimStart('/');
+                    if (string.IsNullOrWhiteSpace(relNormalized) || relNormalized.Contains("..", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var destPath = Path.GetFullPath(Path.Combine(targetRoot, relNormalized.Replace('/', Path.DirectorySeparatorChar)));
+                    var rootPrefix = Path.TrimEndingDirectorySeparator(targetRoot) + Path.DirectorySeparatorChar;
+                    var pathComp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                    if (!destPath.StartsWith(rootPrefix, pathComp))
+                    {
+                        continue;
+                    }
+
+                    var destDir = Path.GetDirectoryName(destPath);
+                    if (!string.IsNullOrWhiteSpace(destDir))
+                    {
+                        Directory.CreateDirectory(destDir);
+                    }
+
+                    using var resStream = assembly.GetManifestResourceStream(resName);
+                    if (resStream is null)
+                    {
+                        continue;
+                    }
+
+                    var tmpPath = destPath + $".tmp-{Guid.NewGuid():N}";
+                    try
+                    {
+                        using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            resStream.CopyTo(fs);
+                        }
+
+                        File.Move(tmpPath, destPath, overwrite: true);
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            if (File.Exists(tmpPath))
+                            {
+                                File.Delete(tmpPath);
+                            }
+                        }
+                        catch
+                        {
+                            // Best-effort cleanup only.
+                        }
+                    }
+                }
+            }
+
+            return IsAssetRoot(targetRoot) ? targetRoot : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static bool ManifestIdentical(string left, string right)

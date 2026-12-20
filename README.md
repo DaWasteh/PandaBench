@@ -31,7 +31,7 @@
 
 ## Überblick
 
-**PandaBench v0.1.8** misst die reale Engineering-, Langkontext- (`32k–1M`), Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **Tab-basiertem HTML-Dashboard mit Modell-Toggles, innerem Plot-Zoom/Pan, Klick-Großansicht (Lightbox) &amp; laienfreundlichen `?`-Erklärungen**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
+**PandaBench v0.1.9** misst die reale Engineering-, Langkontext- (`32k–1M`), Tool-Calling-, One-Shot-Repo- sowie Bidirektionale &amp; Perturbations-Reasoning-Qualität lokaler Sprachmodelle (z. B. über `llama.cpp` / `llama-server` oder AutoTuner v5.8.0) mit **deterministischer Seed-Kontrolle**, **Dual Context-Ceiling Anti-OOM-Schutz**, **One-Shot Studio mit spielbaren Artefakten &amp; manueller Bewertung ★**, **Tab-basiertem HTML-Dashboard mit Modell-Toggles, innerem Plot-Zoom/Pan, Klick-Großansicht (Lightbox) &amp; laienfreundlichen `?`-Erklärungen**, **Reasoning-Level-Sweeps &amp; Pareto-Analytik** sowie **formal in Lean 4 verifizierter Basis-Punkt-Mathematik (bps)**.
 
 ### Orthogonalität zum [`SuperCalc Sicherheitsbenchmark`](https://github.com/DaWasteh/SuperCalc-Sicherheitsbenchmark)
 
@@ -131,7 +131,7 @@ start.bat
 :: 2b. Oder fensterlos über VBS-Wrapper starten
 wscript start.vbs
 
-:: Optional: Self-Contained Win-x64 Release-Paket unter artifacts\standalone\PandaBench-win-x64\ erzeugen
+:: Optional: Lokales Standalone-Release (PandaBench.exe im Projektordner + artifacts\standalone\PandaBench-win-x64\) erzeugen
 publish.bat
 ```
 
@@ -153,7 +153,7 @@ dotnet run --project src\PandaBench.Tests -c Release
 
 ---
 
-## CLI-Referenz (`PandaBench CLI v0.1.8`)
+## CLI-Referenz (`PandaBench CLI v0.1.9`)
 
 Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Argument-/Verwendungsfehler.
 

@@ -9,3 +9,5 @@ verification/.lake/
 *.user
 *.suo
 *.log
+/PandaBench.exe
+/PandaBench.pdb

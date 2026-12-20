@@ -180,7 +180,13 @@ internal static class NativeIconHelper
         }
 
         var candidate = Path.Combine(AppContext.BaseDirectory, "PandaBench.App.exe");
-        return File.Exists(candidate) ? candidate : null;
+        if (File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        var friendlyCandidate = Path.Combine(AppContext.BaseDirectory, "PandaBench.exe");
+        return File.Exists(friendlyCandidate) ? friendlyCandidate : null;
     }
 
     private static IntPtr CreateIconFromEmbeddedPackUri(int desiredWidth, int desiredHeight)

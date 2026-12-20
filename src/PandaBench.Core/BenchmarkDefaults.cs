@@ -5,7 +5,7 @@ namespace PandaBench.Core;
 /// </summary>
 public static class BenchmarkDefaults
 {
-    public const string ToolVersion = "0.1.8";
+    public const string ToolVersion = "0.1.9";
     public const string SuiteId = "pandabench-v1";
     public const int SchemaVersion = 1;
 
@@ -26,6 +26,7 @@ public static class BenchmarkDefaults
     public const int DefaultServerCrashRetries = 5;
     public const int DefaultRulerHeadroomTokens = 4096;
     public const string DefaultArchiveFolderName = "BenchmarkArchive";
+    public const string RepositoryArchiveFolderName = "archive";
 
     public static TimeSpan OfficialRequestTimeout => TimeSpan.FromSeconds(OfficialRequestTimeoutSeconds);
     public static TimeSpan ModelListTimeout => TimeSpan.FromSeconds(ModelListTimeoutSeconds);

@@ -422,8 +422,8 @@ internal static class Program
         void Progress(string msg) => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}");
 
         IReadOnlyList<BenchmarkRunResult> results = reasoningSweep is { Count: > 0 }
-            ? await BenchmarkRunner.RunReasoningSweepAsync(options, reasoningSweep, progress: Progress, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false)
-            : await BenchmarkRunner.RunWithRepeatsAsync(options, progress: Progress, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false);
+            ? await BenchmarkRunner.RunReasoningSweepAsync(options, reasoningSweep, progress: Progress, itemCompleted: PrintCompletedTask, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false)
+            : await BenchmarkRunner.RunWithRepeatsAsync(options, progress: Progress, itemCompleted: PrintCompletedTask, cancellationToken: ct, manualAbortToken: manualAbortToken).ConfigureAwait(false);
 
         Console.WriteLine();
         PrintRunResultsTable(results);
@@ -616,6 +616,7 @@ internal static class Program
         var result = await CampaignRunner.RunAsync(
             plan,
             progress: msg => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}"),
+            itemCompleted: PrintCompletedTask,
             cancellationToken: ct,
             manualAbortToken: manualAbortToken).ConfigureAwait(false);
 
@@ -698,7 +699,7 @@ internal static class Program
         var rows = leaderboard.Select(e => new[]
         {
             $"#{e.Rank}",
-            e.ModelFamily,
+            e.TotalRequeryCount > 0 ? $"{e.ModelFamily} (↻{e.TotalRequeryCount})" : e.ModelFamily,
             e.Quant,
             RuntimeKeys.DisplayBackend(e.Backend),
             e.KvCacheKey,
@@ -871,6 +872,15 @@ internal static class Program
         return 0;
     }
 
+    private static void PrintCompletedTask(PillarItemResult item)
+    {
+        var score = item.SkippedDueToContextLimit ? "SKIP" : FmtPct(item.ScoreBps);
+        var checks = item.TotalAssertions > 0 ? $" ({item.PassedAssertions}/{item.TotalAssertions})" : string.Empty;
+        var think = item.EstimatedThinkingTokens > 0 ? $" | Think {item.EstimatedThinkingTokens.ToString("N0", Inv)} tok" : string.Empty;
+        var retry = item.RequeryCount > 0 ? $" | Retry #{item.RequeryCount}" : string.Empty;
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [TASK] {item.PillarId}/{item.ItemId} | {item.Status} | {score}{checks} | {FmtDuration(item.DurationMs)}{think}{retry}");
+    }
+
     private static List<string> ParseRequestedAugmentPillars(string? rawPillar, out bool isMissingMode)
     {
         var raw = string.IsNullOrWhiteSpace(rawPillar) ? "missing" : rawPillar.Trim();
@@ -878,7 +888,7 @@ internal static class Program
         if (tokens.Length == 0)
         {
             isMissingMode = true;
-            return PillarId.All.ToList();
+            return PillarId.ExecutionOrder.ToList();
         }
 
         isMissingMode = false;
@@ -891,7 +901,7 @@ internal static class Program
             if (lower is "missing" or "all-missing" or "allmissing")
             {
                 isMissingMode = true;
-                foreach (var p in PillarId.All)
+                foreach (var p in PillarId.ExecutionOrder)
                 {
                     if (seen.Add(p)) resolved.Add(p);
                 }
@@ -900,7 +910,7 @@ internal static class Program
 
             if (lower == "all")
             {
-                foreach (var p in PillarId.All)
+                foreach (var p in PillarId.ExecutionOrder)
                 {
                     if (seen.Add(p)) resolved.Add(p);
                 }
@@ -1044,6 +1054,7 @@ internal static class Program
                             opts,
                             paths,
                             progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            itemCompleted: PrintCompletedTask,
                             cancellationToken: ct,
                             manualAbortToken: manualAbortToken).ConfigureAwait(false);
                     }
@@ -1055,6 +1066,7 @@ internal static class Program
                             opts,
                             paths,
                             progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            itemCompleted: PrintCompletedTask,
                             cancellationToken: ct,
                             manualAbortToken: manualAbortToken,
                             specificTaskIds: explicitTaskIds).ConfigureAwait(false);
@@ -1067,6 +1079,7 @@ internal static class Program
                             opts,
                             paths,
                             progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                            itemCompleted: PrintCompletedTask,
                             cancellationToken: ct,
                             manualAbortToken: manualAbortToken,
                             overwriteAll: overwrite).ConfigureAwait(false);
@@ -1287,6 +1300,7 @@ internal static class Program
                                 opts,
                                 paths,
                                 progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                itemCompleted: PrintCompletedTask,
                                 cancellationToken: ct,
                                 manualAbortToken: manualAbortToken).ConfigureAwait(false);
                         }
@@ -1298,6 +1312,7 @@ internal static class Program
                                 opts,
                                 paths,
                                 progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                itemCompleted: PrintCompletedTask,
                                 cancellationToken: ct,
                                 manualAbortToken: manualAbortToken,
                                 specificTaskIds: explicitTaskIds).ConfigureAwait(false);
@@ -1310,6 +1325,7 @@ internal static class Program
                                 opts,
                                 paths,
                                 progress: msg => Console.WriteLine($"    [{DateTime.Now:HH:mm:ss}] {msg}"),
+                                itemCompleted: PrintCompletedTask,
                                 cancellationToken: ct,
                                 manualAbortToken: manualAbortToken,
                                 overwriteAll: overwrite).ConfigureAwait(false);

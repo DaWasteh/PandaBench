@@ -175,7 +175,11 @@ public static class CampaignRunner
             var resolvedArchiveRoot = !string.IsNullOrWhiteSpace(plan.BaseOptions.ArchiveDirectory)
                 ? Path.GetFullPath(plan.BaseOptions.ArchiveDirectory)
                 : resumePaths.ArchiveRoot;
-            existingArchiveRecords = ArchiveStore.LoadFromDirectory(resolvedArchiveRoot);
+            var useSharedPool = string.IsNullOrWhiteSpace(plan.BaseOptions.ArchiveDirectory)
+                                || BenchmarkPathResolver.SamePath(resolvedArchiveRoot, resumePaths.ArchiveRoot);
+            existingArchiveRecords = useSharedPool
+                ? ArchiveStore.LoadAll(resumePaths)
+                : ArchiveStore.LoadFromDirectory(resolvedArchiveRoot);
             if (existingArchiveRecords.Count > 0)
             {
                 progress?.Invoke($"Resume mode enabled: loaded {existingArchiveRecords.Count} archived run(s) from '{resolvedArchiveRoot}'.");
@@ -563,11 +567,20 @@ public static class CampaignRunner
                         progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Resuming partial checkpoint {partialArchiveMatch.RecordId[..Math.Min(8, partialArchiveMatch.RecordId.Length)]} -> remaining pillars [{string.Join(", ", remainingPillars)}]");
 
                         var currentPartial = partialArchiveMatch;
+                        var resumeStopSentinel = !string.IsNullOrWhiteSpace(currentPartial.RunDirectory)
+                            ? Path.Combine(currentPartial.RunDirectory, ".stop_after_pillar")
+                            : null;
                         foreach (var pid in remainingPillars)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             if (manualAbortToken.IsCancellationRequested)
                             {
+                                break;
+                            }
+
+                            if (!string.IsNullOrWhiteSpace(resumeStopSentinel) && File.Exists(resumeStopSentinel))
+                            {
+                                progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Paused cleanly before pillar '{pid}' via .stop_after_pillar sentinel.");
                                 break;
                             }
 
@@ -581,6 +594,12 @@ public static class CampaignRunner
                                 itemCompleted,
                                 cancellationToken,
                                 manualAbortToken).ConfigureAwait(false);
+
+                            if (!string.IsNullOrWhiteSpace(resumeStopSentinel) && File.Exists(resumeStopSentinel))
+                            {
+                                progress?.Invoke($"[Campaign {item.Index}/{item.TotalCount}] Paused cleanly after pillar '{pid}' via .stop_after_pillar sentinel.");
+                                break;
+                            }
                         }
 
                         runResult = BenchmarkRunner.TryLoadRunResult(currentPartial.RunDirectory, out var reloaded) && reloaded is not null

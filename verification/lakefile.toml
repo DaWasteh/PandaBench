@@ -1,5 +1,5 @@
 name = "pandabench-verification"
-version = "0.1.8"
+version = "0.1.9"
 defaultTargets = ["ModelBench", "pandabench-verify"]
 
 [[lean_lib]]

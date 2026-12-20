@@ -585,6 +585,21 @@ public static class OneShotArtifactStore
             return Path.GetFullPath(record.RunDirectory);
         }
 
+        if (!string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot) && !string.IsNullOrWhiteSpace(record.RunId))
+        {
+            var repoLower = Path.Combine(paths.RepositoryArchiveRoot, "runs", record.RunId);
+            if (Directory.Exists(repoLower))
+            {
+                return Path.GetFullPath(repoLower);
+            }
+
+            var repoUpper = Path.Combine(paths.RepositoryArchiveRoot, "Runs", record.RunId);
+            if (Directory.Exists(repoUpper))
+            {
+                return Path.GetFullPath(repoUpper);
+            }
+        }
+
         return null;
     }
 

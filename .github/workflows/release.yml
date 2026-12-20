@@ -3,7 +3,7 @@ name: Release Standalone App
 # Creates a user-facing GitHub Release with standalone self-contained Windows x64 bundles.
 #
 # Trigger: push a three-part version tag, e.g.
-#   git tag v0.1.8 && git push origin v0.1.8
+#   git tag v0.1.9 && git push origin v0.1.9
 #
 # workflow_dispatch runs a dry-run build (workflow artifacts only, no GitHub Release).
 
@@ -171,6 +171,7 @@ jobs:
             "- **5 gleichgewichtete Säulen (``94`` Full / ``40`` Quick Tasks):** ``code_hybrid`` (16), ``ruler_ctx`` ``32k–1M`` (32, ``AUCC-8``), ``bfcl_tools`` (24), ``oneshot_repo`` (6 spielbare Artefakte + manuelle 4-Achsen-Bewertung ★), ``bidi_perturb`` (16 Quartets / 64 Prompts).",
             "- **RULER bis 1M Kontext (``768k`` & ``1024k``)** inkl. Dual Context-Ceiling Anti-OOM-Schutz & gezieltem Backfill übersprungener Tiers (``augment-pillar --skipped-only`` / ``--tasks``).",
             "- **Interaktives Offline-HTML-Dashboard:** Tab-Navigation, Modell-Toggles, innerer Plot-Zoom/Pan mit festen Achsen, Klick-Großansicht (Lightbox), 5-Säulen-Radar, Pareto-Kurven, One-Shot Showcase & Glossar.",
+            "- **Standalone Single-File EXE & gemeinsamer Daten-Pool:** Eingebetteter ``pandabench-v1`` Suite-Fallback für portablen Einzeldatei-Start sowie gemeinsamer Benchmark-Pool unter ``%LOCALAPPDATA%\PandaBench`` (inkl. Repository-Archiv-Abgleich) über EXE, ``start.bat`` und CLI hinweg.",
             "- **Formale Verifikation in Lean 4 (``v4.36.0``):** 157 bewiesene Theoreme/Lemmata, 70 auditierte Sätze mit ``0 sorryAx``, bit-genaue Differential-Parität zu C#.",
             "",
             "Alle Änderungen im Detail siehe [CHANGELOG.md](https://github.com/$repo/blob/main/CHANGELOG.md).",

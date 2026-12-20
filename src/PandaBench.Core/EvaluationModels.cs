@@ -161,6 +161,19 @@ public static class PillarId
         BidiPerturb
     ];
 
+    /// <summary>
+    /// Default execution order: One-Shot tasks first, then shortest pillars (BFCL, Bidi),
+    /// then longer coding tasks, and RULER long-context last.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ExecutionOrder =
+    [
+        OneShotRepo,
+        BfclTools,
+        BidiPerturb,
+        CodeHybrid,
+        RulerCtx
+    ];
+
     public static string DisplayName(string pillarId) => pillarId switch
     {
         CodeHybrid => "Code Hybrid",
@@ -284,6 +297,8 @@ public sealed record PillarItemResult
     public string RawAssistantOutput { get; init; } = string.Empty;
     public string VerificationLog { get; init; } = string.Empty;
     public long[]? DepthQuartiles { get; init; }
+    public int RequeryCount { get; init; }
+    public string? RequeryNote { get; init; }
     public Dictionary<string, string> Metadata { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -576,6 +591,9 @@ public sealed class BenchmarkRunResult
     public List<string> RunNotes { get; init; } = [];
     public int ServerCrashCount { get; set; }
     public int ServerCrashRetriesUsed { get; set; }
+    public int RequeriedTaskCount { get; set; }
+    public int TotalRequeryCount { get; set; }
+    public List<string> RequeryAuditLog { get; init; } = [];
     public string EffectiveReasoningLevel { get; set; } = "default";
     public ReasoningAnalyticsSummary ReasoningAnalytics { get; set; } = new();
 

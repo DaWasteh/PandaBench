@@ -5,6 +5,31 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ---
 
+## [0.1.9] – 2026-12-20
+
+### Hinzugefügt
+- **Lokale Standalone-`PandaBench.exe` & eingebettete Suite (`BundledSuite`)**:
+  - `publish.bat` erstellt direkt eine gebrandete `PandaBench.exe` mit eingebettetem 7-Auflösungen-Logo im Standalone-Ordner (`artifacts\standalone\PandaBench-win-x64\PandaBench.exe`) sowie im Repository-Root (`PandaBench.exe`, per `.gitignore` ignoriert).
+  - `benchmarks/pandabench-v1` wird zusätzlich als Embedded Resource in `PandaBench.Core` eingebettet und bei isolierten Starts außerhalb des Checkouts automatisch nach `%LOCALAPPDATA%\PandaBench\BundledAssets\0.1.9` materialisiert.
+- **Einheitlicher Benchmark-Datenpool zwischen `PandaBench.exe`, `start.bat`, `dotnet run` & CLI**:
+  - Alle Startwege teilen sich konsistent `%LOCALAPPDATA%\PandaBench` (`Runs`, `BenchmarkArchive`, `settings.json`).
+  - Beim Start synchronisiert `ArchiveStore.SyncRepositorySeedToUserPool` fehlende getrackte Public-Archivläufe und spielbare One-Shot-Artefakte aus `archive/` zerstörungsfrei in den Benutzer-Datenpool.
+- **Per-Task-Checkpointing, optimierte Säulen-Reihenfolge & Live-Archiv-/Website-Streaming**:
+  - Standard-Ausführungsreihenfolge (`PillarId.ExecutionOrder`): `oneshot_repo` → `bfcl_tools` → `bidi_perturb` → `code_hybrid` → `ruler_ctx`, inkl. atomarer Per-Task-Checkpoints (`run_result.json`, `run_summary.md` mit `## Task Results`, Archiv-JSON und `_reports/comparison.html`) nach jedem abgeschlossenen Einzeltask.
+  - `Archiv & HTML-Dashboard`, `Säulen, RULER & Reasoning` und `comparison.html` zeigen laufende Runs sofort live an (automatischer `AllRuns`-Scope, `⏳ Live (N)`-Badge, debounced `FileSystemWatcher` für prozessübergreifende CLI-Updates sowie optionaler Browser-Auto-Update-Schalter).
+- **Gezählte Task-Retry-/Re-Query-Nachverfolgung (`↻N`)**:
+  - Nachträgliche Neuabfragen bereits regulär ausgewerteter Einzeltasks (`Passed` / `Partial` / `Failed`) werden über `RequeryCount`, `RequeryNote`, `RequeriedTaskCount`, `TotalRequeryCount` und `RequeryAuditLog` dauerhaft dokumentiert und mit `↻N`-Badges + Audit-Tooltip in CLI, WPF-App (`Übersicht`, `One-Shot Studio`, `Archiv`), `run_summary.md` und `comparison.html` sichtbar gemacht.
+  - Fehlende Säulen-/Task-Backfills, Kontextlimit-Skips (`Skipped*` / `--skipped-only`), Crash-Fehler (`Error`) und automatische `ServerCrashRecovery`-Neustarts werden ausdrücklich **nicht** als Retry gezählt.
+- **Öffentliches Benchmark-Archiv (`archive/`) erweitert**:
+  - **Muse-Glimmer-1.5-30B (UD-Q5_K_XL, HIP/ROCm, `llama.cpp b13505`, KV `q8_0`)**: vollständiger Official-Full-Lauf (`94/94`, **84,04 % Harmonic**, `86,46 %` Arithmetik — Code `93,22 %`, RULER `32k–1M` `78,75 %`, BFCL `97,92 %`, One-Shot `63,50 %`, Bidi & Perturb `98,93 %`) inkl. spielbarer One-Shot-Web-Artefakte & Vorschau-Screenshots.
+  - **Qwen4-35B-A3B (IQ3_S, Vulkan, `llama.cpp b13417` + gezählter Retry #1 auf `b13541`)**: `OS-06` (*PandaLight RPG*) auf `b13541-vulkan-llama-cpp` nachgeprüft (`0,00 %` → `60,00 % Partial`, One-Shot `54,54 %`, Harmonic `68,52 %`, transparent als `↻1` im Archiv & Dashboard ausgewiesen).
+
+### Geändert & Behoben
+- **Multi-Turn-Reasoning & strikte Jinja-Tool-Argumente**: `ChatMessageInput.ReasoningContent` bewahrt Thinking-Blöcke über mehrstufige BFCL-Tool-Dialoge (`CAT-5`/`CAT-6`) mit automatischem HTTP-400/422-Fallback; leere `tool_calls[].function.arguments` werden robust zu `"{}"` normalisiert.
+- **Erweiterte Testabdeckung**: 15/15 automatisierte Testsuiten (`PandaBench.Tests`, neu: `SharedDataPool_BundledAssets_And_MultiTurnReasoningPreservation`, `PerTask_Checkpoint_And_Pillar_ExecutionOrder`, `TaskRequeryProvenance_And_LiveDashboardStreaming`).
+
+---
+
 ## [0.1.8] – 2026-12-18
 
 ### Hinzugefügt

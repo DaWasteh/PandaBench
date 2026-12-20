@@ -65,6 +65,9 @@ public static class ReportWriter
             RunNotes = run.RunNotes,
             ServerCrashCount = run.ServerCrashCount,
             ServerCrashRetriesUsed = run.ServerCrashRetriesUsed,
+            RequeriedTaskCount = run.RequeriedTaskCount,
+            TotalRequeryCount = run.TotalRequeryCount,
+            RequeryAuditLog = run.RequeryAuditLog,
             EffectiveReasoningLevel = run.EffectiveReasoningLevel,
             ReasoningAnalytics = run.ReasoningAnalytics
         };
@@ -108,6 +111,10 @@ public static class ReportWriter
         if (!string.IsNullOrWhiteSpace(run.OptionsSnapshot.CampaignId))
         {
             sb.AppendLine($"- **Campaign:** `{run.OptionsSnapshot.CampaignId}` ({run.OptionsSnapshot.CampaignItemLabel})");
+        }
+        if (run.TotalRequeryCount > 0)
+        {
+            sb.AppendLine($"- **Counted Task Retries:** `{run.TotalRequeryCount}` retry/retries across `{run.RequeriedTaskCount}` task(s)");
         }
 
         sb.AppendLine();
@@ -177,6 +184,27 @@ public static class ReportWriter
             }
         }
 
+        if (run.AllItemsSorted.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Task Results");
+            sb.AppendLine();
+            sb.AppendLine("| Pillar | Task | Status | Score | Checks | Duration | Think Tok |");
+            sb.AppendLine("| --- | --- | --- | ---: | ---: | ---: | ---: |");
+            foreach (var item in run.AllItemsSorted)
+            {
+                var scoreText = item.SkippedDueToContextLimit ? "—" : FmtPct(item.ScoreBps);
+                var checksText = item.TotalAssertions > 0
+                    ? $"{item.PassedAssertions}/{item.TotalAssertions}"
+                    : "—";
+                var thinkText = item.EstimatedThinkingTokens > 0
+                    ? item.EstimatedThinkingTokens.ToString("N0", inv)
+                    : "0";
+                var statusText = item.RequeryCount > 0 ? $"{item.Status} (↻{item.RequeryCount})" : item.Status;
+                sb.AppendLine($"| {PillarId.DisplayName(item.PillarId)} | `{item.ItemId}` | {statusText} | {scoreText} | {checksText} | {item.DurationMs.ToString("N0", inv)} ms | {thinkText} |");
+            }
+        }
+
         sb.AppendLine();
         sb.AppendLine("## Reasoning-Level Analytics");
         sb.AppendLine();
@@ -206,6 +234,17 @@ public static class ReportWriter
 
                 var share = analytics.ThinkingShareBpsByPillar.GetValueOrDefault(pid);
                 sb.AppendLine($"| {PillarId.DisplayName(pid)} | {meanTok.ToString("N0", inv)} | {FmtPct(share)} |");
+            }
+        }
+
+        if (run.RequeryAuditLog.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Task Re-Query / Retry Log");
+            sb.AppendLine();
+            foreach (var entry in run.RequeryAuditLog)
+            {
+                sb.AppendLine($"- {entry}");
             }
         }
 

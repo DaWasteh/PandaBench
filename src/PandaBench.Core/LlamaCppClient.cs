@@ -318,6 +318,7 @@ public sealed partial class LlamaCppClient : IDisposable
             firstAttempt.IncludeResponseFormat,
             firstAttempt.ThinkingMode,
             firstAttempt.IncludeReasoningBudget,
+            firstAttempt.StripMessageReasoning,
             stream: options.AbortOnLoop);
         return JsonSerializer.Serialize(request, JsonOptions);
     }
@@ -376,9 +377,10 @@ public sealed partial class LlamaCppClient : IDisposable
         var toolsProvided = options.Tools is { Count: > 0 };
 
         var errors = new List<string>();
-        var failedModesWithoutResponseFormat = new HashSet<(ThinkingWireMode Mode, bool IncludeBudget)>();
+        var failedModesWithoutResponseFormat = new HashSet<(ThinkingWireMode Mode, bool IncludeBudget, bool StripMessageReasoning)>();
         ChatCompletionResult? firstSuccessful = null;
-        var attempts = BuildAttempts(options);
+        var hasMessageReasoning = messages.Any(m => !string.IsNullOrWhiteSpace(m.ReasoningContent));
+        var attempts = BuildAttempts(options, hasMessageReasoning);
         var discardedCompletionTokens = 0;
         var discardedAttempts = 0;
 
@@ -386,7 +388,7 @@ public sealed partial class LlamaCppClient : IDisposable
         {
             var attempt = attempts[i];
             if (attempt.IncludeResponseFormat
-                && failedModesWithoutResponseFormat.Contains((attempt.ThinkingMode, attempt.IncludeReasoningBudget)))
+                && failedModesWithoutResponseFormat.Contains((attempt.ThinkingMode, attempt.IncludeReasoningBudget, attempt.StripMessageReasoning)))
             {
                 continue;
             }
@@ -406,6 +408,7 @@ public sealed partial class LlamaCppClient : IDisposable
                 attempt.IncludeResponseFormat,
                 attempt.ThinkingMode,
                 attempt.IncludeReasoningBudget,
+                attempt.StripMessageReasoning,
                 stream: useStreaming);
 
             var completion = useStreaming
@@ -434,7 +437,7 @@ public sealed partial class LlamaCppClient : IDisposable
                 errors.Add($"{attempt.Label}: {completion.Error}");
                 if (!attempt.IncludeResponseFormat)
                 {
-                    failedModesWithoutResponseFormat.Add((attempt.ThinkingMode, attempt.IncludeReasoningBudget));
+                    failedModesWithoutResponseFormat.Add((attempt.ThinkingMode, attempt.IncludeReasoningBudget, attempt.StripMessageReasoning));
                 }
 
                 if (completion.IsServerCrash)
@@ -493,15 +496,16 @@ public sealed partial class LlamaCppClient : IDisposable
         throw new InvalidOperationException($"Chat completion failed. Attempts: {string.Join(" | ", errors)}");
     }
 
-    private static IReadOnlyList<ChatRequestAttempt> BuildAttempts(LlamaRequestOptions options)
+    private static IReadOnlyList<ChatRequestAttempt> BuildAttempts(LlamaRequestOptions options, bool hasMessageReasoning = false)
     {
         var attempts = new List<ChatRequestAttempt>();
 
-        void Add(bool includeResponseFormat, ThinkingWireMode thinkingMode, bool includeReasoningBudget, bool explicitRetriedWithoutThinking)
+        void Add(bool includeResponseFormat, ThinkingWireMode thinkingMode, bool includeReasoningBudget, bool explicitRetriedWithoutThinking, bool stripMessageReasoning = false)
         {
             if (attempts.Any(a => a.IncludeResponseFormat == includeResponseFormat
                                   && a.ThinkingMode == thinkingMode
-                                  && a.IncludeReasoningBudget == includeReasoningBudget))
+                                  && a.IncludeReasoningBudget == includeReasoningBudget
+                                  && a.StripMessageReasoning == stripMessageReasoning))
             {
                 return;
             }
@@ -514,7 +518,8 @@ public sealed partial class LlamaCppClient : IDisposable
                 thinkingMode,
                 includeReasoningBudget,
                 RetriedWithoutResponseFormat: !includeResponseFormat && anyEarlierUsedResponseFormat,
-                RetriedWithoutThinkingControl: explicitRetriedWithoutThinking && anyEarlierUsedThinkingControl));
+                RetriedWithoutThinkingControl: explicitRetriedWithoutThinking && anyEarlierUsedThinkingControl,
+                StripMessageReasoning: stripMessageReasoning));
         }
 
         var normalizedEffort = options.DisableThinking ? "off" : ReasoningLevel.Normalize(options.ReasoningEffort);
@@ -546,11 +551,16 @@ public sealed partial class LlamaCppClient : IDisposable
 
         foreach (var (mode, includeBudget, retried) in thinkingStages)
         {
-            Add(includeResponseFormat: false, mode, includeBudget, retried);
+            Add(includeResponseFormat: false, mode, includeBudget, retried, stripMessageReasoning: false);
             if (includeResponseFormatStages)
             {
-                Add(includeResponseFormat: true, mode, includeBudget, retried);
+                Add(includeResponseFormat: true, mode, includeBudget, retried, stripMessageReasoning: false);
             }
+        }
+
+        if (hasMessageReasoning)
+        {
+            Add(includeResponseFormat: false, ThinkingWireMode.None, includeReasoningBudget: false, explicitRetriedWithoutThinking: true, stripMessageReasoning: true);
         }
 
         return attempts;
@@ -563,6 +573,7 @@ public sealed partial class LlamaCppClient : IDisposable
         bool includeResponseFormat,
         ThinkingWireMode thinkingMode,
         bool includeReasoningBudget,
+        bool stripMessageReasoning,
         bool stream)
     {
         var wireMessages = new List<Dictionary<string, object?>>(messages.Count);
@@ -582,6 +593,11 @@ public sealed partial class LlamaCppClient : IDisposable
                 item["content"] = string.Empty;
             }
 
+            if (!stripMessageReasoning && !string.IsNullOrWhiteSpace(msg.ReasoningContent))
+            {
+                item["reasoning_content"] = msg.ReasoningContent;
+            }
+
             if (msg.ToolCalls is { Count: > 0 })
             {
                 item["tool_calls"] = msg.ToolCalls.Select(tc => new
@@ -591,7 +607,7 @@ public sealed partial class LlamaCppClient : IDisposable
                     function = new
                     {
                         name = tc.Function.Name,
-                        arguments = tc.Function.Arguments
+                        arguments = string.IsNullOrWhiteSpace(tc.Function.Arguments) ? "{}" : tc.Function.Arguments
                     }
                 }).ToList();
             }
@@ -2498,7 +2514,8 @@ public sealed partial class LlamaCppClient : IDisposable
         ThinkingWireMode ThinkingMode,
         bool IncludeReasoningBudget,
         bool RetriedWithoutResponseFormat,
-        bool RetriedWithoutThinkingControl)
+        bool RetriedWithoutThinkingControl,
+        bool StripMessageReasoning = false)
     {
         public string Label
         {
@@ -2512,7 +2529,9 @@ public sealed partial class LlamaCppClient : IDisposable
                     ThinkingWireMode.EffortOnly => "with reasoning_effort only",
                     _ => IncludeReasoningBudget ? "with reasoning_budget only" : "without thinking control"
                 };
-                return $"{responseFormat}, {thinking}";
+                return StripMessageReasoning
+                    ? $"{responseFormat}, {thinking}, without history reasoning_content"
+                    : $"{responseFormat}, {thinking}";
             }
         }
     }

@@ -25,6 +25,8 @@ public sealed record ArchivedItemScore
     public bool TruncatedInThinking { get; init; }
     public double? GenTokPerSec { get; init; }
     public double? PrefillTokPerSec { get; init; }
+    public int RequeryCount { get; init; }
+    public string? RequeryNote { get; init; }
 }
 
 public sealed record PillarScoreSnapshot
@@ -91,6 +93,9 @@ public sealed record ArchivedRunRecord
     public string RunDirectory { get; init; } = string.Empty;
     public string CampaignId { get; init; } = string.Empty;
     public string CampaignItemLabel { get; init; } = string.Empty;
+    public int RequeriedTaskCount { get; init; }
+    public int TotalRequeryCount { get; init; }
+    public IReadOnlyList<string> RequeryAuditLog { get; init; } = Array.Empty<string>();
     public List<ArchivedItemScore> Items { get; init; } = [];
 
     public SuiteRecord ToSuiteRecord()
@@ -148,7 +153,9 @@ public static class ArchiveStore
                 ThinkingLoopDetected = item.ThinkingLoopDetected,
                 TruncatedInThinking = item.TruncatedInThinking,
                 GenTokPerSec = item.GenTokPerSec,
-                PrefillTokPerSec = item.PrefillTokPerSec
+                PrefillTokPerSec = item.PrefillTokPerSec,
+                RequeryCount = item.RequeryCount,
+                RequeryNote = item.RequeryNote
             })
             .ToList();
 
@@ -249,6 +256,14 @@ public static class ArchiveStore
             RunDirectory = run.RunDirectory,
             CampaignId = run.OptionsSnapshot.CampaignId,
             CampaignItemLabel = run.OptionsSnapshot.CampaignItemLabel,
+            RequeriedTaskCount = run.RequeriedTaskCount > 0 ? run.RequeriedTaskCount : compactItems.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = run.TotalRequeryCount > 0 ? run.TotalRequeryCount : compactItems.Sum(i => i.RequeryCount),
+            RequeryAuditLog = run.RequeryAuditLog.Count > 0
+                ? run.RequeryAuditLog.ToList()
+                : compactItems
+                    .Where(i => i.RequeryCount > 0 && !string.IsNullOrWhiteSpace(i.RequeryNote))
+                    .Select(i => $"{i.PillarId}/{i.ItemId}: {i.RequeryNote}")
+                    .ToList(),
             Items = compactItems
         };
     }
@@ -348,10 +363,117 @@ public static class ArchiveStore
             }
         }
 
+        if (paths.EnableRepositoryArchive
+            && !BenchmarkPathResolver.SamePath(paths.ArchiveRoot, paths.LegacyArchiveRoot)
+            && (string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot)
+                || !BenchmarkPathResolver.SamePath(paths.RepositoryArchiveRoot, paths.LegacyArchiveRoot))
+            && Directory.Exists(paths.LegacyArchiveRoot))
+        {
+            foreach (var rec in LoadFromDirectory(paths.LegacyArchiveRoot, warnings))
+            {
+                merged.TryAdd(rec.RecordId, rec);
+            }
+        }
+
         return merged.Values
             .OrderByDescending(r => r.CompletedAt)
             .ThenBy(r => r.RecordId, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// Non-destructively imports any missing archived runs and playable One-Shot artifacts
+    /// from the tracked Git repository archive (<c>&lt;AssetRoot&gt;/archive</c>) into the
+    /// shared per-user data pool (<c>%LOCALAPPDATA%/PandaBench</c>) so standalone EXE starts
+    /// from outside the checkout see the exact same benchmark dataset.
+    /// </summary>
+    public static int SyncRepositorySeedToUserPool(BenchmarkPathSet paths, List<string>? warnings = null)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        if (!paths.EnableRepositoryArchive
+            || string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot)
+            || !Directory.Exists(paths.RepositoryArchiveRoot)
+            || BenchmarkPathResolver.SamePath(paths.ArchiveRoot, paths.RepositoryArchiveRoot))
+        {
+            return 0;
+        }
+
+        var existingIds = LoadFromDirectory(paths.ArchiveRoot, warnings)
+            .Select(r => r.RecordId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var repoRecords = LoadFromDirectory(paths.RepositoryArchiveRoot, warnings);
+        var imported = 0;
+        foreach (var repoRec in repoRecords)
+        {
+            if (!existingIds.Contains(repoRec.RecordId))
+            {
+                try
+                {
+                    SaveRecord(repoRec, paths.ArchiveRoot);
+                    existingIds.Add(repoRec.RecordId);
+                    imported++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    warnings?.Add($"Could not seed repository archive record '{repoRec.RecordId}': {ex.Message}");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(repoRec.RunId))
+            {
+                TrySyncRepositoryOneShotArtifacts(paths.RepositoryArchiveRoot, paths.RunsRoot, repoRec.RunId, warnings);
+            }
+        }
+
+        return imported;
+    }
+
+    private static void TrySyncRepositoryOneShotArtifacts(
+        string repositoryArchiveRoot,
+        string userRunsRoot,
+        string runId,
+        List<string>? warnings)
+    {
+        var sourceOneShot = Path.Combine(repositoryArchiveRoot, "runs", runId, "oneshot");
+        if (!Directory.Exists(sourceOneShot))
+        {
+            sourceOneShot = Path.Combine(repositoryArchiveRoot, "Runs", runId, "oneshot");
+            if (!Directory.Exists(sourceOneShot))
+            {
+                return;
+            }
+        }
+
+        var targetOneShot = Path.Combine(userRunsRoot, runId, "oneshot");
+        if (Directory.Exists(targetOneShot))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(sourceOneShot, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(sourceOneShot, file);
+                var dest = Path.Combine(targetOneShot, rel);
+                var destDir = Path.GetDirectoryName(dest);
+                if (!string.IsNullOrWhiteSpace(destDir))
+                {
+                    Directory.CreateDirectory(destDir);
+                }
+
+                if (!File.Exists(dest))
+                {
+                    File.Copy(file, dest, overwrite: false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            warnings?.Add($"Could not sync One-Shot preview artifacts for '{runId}': {ex.Message}");
+        }
     }
 
     public static IReadOnlyList<ArchivedRunRecord> LoadFromDirectory(string archiveRoot, List<string>? warnings = null)

@@ -48,15 +48,23 @@ public sealed record ChatMessageInput
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Name { get; init; }
 
+    [JsonPropertyName("reasoning_content")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReasoningContent { get; init; }
+
     public static ChatMessageInput System(string content) => new() { Role = "system", Content = content };
 
     public static ChatMessageInput User(string content) => new() { Role = "user", Content = content };
 
-    public static ChatMessageInput Assistant(string? content, IReadOnlyList<ChatToolCall>? toolCalls = null) => new()
+    public static ChatMessageInput Assistant(
+        string? content,
+        IReadOnlyList<ChatToolCall>? toolCalls = null,
+        string? reasoningContent = null) => new()
     {
         Role = "assistant",
         Content = content,
-        ToolCalls = toolCalls is { Count: > 0 } ? toolCalls : null
+        ToolCalls = toolCalls is { Count: > 0 } ? toolCalls : null,
+        ReasoningContent = string.IsNullOrWhiteSpace(reasoningContent) ? null : reasoningContent
     };
 
     public static ChatMessageInput Tool(string toolCallId, string? name, string content) => new()

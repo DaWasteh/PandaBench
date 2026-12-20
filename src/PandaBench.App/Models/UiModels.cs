@@ -137,6 +137,17 @@ public sealed class LiveTaskRow
         var verif = !string.IsNullOrWhiteSpace(item.VerificationLog)
             ? CollapseOneLine(item.VerificationLog, 140)
             : (item.SkippedDueToContextLimit ? "Anti-OOM Kontext-Gate" : item.Status);
+        if (item.RequeryCount > 0)
+        {
+            var rqText = !string.IsNullOrWhiteSpace(item.RequeryNote) ? item.RequeryNote : $"Retry #{item.RequeryCount}";
+            verif = $"{rqText} · {verif}";
+        }
+
+        var statusDisp = FormatStatusBadge(item.Status);
+        if (item.RequeryCount > 0)
+        {
+            statusDisp = $"{statusDisp} · ↻{item.RequeryCount}";
+        }
 
         return new LiveTaskRow
         {
@@ -147,7 +158,7 @@ public sealed class LiveTaskRow
             Stage = stage,
             ReasoningLevel = effectiveReasoning,
             Status = item.Status,
-            StatusDisplay = FormatStatusBadge(item.Status),
+            StatusDisplay = statusDisp,
             StatusCategory = ClassifyStatus(item.Status),
             ScoreBps = item.ScoreBps,
             ScoreDisplay = item.SkippedDueToContextLimit ? "—" : FormatPct(item.ScoreBps),
@@ -164,10 +175,17 @@ public sealed class LiveTaskRow
     {
         var stage = BuildStageLabel(item.PillarId, item.Category, item.SubCategory, item.Tier);
         var flags = new List<string>();
+        if (item.RequeryCount > 0) flags.Add(!string.IsNullOrWhiteSpace(item.RequeryNote) ? item.RequeryNote : $"Retry #{item.RequeryCount}");
         if (item.SkippedDueToContextLimit) flags.Add("Kontext-Skip");
         if (item.ThinkingLoopDetected) flags.Add("Think-Loop");
         if (item.TruncatedInThinking) flags.Add("Truncated-in-Thinking");
         if (flags.Count == 0) flags.Add(item.Passed ? "Verifiziert bestanden" : item.Status);
+
+        var statusDisp = FormatStatusBadge(item.Status);
+        if (item.RequeryCount > 0)
+        {
+            statusDisp = $"{statusDisp} · ↻{item.RequeryCount}";
+        }
 
         return new LiveTaskRow
         {
@@ -178,7 +196,7 @@ public sealed class LiveTaskRow
             Stage = stage,
             ReasoningLevel = effectiveReasoning,
             Status = item.Status,
-            StatusDisplay = FormatStatusBadge(item.Status),
+            StatusDisplay = statusDisp,
             StatusCategory = ClassifyStatus(item.Status),
             ScoreBps = item.ScoreBps,
             ScoreDisplay = item.SkippedDueToContextLimit ? "—" : FormatPct(item.ScoreBps),
@@ -441,10 +459,19 @@ public sealed class LeaderboardRow
     {
         var inv = CultureInfo.InvariantCulture;
         var ctxDisp = $"{ServerRuntimeInfo.FormatContextSize(e.ServerContextSize)} / {ServerRuntimeInfo.FormatContextSize(e.ModelNativeContextSize)}";
+        var modelLabel = e.ModelFamily;
+        if (!e.RepresentativeRecord.IsComplete)
+        {
+            modelLabel = $"{modelLabel} [⏳ Live {e.RepresentativeRecord.Items.Count}]";
+        }
+        if (e.TotalRequeryCount > 0)
+        {
+            modelLabel = $"{modelLabel} (↻{e.TotalRequeryCount})";
+        }
         return new LeaderboardRow
         {
             Rank = e.Rank,
-            ModelFamily = e.ModelFamily,
+            ModelFamily = modelLabel,
             Quant = e.Quant,
             Backend = RuntimeKeys.DisplayBackend(e.Backend),
             KvCacheKey = e.KvCacheKey,
@@ -675,4 +702,6 @@ public sealed class OneShotStudioTaskItem
     public required IReadOnlyList<OneShotRubricRow> RubricRows { get; init; }
     public OneShotManualReview? ExistingReview { get; init; }
     public string? ErrorDetail { get; init; }
+    public int RequeryCount { get; init; }
+    public string? RequeryNote { get; init; }
 }

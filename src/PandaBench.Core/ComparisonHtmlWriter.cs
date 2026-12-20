@@ -90,6 +90,11 @@ public static partial class ComparisonHtmlWriter
 
     private static ComparisonScope ResolveDefaultScope(IReadOnlyList<ArchivedRunRecord> records)
     {
+        if (records.Any(r => !r.IsHistoricalImport && !r.IsComplete && (r.Items.Count > 0 || r.PillarScores.Count > 0)))
+        {
+            return ComparisonScope.AllRuns;
+        }
+
         if (records.Any(r => !r.IsHistoricalImport && r.IsOfficialComparable))
         {
             return ComparisonScope.OfficialComparableOnly;
@@ -789,6 +794,7 @@ public static partial class ComparisonHtmlWriter
         </div>
       </div>
       <div class="top-actions">
+        <label class="pill-badge" id="live-watch-pill" style="display:none;cursor:pointer;gap:6px;align-items:center"><span style="color:#22c55e">●</span><span>Live-Lauf</span><input type="checkbox" id="live-autorefresh-cb" style="margin:0" /><span>Auto-Update (10s)</span></label>
         <span class="pill-badge accent" id="oneshot-mode-badge" data-tip="oneshot_mode" style="cursor:pointer">One-Shot: Manuell bevorzugt ★</span>
         <span class="pill-badge" id="record-count-badge" data-tip="runs_count" style="cursor:pointer">0 Runs</span>
         <button type="button" class="btn btn-accent" id="open-glossary-btn">❓ Glossar</button>
@@ -1698,7 +1704,9 @@ public static partial class ComparisonHtmlWriter
         scoreBps: t[2] || 0,
         skippedDueToContextLimit: Boolean(t[3]),
         estimatedThinkingTokens: t[4] || 0,
-        status: t[5] || (t[2] >= 10000 ? 'Passed' : 'Evaluated')
+        status: t[5] || (t[2] >= 10000 ? 'Passed' : 'Evaluated'),
+        requeryCount: t[6] || 0,
+        requeryNote: t[7] || ''
       }));
       return r._hydratedItems;
     }
@@ -2031,6 +2039,8 @@ public static partial class ComparisonHtmlWriter
           osAutoBps: (rep.oneShotDiagnostics && rep.oneShotDiagnostics.pillarScoreBps) || ((rep.pillarScores && rep.pillarScores.oneshot_repo) ? rep.pillarScores.oneshot_repo.scoreBps : 0),
           hasBidi: src.some(r => Boolean((r.pillarScores && r.pillarScores.bidi_perturb) || r.bidiPerturbDiagnostics)),
           bidi: pScore('bidi_perturb'),
+          totalRequeryCount: src.reduce((s, r) => s + (r.totalRequeryCount || 0), 0),
+          requeryAuditLog: uniq(src.flatMap(r => r.requeryAuditLog || [])),
           tiers, tierInfo, effCtxK, meanThink, shareBps, meanGen
         });
       }
@@ -2406,12 +2416,19 @@ public static partial class ComparisonHtmlWriter
         const wilTip = ` data-tip-custom="${esc(`<strong>Wilson 95% Vertrauensbereich: ${fmtPct1(e.wilLo)}–${fmtPct1(e.wilHi)}</strong><br/><b>Breite:</b> ±${(wilSpan / 2).toFixed(1)} pp (${wilSpan <= 12 ? 'relativ genau — viele Tasks gelaufen' : 'breites Band — kleinere Unterschiede sind noch Messrauschen'}).<br/>Mit 95% Sicherheit liegt die echte Bestehensquote in diesem Bereich.`)}"`;
         const gapPp = Math.max(0, (e.compArith - e.compHarm) / 100);
         const harmTip = ` data-tip-custom="${esc(`<strong>Harmonic Composite: ${fmtPct(e.compHarm)}</strong><br/>Normaler Durchschnitt (Arith.): ${fmtPct(e.compArith)} (Abstand: −${gapPp.toFixed(1)} pp).<br/><b>Einordnung:</b> ${gapPp < 2.5 ? 'Sehr ausgeglichen über alle 5 Disziplinen.' : (gapPp < 7 ? 'Eine schwächere Säule zieht den Gesamtscore etwas herunter.' : 'Deutliche Schwachstelle in mindestens einer Säule — siehe Radar-Chart!')} <br/><b>Rauschen:</b> Abstände unter 2 pp zu anderen Modellen sind praktisch Gleichstand.`)}"`;
+        const liveDoneCount = !e.rep.isComplete ? getRunItems(e.rep).length : 0;
+        const liveBadge = !e.rep.isComplete
+          ? `<span class="badge badge-warn mono" style="margin-left:6px;cursor:help" data-tip-custom="${esc(`<strong>Laufender Benchmark (Live-Checkpoint)</strong><br/>Bisher gespeicherte Einzeltasks: ${liveDoneCount}.<br/>Werte aktualisieren sich nach jedem fertigen Task automatisch.`)}">⏳ Live (${liveDoneCount})</span>`
+          : '';
+        const retryBadge = e.totalRequeryCount > 0
+          ? `<span class="badge badge-warn mono" style="margin-left:6px;cursor:help" data-tip-custom="${esc(`<strong>Gezählte Task-Wiederholungen (↻${e.totalRequeryCount})</strong><br/>Bereits regulär ausgewertete Einzeltests wurden nachträglich erneut abgefragt:<br/>` + (e.requeryAuditLog && e.requeryAuditLog.length ? e.requeryAuditLog.map(x => '• ' + x).join('<br/>') : `${e.totalRequeryCount} Retry/Retries`))}">↻${e.totalRequeryCount}</span>`
+          : '';
         return `
           <tr class="${isPinned ? 'is-pinned' : ''}${isHidden ? ' is-chart-hidden' : ''}">
             <td class="col-vis"><button type="button" class="vis-row-btn ${isHidden ? 'is-off' : 'is-on'}" data-vis-row="${esc(e.groupKey)}" title="${isHidden ? 'In Grafiken einblenden' : 'Aus Grafiken ausblenden'}">👁</button></td>
             <td class="col-pin"><button type="button" class="pin-row-btn ${isPinned ? 'pinned' : ''}" data-pin-key="${esc(e.groupKey)}" title="${isPinned ? 'Aus Fokus-Vergleich lösen' : 'Für Grafiken anpinnen'}">📌</button></td>
             <td class="col-rank num mono"><strong>#${e.rank}</strong></td>
-            <td class="col-model"><span class="legend-dot" style="background:${e.color};margin-right:6px;vertical-align:middle"></span><strong>${esc(e.modelFamily)}</strong></td>
+            <td class="col-model"><span class="legend-dot" style="background:${e.color};margin-right:6px;vertical-align:middle"></span><strong>${esc(e.modelFamily)}</strong>${liveBadge}${retryBadge}</td>
             <td><span class="badge">${esc(e.quant)}</span></td>
             <td>${esc(e.backend)}</td>
             <td><span class="badge">${esc(e.kvCacheKey)}</span></td>
@@ -4119,19 +4136,25 @@ public static partial class ComparisonHtmlWriter
 
         const draftFormId = `draft-${cat.id}`;
         const v0 = rev ? rev.visualDesignScore10 : 8, f0 = rev ? rev.functionalityScore10 : 8, c0 = rev ? rev.creativityScore10 : 8, p0 = rev ? rev.promptFidelityScore10 : 8;
+        const itemRequeryCount = (item && item.requeryCount) || 0;
+        const itemRequeryNote = (item && item.requeryNote) || '';
+        const requeryBlock = itemRequeryCount > 0
+          ? `<div style="font-size:0.74rem;padding:6px 8px;border-radius:6px;border:1px solid var(--amber);background:rgba(245,158,11,0.10);color:var(--text)"><strong>↻ Wiederholt abgefragt (Retry #${itemRequeryCount})</strong>${itemRequeryNote ? `<div style="margin-top:2px;color:var(--text-muted)">${esc(itemRequeryNote)}</div>` : ''}</div>`
+          : '';
 
         return `
           <article class="os-card">
             <div class="os-preview">
               ${previewHtml}
               <span class="os-type-chip">${esc(cat.id)} · ${esc(cat.artifactType)}</span>
-              <span class="os-score-chip mono" data-tip="oneshot" style="cursor:help">${hasExecuted ? `Auto ${fmtPct1(autoBps)}` : 'Nicht abgefragt'}</span>
+              <span class="os-score-chip mono" data-tip="oneshot" style="cursor:help">${hasExecuted ? `Auto ${fmtPct1(autoBps)}${itemRequeryCount > 0 ? ` · ↻${itemRequeryCount}` : ''}` : 'Nicht abgefragt'}</span>
             </div>
             <div class="os-body">
               <div>
                 <h3 class="os-title">${esc(cat.title)}</h3>
                 <p class="os-desc">${esc(cat.summary)}</p>
               </div>
+              ${requeryBlock}
               <div class="os-checks">${checkRows}</div>
               ${manualBlock}
               <details style="font-size:0.76rem">
@@ -5300,8 +5323,84 @@ public static partial class ComparisonHtmlWriter
       elThemeBtn.textContent = next === 'light' ? 'Theme: Hell' : 'Theme: Dunkel';
     });
 
+    const LIVE_UI_STORAGE_KEY = 'pandabench_live_ui_v1';
+    const hasIncompleteRun = (DATA.records || []).some(r => !r.isComplete);
+    const elLivePill = document.getElementById('live-watch-pill');
+    const elLiveCb = document.getElementById('live-autorefresh-cb');
+    let liveAutoRefreshTimer = null;
+    let savedLiveScrollY = null;
+
+    function saveLiveUiState() {
+      try {
+        sessionStorage.setItem(LIVE_UI_STORAGE_KEY, JSON.stringify({
+          activeTab: state.activeTab,
+          scope: state.scope,
+          groupBy: state.groupBy,
+          aggregate: state.aggregate,
+          oneShotMode: state.oneShotMode,
+          search: state.search,
+          oneShotRunId: state.oneShotRunId,
+          scrollY: window.scrollY || 0,
+          autoRefresh: elLiveCb ? Boolean(elLiveCb.checked) : true
+        }));
+      } catch {}
+    }
+
+    let restoredAutoRefresh = true;
+    try {
+      const rawUi = sessionStorage.getItem(LIVE_UI_STORAGE_KEY);
+      if (rawUi) {
+        const parsedUi = JSON.parse(rawUi);
+        if (parsedUi && typeof parsedUi === 'object') {
+          if (parsedUi.activeTab) state.activeTab = parsedUi.activeTab;
+          if (parsedUi.scope) { state.scope = parsedUi.scope; elScope.value = parsedUi.scope; }
+          if (parsedUi.groupBy) { state.groupBy = parsedUi.groupBy; elGroup.value = parsedUi.groupBy; }
+          if (parsedUi.aggregate) { state.aggregate = parsedUi.aggregate; elAgg.value = parsedUi.aggregate; }
+          if (parsedUi.oneShotMode) { state.oneShotMode = parsedUi.oneShotMode; elOsMode.value = parsedUi.oneShotMode; }
+          if (typeof parsedUi.search === 'string') { state.search = parsedUi.search; elSearch.value = parsedUi.search; }
+          if (parsedUi.oneShotRunId) state.oneShotRunId = parsedUi.oneShotRunId;
+          if (typeof parsedUi.scrollY === 'number' && parsedUi.scrollY > 0) savedLiveScrollY = parsedUi.scrollY;
+          if (typeof parsedUi.autoRefresh === 'boolean') restoredAutoRefresh = parsedUi.autoRefresh;
+        }
+        if (!hasIncompleteRun) {
+          sessionStorage.removeItem(LIVE_UI_STORAGE_KEY);
+        }
+      }
+    } catch {}
+
+    function syncLiveAutoRefresh() {
+      if (liveAutoRefreshTimer) {
+        clearInterval(liveAutoRefreshTimer);
+        liveAutoRefreshTimer = null;
+      }
+      if (hasIncompleteRun && elLiveCb && elLiveCb.checked) {
+        liveAutoRefreshTimer = setInterval(() => {
+          saveLiveUiState();
+          window.location.reload();
+        }, 10000);
+      }
+    }
+
+    if (elLivePill && elLiveCb) {
+      if (hasIncompleteRun) {
+        elLivePill.style.display = 'inline-flex';
+        elLiveCb.checked = restoredAutoRefresh;
+        elLiveCb.addEventListener('change', () => {
+          saveLiveUiState();
+          syncLiveAutoRefresh();
+        });
+        syncLiveAutoRefresh();
+      } else {
+        elLivePill.style.display = 'none';
+        elLiveCb.checked = false;
+      }
+    }
+
     setActiveTab(state.activeTab);
     render();
+    if (savedLiveScrollY !== null) {
+      requestAnimationFrame(() => window.scrollTo({ top: savedLiveScrollY, behavior: 'instant' }));
+    }
   })();
   </script>
 </body>
@@ -5377,7 +5476,11 @@ public static partial class ComparisonHtmlWriter
                         var pIdx = PillarIndexOf(it.PillarId);
                         object pKey = pIdx >= 0 ? pIdx : it.PillarId;
                         var skip = it.SkippedDueToContextLimit ? 1 : 0;
-                        if (pIdx == 3 && !string.IsNullOrWhiteSpace(it.Status))
+                        if (it.RequeryCount > 0)
+                        {
+                            packed.Add([pKey, it.ItemId, it.ScoreBps, skip, it.EstimatedThinkingTokens, it.Status ?? string.Empty, it.RequeryCount, it.RequeryNote ?? string.Empty]);
+                        }
+                        else if (pIdx == 3 && !string.IsNullOrWhiteSpace(it.Status))
                         {
                             packed.Add([pKey, it.ItemId, it.ScoreBps, skip, it.EstimatedThinkingTokens, it.Status]);
                         }

@@ -63,6 +63,8 @@ public sealed record GroupedLeaderboardEntry
     public double? MeanGenTokPerSec { get; init; }
     public double? MeanPrefillTokPerSec { get; init; }
     public long TotalDurationMs { get; init; }
+    public int TotalRequeryCount { get; init; }
+    public IReadOnlyList<string> RequeryAuditLog { get; init; } = Array.Empty<string>();
 }
 
 public sealed record PillarComparisonEntry
@@ -350,7 +352,13 @@ public static class ComparisonReport
                 CompositeBpsPer1kThinkingTokens = bpsPer1k,
                 MeanGenTokPerSec = genVals.Count > 0 ? Math.Round(AggregateDouble(genVals, aggregateMode), 2) : null,
                 MeanPrefillTokPerSec = prefillVals.Count > 0 ? Math.Round(AggregateDouble(prefillVals, aggregateMode), 2) : null,
-                TotalDurationMs = AggregateLong(sourceRuns.Select(r => r.TotalDurationMs).ToList(), aggregateMode)
+                TotalDurationMs = AggregateLong(sourceRuns.Select(r => r.TotalDurationMs).ToList(), aggregateMode),
+                TotalRequeryCount = sourceRuns.Sum(r => r.TotalRequeryCount),
+                RequeryAuditLog = sourceRuns
+                    .SelectMany(r => r.RequeryAuditLog ?? Array.Empty<string>())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList()
             });
         }
 

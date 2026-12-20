@@ -130,6 +130,78 @@ public static class BenchmarkRunner
 
         var abortedManually = false;
         var stopSentinelPath = Path.Combine(runDirectory, ".stop_after_pillar");
+        var inProgressItemsByPillar = new Dictionary<string, List<PillarItemResult>>(StringComparer.OrdinalIgnoreCase);
+
+        void OnTaskCompleted(PillarItemResult item)
+        {
+            if (!inProgressItemsByPillar.TryGetValue(item.PillarId, out var list))
+            {
+                list = [];
+                inProgressItemsByPillar[item.PillarId] = list;
+            }
+
+            UpsertItemById(list, item);
+
+            var snapshotPillars = new Dictionary<string, PillarSummaryResult>(pillars, StringComparer.OrdinalIgnoreCase);
+            var snapshotRulerDiag = rulerDiagnostics;
+            var snapshotOneShotDiag = oneShotDiagnostics;
+
+            if (string.Equals(item.PillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase))
+            {
+                var rulerPartial = RulerEvaluator.BuildSummaryAndDiagnostics(
+                    suite.RulerCtx,
+                    list,
+                    crashWrapper?.LatestUpdatedRuntime is { } latestRulerRt
+                        ? ApplyRuntimeFallbacks(latestRulerRt, options)
+                        : runtime,
+                    durationMs: list.Sum(i => i.DurationMs));
+                snapshotPillars[PillarId.RulerCtx] = rulerPartial.Summary;
+                snapshotRulerDiag = rulerPartial.Diagnostics;
+            }
+            else
+            {
+                snapshotPillars[item.PillarId] = BuildPartialPillarSummary(item.PillarId, list);
+                if (string.Equals(item.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+                {
+                    snapshotOneShotDiag = BuildPartialOneShotDiagnostics(suite.OneShotRepo, list, runDirectory, oneShotDiagnostics);
+                }
+            }
+
+            var checkpointRuntime = crashWrapper?.LatestUpdatedRuntime is { } latestRt
+                ? ApplyRuntimeFallbacks(latestRt, options)
+                : runtime;
+            var taskCheckpoint = BuildBenchmarkRunResult(
+                recordId,
+                runId,
+                suite.ManifestSha256,
+                startedAt,
+                DateTimeOffset.UtcNow,
+                options,
+                modelIdentity,
+                checkpointRuntime,
+                effectiveReasoning,
+                snapshotPillars,
+                expectedCounts,
+                enabledPillars,
+                codeDiagnostics,
+                snapshotRulerDiag,
+                bfclDiagnostics,
+                snapshotOneShotDiag,
+                bidiPerturbDiagnostics,
+                runDirectory,
+                runNotes.ToList(),
+                crashWrapper?.CrashCount ?? 0,
+                crashWrapper?.RetriesUsed ?? 0,
+                isFinal: false,
+                abortedManually: false,
+                cancellationRequested: false);
+            ReportWriter.WriteRunArtifacts(taskCheckpoint, runDirectory);
+            ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(taskCheckpoint), archiveRoot);
+            TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
+
+            itemCompleted?.Invoke(item);
+        }
+
         foreach (var pillarId in enabledPillars)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -161,7 +233,7 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted).ConfigureAwait(false);
+                                OnTaskCompleted).ConfigureAwait(false);
                             pillars[PillarId.CodeHybrid] = res.Summary;
                             codeDiagnostics = res.Diagnostics;
                             break;
@@ -178,7 +250,7 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted).ConfigureAwait(false);
+                                OnTaskCompleted).ConfigureAwait(false);
                             pillars[PillarId.RulerCtx] = res.Summary;
                             rulerDiagnostics = res.Diagnostics;
                             break;
@@ -194,7 +266,7 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted).ConfigureAwait(false);
+                                OnTaskCompleted).ConfigureAwait(false);
                             pillars[PillarId.BfclTools] = res.Summary;
                             bfclDiagnostics = res.Diagnostics;
                             break;
@@ -211,7 +283,7 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted,
+                                OnTaskCompleted,
                                 outputRunDirectory: runDirectory).ConfigureAwait(false);
                             pillars[PillarId.OneShotRepo] = res.Summary;
                             oneShotDiagnostics = res.Diagnostics;
@@ -228,7 +300,7 @@ public static class BenchmarkRunner
                                 streamProgress,
                                 cancellationToken,
                                 manualAbortToken,
-                                itemCompleted).ConfigureAwait(false);
+                                OnTaskCompleted).ConfigureAwait(false);
                             pillars[PillarId.BidiPerturb] = res.Summary;
                             bidiPerturbDiagnostics = res.Diagnostics;
                             break;
@@ -267,6 +339,7 @@ public static class BenchmarkRunner
                         cancellationRequested: false);
                     ReportWriter.WriteRunArtifacts(checkpointResult, runDirectory);
                     ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointResult), archiveRoot);
+                    TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
                     progress?.Invoke($"Checkpoint saved after pillar '{pillarId}' ({pillars.Count}/{enabledPillars.Count} pillars).");
                 }
 
@@ -280,6 +353,31 @@ public static class BenchmarkRunner
             catch (OperationCanceledException) when (manualAbortToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 abortedManually = true;
+                if (!pillars.ContainsKey(pillarId)
+                    && inProgressItemsByPillar.TryGetValue(pillarId, out var partialItems)
+                    && partialItems.Count > 0)
+                {
+                    if (string.Equals(pillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var rulerPartial = RulerEvaluator.BuildSummaryAndDiagnostics(
+                            suite.RulerCtx,
+                            partialItems,
+                            crashWrapper?.LatestUpdatedRuntime is { } latestRulerRt
+                                ? ApplyRuntimeFallbacks(latestRulerRt, options)
+                                : runtime,
+                            durationMs: partialItems.Sum(i => i.DurationMs));
+                        pillars[PillarId.RulerCtx] = rulerPartial.Summary;
+                        rulerDiagnostics = rulerPartial.Diagnostics;
+                    }
+                    else
+                    {
+                        pillars[pillarId] = BuildPartialPillarSummary(pillarId, partialItems);
+                        if (string.Equals(pillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+                        {
+                            oneShotDiagnostics = BuildPartialOneShotDiagnostics(suite.OneShotRepo, partialItems, runDirectory, oneShotDiagnostics);
+                        }
+                    }
+                }
                 runNotes.Add($"Manually aborted during pillar '{pillarId}'.");
                 break;
             }
@@ -333,9 +431,11 @@ public static class BenchmarkRunner
         progress?.Invoke($"Archiving run to '{archiveRoot}'...");
         ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(runResult), archiveRoot);
 
-        var archiveRecords = !string.IsNullOrWhiteSpace(options.ArchiveDirectory)
-            ? ArchiveStore.LoadFromDirectory(archiveRoot)
-            : ArchiveStore.LoadAll(paths);
+        var useSharedPool = string.IsNullOrWhiteSpace(options.ArchiveDirectory)
+                            || BenchmarkPathResolver.SamePath(archiveRoot, paths.ArchiveRoot);
+        var archiveRecords = useSharedPool
+            ? ArchiveStore.LoadAll(paths)
+            : ArchiveStore.LoadFromDirectory(archiveRoot);
 
         ComparisonHtmlWriter.WriteReports(archiveRecords, archiveRoot);
         return runResult;
@@ -661,6 +761,38 @@ public static class BenchmarkRunner
         BfclDiagnosticsSummary? newBfclDiag = null;
         BidiPerturbDiagnosticsSummary? newBidiDiag = null;
 
+        var priorPillarItems = SnapshotPriorPillarItems(existingRunOnDisk, existingRecord, canonicalPillarId);
+        var priorAuditLog = SnapshotPriorRequeryAuditLog(existingRunOnDisk, existingRecord);
+        var augAuditEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var augCompletedItems = new List<PillarItemResult>();
+        void OnAugmentTaskCompleted(PillarItemResult item)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorPillarItems, evalRuntime, existingRecord, out var auditEntry);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                augAuditEntries[tracked.ItemId] = auditEntry;
+            }
+
+            UpsertItemById(augCompletedItems, tracked);
+            if (existingRunOnDisk is not null)
+            {
+                var checkpointLog = MergeAuditLog(priorAuditLog, augAuditEntries.Values);
+                PersistAugmentTaskCheckpoint(
+                    existingRunOnDisk,
+                    suite,
+                    canonicalPillarId,
+                    augCompletedItems,
+                    evalRuntime,
+                    existingRunOnDisk.RunDirectory,
+                    paths,
+                    paths.ArchiveRoot,
+                    endpointOptions.ArchiveDirectory,
+                    checkpointLog);
+            }
+
+            itemCompleted?.Invoke(tracked);
+        }
+
         switch (canonicalPillarId)
         {
             case PillarId.CodeHybrid:
@@ -676,7 +808,7 @@ public static class BenchmarkRunner
                         streamProgress,
                         cancellationToken,
                         manualAbortToken,
-                        itemCompleted).ConfigureAwait(false);
+                        OnAugmentTaskCompleted).ConfigureAwait(false);
                     evalSummary = res.Summary;
                     newCodeDiag = res.Diagnostics;
                     break;
@@ -693,7 +825,7 @@ public static class BenchmarkRunner
                         streamProgress,
                         cancellationToken,
                         manualAbortToken,
-                        itemCompleted).ConfigureAwait(false);
+                        OnAugmentTaskCompleted).ConfigureAwait(false);
                     evalSummary = res.Summary;
                     newRulerDiag = res.Diagnostics;
                     break;
@@ -709,7 +841,7 @@ public static class BenchmarkRunner
                         streamProgress,
                         cancellationToken,
                         manualAbortToken,
-                        itemCompleted).ConfigureAwait(false);
+                        OnAugmentTaskCompleted).ConfigureAwait(false);
                     evalSummary = res.Summary;
                     newBfclDiag = res.Diagnostics;
                     break;
@@ -725,7 +857,7 @@ public static class BenchmarkRunner
                         streamProgress,
                         cancellationToken,
                         manualAbortToken,
-                        itemCompleted).ConfigureAwait(false);
+                        OnAugmentTaskCompleted).ConfigureAwait(false);
                     evalSummary = res.Summary;
                     newBidiDiag = res.Diagnostics;
                     break;
@@ -737,6 +869,20 @@ public static class BenchmarkRunner
 
         cancellationToken.ThrowIfCancellationRequested();
         manualAbortToken.ThrowIfCancellationRequested();
+
+        var trackedEvalItems = new List<PillarItemResult>(evalSummary.Items.Count);
+        var finalAugAuditEntries = new List<string>();
+        foreach (var item in evalSummary.Items)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorPillarItems, evalRuntime, existingRecord, out var auditEntry);
+            trackedEvalItems.Add(tracked);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                finalAugAuditEntries.Add(auditEntry);
+            }
+        }
+        evalSummary = evalSummary with { Items = trackedEvalItems };
+        var mergedAuditLog = MergeAuditLog(priorAuditLog, finalAugAuditEntries);
 
         var expectedCounts = ComputeExpectedCounts(suite, augOptions);
         var expTotal = expectedCounts.GetValueOrDefault(canonicalPillarId, evalSummary.TotalItems);
@@ -832,6 +978,9 @@ public static class BenchmarkRunner
                 RunNotes = notes,
                 ServerCrashCount = existingRun.ServerCrashCount,
                 ServerCrashRetriesUsed = existingRun.ServerCrashRetriesUsed,
+                RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+                TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+                RequeryAuditLog = mergedAuditLog,
                 EffectiveReasoningLevel = existingRun.EffectiveReasoningLevel
             };
 
@@ -854,14 +1003,16 @@ public static class BenchmarkRunner
                 newBidiDiag,
                 evalRuntime,
                 expectedCounts,
-                suite.ManifestSha256);
+                suite.ManifestSha256,
+                mergedAuditLog);
         }
 
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
 
-        var archiveRecords = !string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-            ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot)
-            : ArchiveStore.LoadAll(paths);
+        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+            ? ArchiveStore.LoadAll(paths)
+            : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
         return updatedRecord;
     }
@@ -1002,6 +1153,35 @@ public static class BenchmarkRunner
             : BenchmarkDefaults.OfficialRequestTimeout;
         using var client = new LlamaCppClient(requestTimeout, augOptions.HttpMessageHandler, augOptions.ServerApiKey);
 
+        var priorRulerItems = SnapshotPriorPillarItems(existingRunOnDisk, existingRecord, PillarId.RulerCtx);
+        var priorRulerAuditLog = SnapshotPriorRequeryAuditLog(existingRunOnDisk, existingRecord);
+        var liveRulerAuditEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var liveRulerItems = existingRunOnDisk.Pillars.TryGetValue(PillarId.RulerCtx, out var initRuler)
+            ? initRuler.Items.ToList()
+            : [];
+        void OnSkippedRulerTaskCompleted(PillarItemResult item)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorRulerItems, evalRuntime, existingRecord, out var auditEntry);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                liveRulerAuditEntries[tracked.ItemId] = auditEntry;
+            }
+
+            UpsertItemById(liveRulerItems, tracked);
+            PersistAugmentTaskCheckpoint(
+                existingRunOnDisk,
+                suite,
+                PillarId.RulerCtx,
+                liveRulerItems,
+                evalRuntime,
+                runDir,
+                paths,
+                paths.ArchiveRoot,
+                endpointOptions.ArchiveDirectory,
+                MergeAuditLog(priorRulerAuditLog, liveRulerAuditEntries.Values));
+            itemCompleted?.Invoke(tracked);
+        }
+
         var evalResult = await RulerEvaluator.EvaluateAsync(
             suite.RulerCtx,
             augOptions,
@@ -1011,7 +1191,7 @@ public static class BenchmarkRunner
             streamProgress,
             cancellationToken,
             manualAbortToken,
-            itemCompleted,
+            OnSkippedRulerTaskCompleted,
             itemIdFilter: skippedIds).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -1032,10 +1212,17 @@ public static class BenchmarkRunner
                 mergedById[it.ItemId] = it;
             }
         }
+        var rulerFinalAuditEntries = new List<string>();
         foreach (var it in evalResult.Summary.Items)
         {
-            mergedById[it.ItemId] = it;
+            var tracked = ApplyRequeryProvenance(it, priorRulerItems, evalRuntime, existingRecord, out var auditEntry);
+            mergedById[tracked.ItemId] = tracked;
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                rulerFinalAuditEntries.Add(auditEntry);
+            }
         }
+        var mergedRulerAuditLog = MergeAuditLog(priorRulerAuditLog, rulerFinalAuditEntries);
 
         var mergedItems = mergedById.Values
             .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
@@ -1147,6 +1334,9 @@ public static class BenchmarkRunner
             RunNotes = notes,
             ServerCrashCount = existingRunOnDisk.ServerCrashCount,
             ServerCrashRetriesUsed = existingRunOnDisk.ServerCrashRetriesUsed,
+            RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+            RequeryAuditLog = mergedRulerAuditLog,
             EffectiveReasoningLevel = existingRunOnDisk.EffectiveReasoningLevel
         };
 
@@ -1160,9 +1350,10 @@ public static class BenchmarkRunner
         var updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
 
-        var archiveRecords = !string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-            ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot)
-            : ArchiveStore.LoadAll(paths);
+        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+            ? ArchiveStore.LoadAll(paths)
+            : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
         return updatedRecord;
     }
@@ -1224,6 +1415,79 @@ public static class BenchmarkRunner
             : BenchmarkDefaults.OfficialRequestTimeout;
         using var client = new LlamaCppClient(requestTimeout, augOptions.HttpMessageHandler, augOptions.ServerApiKey);
 
+        var evalRuntime = augOptions.PresetRuntime;
+        if (augOptions.ProbeRuntime)
+        {
+            try
+            {
+                using var probe = new ServerRuntimeProbe(handler: augOptions.HttpMessageHandler, apiKey: augOptions.ServerApiKey);
+                evalRuntime = await probe.ProbeAsync(
+                    augOptions.ServerUrl,
+                    augOptions.RuntimeOverride,
+                    augOptions.PresetRuntime,
+                    inspectLocalProcess: augOptions.HttpMessageHandler is null,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                evalRuntime ??= augOptions.PresetRuntime;
+            }
+        }
+
+        if (evalRuntime is not null)
+        {
+            evalRuntime = ApplyRuntimeFallbacks(evalRuntime, augOptions);
+        }
+
+        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
+        BenchmarkRunResult? liveOneShotBaseRun = null;
+        if (File.Exists(runResultJsonPath))
+        {
+            try
+            {
+                var baseJson = File.ReadAllText(runResultJsonPath, Encoding.UTF8);
+                liveOneShotBaseRun = JsonSerializer.Deserialize<BenchmarkRunResult>(baseJson, AugmentJsonOptions);
+            }
+            catch
+            {
+                liveOneShotBaseRun = null;
+            }
+        }
+
+        var priorOneShotItems = SnapshotPriorPillarItems(liveOneShotBaseRun, existingRecord, PillarId.OneShotRepo);
+        var priorOneShotAuditLog = SnapshotPriorRequeryAuditLog(liveOneShotBaseRun, existingRecord);
+        var liveOneShotAuditEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var liveOneShotItems = liveOneShotBaseRun?.Pillars.TryGetValue(PillarId.OneShotRepo, out var initOneShot) == true
+            ? initOneShot.Items.ToList()
+            : [];
+        void OnOneShotTaskCompleted(PillarItemResult item)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorOneShotItems, evalRuntime, existingRecord, out var auditEntry);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                liveOneShotAuditEntries[tracked.ItemId] = auditEntry;
+            }
+
+            UpsertItemById(liveOneShotItems, tracked);
+            if (liveOneShotBaseRun is not null)
+            {
+                PersistAugmentTaskCheckpoint(
+                    liveOneShotBaseRun,
+                    suite,
+                    PillarId.OneShotRepo,
+                    liveOneShotItems,
+                    evalRuntime,
+                    runDir,
+                    paths,
+                    paths.ArchiveRoot,
+                    endpointOptions.ArchiveDirectory,
+                    MergeAuditLog(priorOneShotAuditLog, liveOneShotAuditEntries.Values));
+            }
+
+            itemCompleted?.Invoke(tracked);
+        }
+
         var evalResult = await OneShotEvaluator.EvaluateAsync(
             suite.OneShotRepo,
             augOptions,
@@ -1233,19 +1497,32 @@ public static class BenchmarkRunner
             streamProgress,
             cancellationToken,
             manualAbortToken,
-            itemCompleted,
+            OnOneShotTaskCompleted,
             outputRunDirectory: runDir,
             taskIdFilter: targetTaskIds).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         manualAbortToken.ThrowIfCancellationRequested();
 
+        var trackedOneShotItems = new List<PillarItemResult>(evalResult.Summary.Items.Count);
+        var finalOneShotAuditEntries = new List<string>();
+        foreach (var it in evalResult.Summary.Items)
+        {
+            var tracked = ApplyRequeryProvenance(it, priorOneShotItems, evalRuntime, existingRecord, out var auditEntry);
+            trackedOneShotItems.Add(tracked);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                finalOneShotAuditEntries.Add(auditEntry);
+            }
+        }
+        evalResult = evalResult with { Summary = evalResult.Summary with { Items = trackedOneShotItems } };
+        var mergedOneShotAuditLog = MergeAuditLog(priorOneShotAuditLog, finalOneShotAuditEntries);
+
         var taskOrder = suite.OneShotRepo.Tasks
             .Select((t, idx) => (t.Id, idx))
             .ToDictionary(x => x.Id, x => x.idx, StringComparer.OrdinalIgnoreCase);
 
         var diskReviews = OneShotArtifactStore.LoadManualReviews(runDir);
-        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
         ArchivedRunRecord updatedRecord;
 
         if (File.Exists(runResultJsonPath))
@@ -1343,9 +1620,14 @@ public static class BenchmarkRunner
             }
 
             var notes = existingRun.RunNotes.ToList();
-            var osRtVer = !string.IsNullOrWhiteSpace(augOptions.PresetRuntime?.EngineVersion) ? augOptions.PresetRuntime.EngineVersion : null;
+            var osRtVer = !string.IsNullOrWhiteSpace(evalRuntime?.EngineVersion)
+                ? evalRuntime.EngineVersion
+                : (!string.IsNullOrWhiteSpace(evalRuntime?.AutoTunerRuntimeId) ? evalRuntime.AutoTunerRuntimeId : null);
+            var osRtBackend = !string.IsNullOrWhiteSpace(evalRuntime?.Backend) && evalRuntime.Backend != ServerRuntimeInfo.UnknownValue
+                ? evalRuntime.Backend
+                : existingRecord.Backend;
             var osRtDiff = osRtVer is not null && !string.Equals(osRtVer, existingRun.ServerMetadata.EngineVersion, StringComparison.OrdinalIgnoreCase)
-                ? $" on runtime '{osRtVer}' ({augOptions.PresetRuntime?.Backend ?? existingRecord.Backend})"
+                ? $" on runtime '{osRtVer}' ({osRtBackend})"
                 : string.Empty;
             notes.Add($"Augmented One-Shot tasks [{string.Join(",", targetTaskIds.OrderBy(x => x))}]{osRtDiff} on {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC (Score={pillarScoreBps} bps).");
 
@@ -1400,6 +1682,9 @@ public static class BenchmarkRunner
                 RunNotes = notes,
                 ServerCrashCount = existingRun.ServerCrashCount,
                 ServerCrashRetriesUsed = existingRun.ServerCrashRetriesUsed,
+                RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+                TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+                RequeryAuditLog = mergedOneShotAuditLog,
                 EffectiveReasoningLevel = existingRun.EffectiveReasoningLevel
             };
 
@@ -1410,13 +1695,14 @@ public static class BenchmarkRunner
         else
         {
             var osDirectExpectedCounts = ComputeExpectedCounts(suite, augOptions);
-            updatedRecord = BuildAugmentedOneShotArchiveRecordDirect(existingRecord, evalResult, suite.ManifestSha256, runDir, diskReviews, taskOrder, osDirectExpectedCounts);
+            updatedRecord = BuildAugmentedOneShotArchiveRecordDirect(existingRecord, evalResult, suite.ManifestSha256, runDir, diskReviews, taskOrder, osDirectExpectedCounts, mergedOneShotAuditLog);
         }
 
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
-        var archiveRecords = !string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-            ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot)
-            : ArchiveStore.LoadAll(paths);
+        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+            ? ArchiveStore.LoadAll(paths)
+            : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
         return updatedRecord;
     }
@@ -1428,7 +1714,8 @@ public static class BenchmarkRunner
         string runDir,
         Dictionary<string, OneShotManualReview> diskReviews,
         Dictionary<string, int> taskOrder,
-        IReadOnlyDictionary<string, int> expectedCounts)
+        IReadOnlyDictionary<string, int> expectedCounts,
+        List<string> requeryAuditLog)
     {
         var mergedItemsById = existing.Items
             .Where(i => string.Equals(i.PillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
@@ -1456,7 +1743,9 @@ public static class BenchmarkRunner
                 ThinkingLoopDetected = item.ThinkingLoopDetected,
                 TruncatedInThinking = item.TruncatedInThinking,
                 GenTokPerSec = item.GenTokPerSec,
-                PrefillTokPerSec = item.PrefillTokPerSec
+                PrefillTokPerSec = item.PrefillTokPerSec,
+                RequeryCount = item.RequeryCount,
+                RequeryNote = item.RequeryNote
             };
         }
 
@@ -1543,6 +1832,9 @@ public static class BenchmarkRunner
             CompositeWilsonUpperBps = cWHi,
             PillarScores = snapshots,
             OneShotDiagnostics = mergedDiag,
+            RequeriedTaskCount = allItems.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = allItems.Sum(i => i.RequeryCount),
+            RequeryAuditLog = requeryAuditLog,
             Items = allItems
         };
     }
@@ -1633,7 +1925,8 @@ public static class BenchmarkRunner
         BidiPerturbDiagnosticsSummary? newBidiDiag,
         ServerRuntimeInfo? evalRuntime,
         IReadOnlyDictionary<string, int> expectedCounts,
-        string manifestSha)
+        string manifestSha,
+        List<string> requeryAuditLog)
     {
         var snapshots = new Dictionary<string, PillarScoreSnapshot>(existing.PillarScores, StringComparer.OrdinalIgnoreCase)
         {
@@ -1682,7 +1975,9 @@ public static class BenchmarkRunner
             ThinkingLoopDetected = item.ThinkingLoopDetected,
             TruncatedInThinking = item.TruncatedInThinking,
             GenTokPerSec = item.GenTokPerSec,
-            PrefillTokPerSec = item.PrefillTokPerSec
+            PrefillTokPerSec = item.PrefillTokPerSec,
+            RequeryCount = item.RequeryCount,
+            RequeryNote = item.RequeryNote
         }));
 
         var executed = items.Where(i => !i.SkippedDueToContextLimit).ToList();
@@ -1787,6 +2082,9 @@ public static class BenchmarkRunner
             RunDirectory = existing.RunDirectory,
             CampaignId = existing.CampaignId,
             CampaignItemLabel = existing.CampaignItemLabel,
+            RequeriedTaskCount = items.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = items.Sum(i => i.RequeryCount),
+            RequeryAuditLog = requeryAuditLog,
             Items = items
         };
     }
@@ -2098,6 +2396,366 @@ public static class BenchmarkRunner
         };
     }
 
+    private static void UpsertItemById(List<PillarItemResult> items, PillarItemResult item)
+    {
+        var idx = items.FindIndex(x => string.Equals(x.ItemId, item.ItemId, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0)
+        {
+            items[idx] = item;
+        }
+        else
+        {
+            items.Add(item);
+        }
+    }
+
+    private static PillarSummaryResult BuildPartialPillarSummary(string pillarId, IReadOnlyList<PillarItemResult> items)
+    {
+        var executed = items.Where(i => !i.SkippedDueToContextLimit).ToList();
+        var skipped = items.Count - executed.Count;
+        var passed = executed.Count(i => i.Passed);
+        var scoreBps = executed.Count > 0
+            ? FixedPointStats.RoundDivToEven(executed.Sum(i => i.ScoreBps), executed.Count)
+            : 0L;
+        var (wilsonLo, wilsonHi) = FixedPointStats.Wilson95Bps(passed, executed.Count);
+
+        return new PillarSummaryResult
+        {
+            PillarId = pillarId,
+            DisplayName = PillarId.DisplayName(pillarId),
+            ScoreBps = scoreBps,
+            WilsonLowerBps = wilsonLo,
+            WilsonUpperBps = wilsonHi,
+            ExecutedItems = executed.Count,
+            PassedItems = passed,
+            SkippedItems = skipped,
+            TotalItems = items.Count,
+            DurationMs = items.Sum(i => i.DurationMs),
+            Items = items.ToList()
+        };
+    }
+
+    private static OneShotDiagnosticsSummary BuildPartialOneShotDiagnostics(
+        OneShotManifest manifest,
+        IReadOnlyList<PillarItemResult> items,
+        string? runDirectory,
+        OneShotDiagnosticsSummary? existing = null)
+    {
+        var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var artifacts = existing?.Artifacts is not null
+            ? new Dictionary<string, OneShotArtifactRecord>(existing.Artifacts, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, OneShotArtifactRecord>(StringComparer.OrdinalIgnoreCase);
+        var taskMap = manifest.Tasks.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            taskScores[item.ItemId] = item.ScoreBps;
+            if (!string.IsNullOrWhiteSpace(runDirectory)
+                && taskMap.TryGetValue(item.ItemId, out var taskSpec))
+            {
+                var taskFolder = OneShotArtifactStore.GetTaskFolderPath(runDirectory, taskSpec.Id, taskSpec.Slug);
+                if (Directory.Exists(taskFolder))
+                {
+                    var existingChecks = artifacts.TryGetValue(taskSpec.Id, out var prevArt) ? prevArt.RubricBreakdown : null;
+                    artifacts[taskSpec.Id] = OneShotArtifactStore.BuildArtifactRecord(taskSpec, runDirectory, taskFolder, existingChecks);
+                }
+            }
+        }
+
+        var pillarScore = items.Count > 0
+            ? FixedPointStats.RoundDivToEven(items.Sum(i => i.ScoreBps), items.Count)
+            : 0L;
+        var reviews = !string.IsNullOrWhiteSpace(runDirectory)
+            ? OneShotArtifactStore.LoadManualReviews(runDirectory)
+            : existing?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(StringComparer.OrdinalIgnoreCase);
+
+        return new OneShotDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScore,
+            CompiledCount = items.Count(i => i.Compiled),
+            NegativeConstraintViolationCount = items.Count(i => i.NegativeConstraintViolated),
+            CleanPassCount = items.Count(i => i.Passed),
+            TotalItems = items.Count,
+            TaskScoresBps = taskScores,
+            Artifacts = artifacts,
+            ManualReviews = reviews
+        }.WithRecalculatedScores();
+    }
+
+    private static void PersistAugmentTaskCheckpoint(
+        BenchmarkRunResult baseRun,
+        LoadedSuite suite,
+        string pillarId,
+        IReadOnlyList<PillarItemResult> pillarItems,
+        ServerRuntimeInfo? evalRuntime,
+        string? runDirectory,
+        BenchmarkPathSet paths,
+        string archiveRoot,
+        string? explicitArchiveDirectory,
+        IReadOnlyList<string>? requeryAuditLog = null)
+    {
+        if (pillarItems.Count == 0)
+        {
+            return;
+        }
+
+        var updatedPillars = new Dictionary<string, PillarSummaryResult>(baseRun.Pillars, StringComparer.OrdinalIgnoreCase);
+        var rulerDiag = baseRun.RulerDiagnostics;
+        var oneShotDiag = baseRun.OneShotDiagnostics;
+
+        if (string.Equals(pillarId, PillarId.RulerCtx, StringComparison.OrdinalIgnoreCase))
+        {
+            var rulerPartial = RulerEvaluator.BuildSummaryAndDiagnostics(
+                suite.RulerCtx,
+                pillarItems,
+                evalRuntime ?? baseRun.ServerMetadata,
+                durationMs: pillarItems.Sum(i => i.DurationMs));
+            updatedPillars[PillarId.RulerCtx] = rulerPartial.Summary;
+            rulerDiag = rulerPartial.Diagnostics;
+        }
+        else
+        {
+            updatedPillars[pillarId] = BuildPartialPillarSummary(pillarId, pillarItems);
+            if (string.Equals(pillarId, PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase))
+            {
+                oneShotDiag = BuildPartialOneShotDiagnostics(suite.OneShotRepo, pillarItems, runDirectory, baseRun.OneShotDiagnostics);
+            }
+        }
+
+        var compositeInputs = ResolveAugmentCompositeInputs(baseRun.SuiteProfile, updatedPillars);
+        var compositeArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+        var compositeHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+        var totalExec = updatedPillars.Values.Sum(p => p.ExecutedItems);
+        var totalPass = updatedPillars.Values.Sum(p => p.PassedItems);
+        var (wilsonLo, wilsonHi) = FixedPointStats.Wilson95Bps(totalPass, totalExec);
+
+        var sortedItems = new List<PillarItemResult>();
+        foreach (var pid in PillarId.All)
+        {
+            if (updatedPillars.TryGetValue(pid, out var pSum))
+            {
+                sortedItems.AddRange(pSum.Items);
+            }
+        }
+
+        var checkpointRun = new BenchmarkRunResult
+        {
+            RecordId = baseRun.RecordId,
+            RunId = baseRun.RunId,
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = baseRun.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = baseRun.SuiteProfile,
+            IsComplete = baseRun.IsComplete,
+            IsOfficialComparable = baseRun.IsOfficialComparable,
+            StartedAt = baseRun.StartedAt,
+            CompletedAt = DateTimeOffset.UtcNow,
+            ModelId = baseRun.ModelId,
+            ModelIdentity = baseRun.ModelIdentity,
+            ServerMetadata = baseRun.ServerMetadata,
+            Seed = baseRun.Seed,
+            OptionsSnapshot = baseRun.OptionsSnapshot,
+            Pillars = updatedPillars,
+            CompositeArithmeticBps = compositeArith,
+            CompositeHarmonicBps = compositeHarm,
+            CompositeWilsonLowerBps = wilsonLo,
+            CompositeWilsonUpperBps = wilsonHi,
+            RulerDiagnostics = rulerDiag,
+            CodeDiagnostics = baseRun.CodeDiagnostics,
+            BfclDiagnostics = baseRun.BfclDiagnostics,
+            OneShotDiagnostics = oneShotDiag,
+            BidiPerturbDiagnostics = baseRun.BidiPerturbDiagnostics,
+            AllItemsSorted = sortedItems,
+            RunDirectory = !string.IsNullOrWhiteSpace(runDirectory) ? runDirectory : baseRun.RunDirectory,
+            RunNotes = baseRun.RunNotes.ToList(),
+            ServerCrashCount = baseRun.ServerCrashCount,
+            ServerCrashRetriesUsed = baseRun.ServerCrashRetriesUsed,
+            RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+            RequeryAuditLog = requeryAuditLog is not null ? requeryAuditLog.ToList() : baseRun.RequeryAuditLog.ToList(),
+            EffectiveReasoningLevel = baseRun.EffectiveReasoningLevel
+        };
+
+        ReasoningAnalyticsCalculator.EnrichAndSummarize(checkpointRun);
+        if (!string.IsNullOrWhiteSpace(checkpointRun.RunDirectory) && Directory.Exists(checkpointRun.RunDirectory))
+        {
+            ReportWriter.WriteRunArtifacts(checkpointRun, checkpointRun.RunDirectory);
+        }
+
+        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointRun), archiveRoot);
+        TryWriteLiveComparisonReports(paths, archiveRoot, explicitArchiveDirectory);
+    }
+
+    private static void TryWriteLiveComparisonReports(
+        BenchmarkPathSet paths,
+        string archiveRoot,
+        string? explicitArchiveDirectory)
+    {
+        try
+        {
+            var useSharedPool = string.IsNullOrWhiteSpace(explicitArchiveDirectory)
+                                || BenchmarkPathResolver.SamePath(archiveRoot, paths.ArchiveRoot);
+            var records = useSharedPool
+                ? ArchiveStore.LoadAll(paths)
+                : ArchiveStore.LoadFromDirectory(archiveRoot);
+            ComparisonHtmlWriter.WriteReports(records, archiveRoot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort live HTML/CSV refresh; final completion write will retry cleanly.
+        }
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> only when a previous item result represents a genuinely
+    /// evaluated attempt (<c>Passed</c>, <c>Partial</c>, or <c>Failed</c>) — never missing items,
+    /// context-limit skips (<c>Skipped*</c>), or infrastructure/crash errors (<c>Error</c>).
+    /// </summary>
+    public static bool CountsAsPriorEvaluatedAttempt(string? status, bool skippedDueToContextLimit)
+    {
+        if (skippedDueToContextLimit || string.IsNullOrWhiteSpace(status))
+        {
+            return false;
+        }
+
+        var trimmed = status.Trim();
+        if (string.Equals(trimmed, "Error", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Skipped", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private sealed record PriorItemSnapshot(
+        string Status,
+        bool SkippedDueToContextLimit,
+        long ScoreBps,
+        int RequeryCount,
+        string? RequeryNote);
+
+    private static Dictionary<string, PriorItemSnapshot> SnapshotPriorPillarItems(
+        BenchmarkRunResult? runOnDisk,
+        ArchivedRunRecord existingRecord,
+        string pillarId)
+    {
+        var map = new Dictionary<string, PriorItemSnapshot>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var it in existingRecord.Items.Where(i => string.Equals(i.PillarId, pillarId, StringComparison.OrdinalIgnoreCase)))
+        {
+            map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote);
+        }
+
+        if (runOnDisk is not null && runOnDisk.Pillars.TryGetValue(pillarId, out var pillar))
+        {
+            foreach (var it in pillar.Items)
+            {
+                map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote);
+            }
+        }
+
+        return map;
+    }
+
+    private static List<string> SnapshotPriorRequeryAuditLog(
+        BenchmarkRunResult? runOnDisk,
+        ArchivedRunRecord existingRecord)
+    {
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        IEnumerable<string> source = runOnDisk?.RequeryAuditLog is { Count: > 0 }
+            ? runOnDisk.RequeryAuditLog
+            : (existingRecord.RequeryAuditLog ?? Array.Empty<string>());
+        foreach (var entry in source)
+        {
+            if (!string.IsNullOrWhiteSpace(entry) && seen.Add(entry))
+            {
+                list.Add(entry);
+            }
+        }
+        return list;
+    }
+
+    private static List<string> MergeAuditLog(IReadOnlyList<string> priorLog, IEnumerable<string> newEntries)
+    {
+        var merged = new List<string>(priorLog.Count + 4);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in priorLog)
+        {
+            if (!string.IsNullOrWhiteSpace(entry) && seen.Add(entry))
+            {
+                merged.Add(entry);
+            }
+        }
+        foreach (var entry in newEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry) && seen.Add(entry))
+            {
+                merged.Add(entry);
+            }
+        }
+        return merged;
+    }
+
+    private static PillarItemResult ApplyRequeryProvenance(
+        PillarItemResult newItem,
+        IReadOnlyDictionary<string, PriorItemSnapshot> priorItems,
+        ServerRuntimeInfo? evalRuntime,
+        ArchivedRunRecord baselineRecord,
+        out string? auditEntry)
+    {
+        auditEntry = null;
+        if (!priorItems.TryGetValue(newItem.ItemId, out var prior))
+        {
+            return newItem;
+        }
+
+        if (!CountsAsPriorEvaluatedAttempt(prior.Status, prior.SkippedDueToContextLimit))
+        {
+            return prior.RequeryCount > 0
+                ? newItem with { RequeryCount = prior.RequeryCount, RequeryNote = prior.RequeryNote }
+                : newItem;
+        }
+
+        if (!CountsAsPriorEvaluatedAttempt(newItem.Status, newItem.SkippedDueToContextLimit))
+        {
+            return prior.RequeryCount > 0
+                ? newItem with { RequeryCount = prior.RequeryCount, RequeryNote = prior.RequeryNote }
+                : newItem;
+        }
+
+        var inv = CultureInfo.InvariantCulture;
+        var nextCount = prior.RequeryCount + 1;
+        var rtLabel = !string.IsNullOrWhiteSpace(evalRuntime?.EngineVersion)
+            ? evalRuntime.EngineVersion!
+            : (!string.IsNullOrWhiteSpace(evalRuntime?.AutoTunerRuntimeId)
+                ? evalRuntime.AutoTunerRuntimeId!
+                : (!string.IsNullOrWhiteSpace(baselineRecord.EngineVersion) ? baselineRecord.EngineVersion! : "unknown"));
+        var rtBackend = !string.IsNullOrWhiteSpace(evalRuntime?.Backend)
+                        && !string.Equals(evalRuntime.Backend, ServerRuntimeInfo.UnknownValue, StringComparison.OrdinalIgnoreCase)
+            ? evalRuntime.Backend
+            : baselineRecord.Backend;
+
+        var prevPct = (prior.ScoreBps / 100.0).ToString("0.00", inv);
+        var newPct = (newItem.ScoreBps / 100.0).ToString("0.00", inv);
+        var note = $"Retry #{nextCount} am {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm} UTC auf {rtLabel} ({rtBackend}): vorher {prior.Status} ({prevPct}%) -> neu {newItem.Status} ({newPct}%)";
+        auditEntry = $"{newItem.PillarId}/{newItem.ItemId}: {note}";
+
+        var updatedMeta = new Dictionary<string, string>(newItem.Metadata, StringComparer.OrdinalIgnoreCase)
+        {
+            ["requery_count"] = nextCount.ToString(inv),
+            ["requery_note"] = note
+        };
+
+        return newItem with
+        {
+            RequeryCount = nextCount,
+            RequeryNote = note,
+            Metadata = updatedMeta
+        };
+    }
+
     private static List<string> ResolveEnabledPillars(BenchmarkOptions options)
     {
         switch (options.SuiteProfile)
@@ -2113,8 +2771,8 @@ public static class BenchmarkRunner
             case SuiteProfileKind.BidiPerturbOnly:
                 return [PillarId.BidiPerturb];
             default:
-                var set = new HashSet<string>(options.EnabledPillars ?? PillarId.All, StringComparer.OrdinalIgnoreCase);
-                return PillarId.All.Where(p => set.Contains(p)).ToList();
+                var set = new HashSet<string>(options.EnabledPillars ?? PillarId.ExecutionOrder, StringComparer.OrdinalIgnoreCase);
+                return PillarId.ExecutionOrder.Where(p => set.Contains(p)).ToList();
         }
     }
 

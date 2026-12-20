@@ -499,7 +499,8 @@ public static class BfclEvaluator
 
             conversation.Add(ChatMessageInput.Assistant(
                 string.IsNullOrEmpty(response.AssistantContent) ? null : response.AssistantContent,
-                response.ToolCalls));
+                response.ToolCalls,
+                string.IsNullOrWhiteSpace(turnThinking) ? null : turnThinking));
 
             foreach (var call in response.ToolCalls)
             {

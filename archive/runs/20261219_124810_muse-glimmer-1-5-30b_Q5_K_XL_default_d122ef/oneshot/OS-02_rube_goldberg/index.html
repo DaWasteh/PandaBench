@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kettenreaktions-Simulation – Rube-Goldberg-Maschine</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 22px 14px 30px;
+    background: linear-gradient(180deg, #eaf3f8 0%, #dfeaf2 100%);
+    font-family: Arial, Helvetica, sans-serif;
+    color: #16324a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    margin: 0 0 6px;
+    font-size: 28px;
+    letter-spacing: 0.3px;
+    text-align: center;
+  }
+  .sub {
+    margin: 0 0 16px;
+    max-width: 960px;
+    text-align: center;
+    color: #4a657d;
+    line-height: 1.45;
+  }
+  .canvas-wrap {
+    width: 960px;
+    max-width: 97vw;
+    border: 2px solid #2b3a4a;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 12px 30px rgba(20, 50, 80, 0.22);
+    background: #bfe8ff;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .controls {
+    margin-top: 14px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 11px 18px;
+    background: #e74c3c;
+    color: #fff;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(231,76,60,0.35);
+  }
+  button:hover { background: #c0392b; }
+  .hint { color: #4a657d; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Kettenreaktions-Simulation</h1>
+<p class="sub">Eine physikalische Rube-Goldberg-Maschine: Ball &rarr; Hebel &rarr; Würfel &rarr; Rampe &rarr; Schalter &rarr; Ventilator &rarr; Papierflieger. Jeder Schritt wird nur durch echte Kollisionen und Positionen ausgelöst – Schwerkraft, Drehung und Rutschen werden berechnet.</p>
+
+<div class="canvas-wrap">
+  <canvas id="simCanvas" width="960" height="620"></canvas>
+</div>
+
+<div class="controls">
+  <button id="resetBtn" type="button">↻ Von vorn beginnen</button>
+  <span class="hint">Nach Abschluss startet die Simulation automatisch von vorn.</span>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas = document.getElementById("simCanvas");
+  var ctx = canvas.getContext("2d");
+
+  var GROUND_Y = 560;
+  var GRAVITY = 1250;
+
+  var lever = {
+    pivot: { x: 160, y: 210 },
+    length: 300,
+    leftLength: 70,
+    thickness: 14,
+    angle: -0.32,
+    maxAngle: 0.42,
+    angularVelocity: 0,
+    unlocked: false
+  };
+
+  var ball = {
+    x: 320, y: 28, r: 18,
+    vx: 0, vy: 0,
+    onLever: false, s: 80, sVel: 0
+  };
+
+  var cube = {
+    size: 36,
+    x: 0, y: 0,
+    vx: 0, vy: 0,
+    rotation: lever.angle,
+    onLever: true, s: 245, slideVel: 0,
+    onRamp: false, rampDist: 0, rampVel: 0,
+    falling: false, onSwitch: false
+  };
+
+  var ramp = { x1: 390, y1: 375, x2: 640, y2: 495 };
+  ramp.dx = ramp.x2 - ramp.x1;
+  ramp.dy = ramp.y2 - ramp.y1;
+  ramp.length = Math.hypot(ramp.dx, ramp.dy);
+  ramp.dirX = ramp.dx / ramp.length;
+  ramp.dirY = ramp.dy / ramp.length;
+  ramp.angle = Math.atan2(ramp.dy, ramp.dx);
+  ramp.upX = ramp.dirY;
+  ramp.upY = -ramp.dirX;
+
+  var switchObj = { x: 695, y: 520, r: 40, pressed: false };
+
+  var fan = {
+    x: 775, y: 460,
+    angle: 0, speed: 0, maxSpeed: 22,
+    on: false, windRadius: 380, spawnAcc: 0
+  };
+
+  var plane = {
+    x: 820, y: GROUND_Y - 13,
+    vx: 0, vy: 0,
+    rotation: -0.35,
+    flying: false, onGround: true
+  };
+
+  var target = { x: 865, y: 205, r: 36 };
+
+  var state = {
+    phase: "BALL_FALLING",
+    completed: false,
+    resetTimer: 0
+  };
+
+  var windParticles = [];
+
+  function leverPoint(s) {
+    return {
+      x: lever.pivot.x + Math.cos(lever.angle) * s,
+      y: lever.pivot.y + Math.sin(lever.angle) * s
+    };
+  }
+
+  function leverUp() {
+    return { x: Math.sin(lever.angle), y: -Math.cos(lever.angle) };
+  }
+
+  function closestPointOnSegment(px, py, x1, y1, x2, y2) {
+    var dx = x2 - x1;
+    var dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = 0;
+    if (len2 > 0) {
+      t = ((px - x1) * dx + (py - y1) * dy) / len2;
+      if (t < 0) t = 0;
+      if (t > 1) t = 1;
+    }
+    var cx = x1 + t * dx;
+    var cy = y1 + t * dy;
+    return { x: cx, y: cy, t: t, dist: Math.hypot(px - cx, py - cy) };
+  }
+
+  function positionBallOnLever(dt) {
+    if (lever.angle > 0.08) {
+      ball.sVel += 140 * Math.sin(lever.angle) * dt;
+      if (ball.sVel > 38) ball.sVel = 38;
+    } else {
+      ball.sVel *= Math.max(0, 1 - 3 * dt);
+    }
+    ball.s += ball.sVel * dt;
+    var maxS = cube.onLever
+      ? cube.s - ball.r - cube.size / 2 - 2
+      : lever.length - ball.r;
+    if (ball.s > maxS) {
+      ball.s = maxS;
+      ball.sVel = 0;
+    }
+    var p = leverPoint(ball.s);
+    var up = leverUp();
+    var off = ball.r + lever.thickness / 2 - 1;
+    ball.x = p.x + up.x * off;
+    ball.y = p.y + up.y * off;
+  }
+
+  function positionCubeOnLever() {
+    var p = leverPoint(cube.s);
+    var up = leverUp();
+    var off = cube.size / 2 + lever.thickness / 2 - 2;
+    cube.x = p.x + up.x * off;
+    cube.y = p.y + up.y * off;
+    cube.rotation = lever.angle;
+  }
+
+  function triggerSwitch() {
+    if (switchObj.pressed) return;
+    switchObj.pressed = true;
+    fan.on = true;
+    cube.onSwitch = true;
+    cube.falling = false;
+    cube.onRamp = false;
+    cube.vx = 0;
+    cube.vy = 0;
+    cube.rotation = 0;
+    cube.x = switchObj.x;
+    cube.y = switchObj.y - switchObj.r - cube.size / 2 + 3;
+    state.phase = "SWITCH_ACTIVATED";
+  }
+
+  function resetSimulation() {
+    ball.x = 320; ball.y = 28; ball.vx = 0; ball.vy = 0;
+    ball.onLever = false; ball.s = 80; ball.sVel = 0;
+
+    lever.angle = -0.32;
+    lever.angularVelocity = 0;
+    lever.unlocked = false;
+
+    cube.onLever = true;
+    cube.s = 245; cube.slideVel = 0;
+    cube.onRamp = false; cube.rampDist = 0; cube.rampVel = 0;
+    cube.falling = false; cube.onSwitch = false;
+    cube.vx = 0; cube.vy = 0; cube.rotation = lever.angle;
+    positionCubeOnLever();
+
+    switchObj.pressed = false;
+
+    fan.on = false; fan.speed = 0; fan.angle = 0; fan.spawnAcc = 0;
+
+    plane.x = 820; plane.y = GROUND_Y - 13;
+    plane.vx = 0; plane.vy = 0;
+    plane.rotation = -0.35;
+    plane.flying = false; plane.onGround = true;
+
+    windParticles.length = 0;
+    state.phase = "BALL_FALLING";
+    state.completed = false;
+    state.resetTimer = 0;
+  }
+
+  function getStatusText() {
+    switch (state.phase) {
+      case "BALL_FALLING": return "Blauer Ball fällt auf den Hebel";
+      case "LEVER_ROTATING": return "Hebel dreht sich durch den Aufprall des Balls";
+      case "CUBE_SLIDING_LEVER": return "Gelber Würfel rutscht vom Hebel herunter";
+      case "CUBE_FALLING_TO_RAMP": return "Würfel fällt auf die grüne Rampe";
+      case "CUBE_SLIDING_RAMP": return "Würfel rutscht die Rampe hinunter";
+      case "CUBE_FALLING_TO_SWITCH": return "Würfel fällt auf den Schalter";
+      case "SWITCH_ACTIVATED": return "Schalter ausgelöst – Farbe wechselt zu Weiß";
+      case "FAN_RUNNING": return "Ventilator läuft – Luftstrom erzeugt";
+      case "PLANE_FLYING": return "Papierflieger fliegt über das Ziel";
+      case "COMPLETE":
+        return "Kettenreaktion abgeschlossen! Neustart in " + Math.max(0, 3 - state.resetTimer).toFixed(1) + " s";
+      default: return "Bereit";
+    }
+  }
+
+  function getStepIndex() {
+    switch (state.phase) {
+      case "BALL_FALLING": return 1;
+      case "LEVER_ROTATING": return 2;
+      case "CUBE_SLIDING_LEVER": return 3;
+      case "CUBE_FALLING_TO_RAMP": return 4;
+      case "CUBE_SLIDING_RAMP": return 4;
+      case "CUBE_FALLING_TO_SWITCH": return 5;
+      case "SWITCH_ACTIVATED": return 5;
+      case "FAN_RUNNING": return 6;
+      case "PLANE_FLYING": return 7;
+      case "COMPLETE": return 7;
+      default: return 1;
+    }
+  }
+
+  function updateBall(dt) {
+    if (ball.onLever) return;
+    ball.vy += GRAVITY * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    if (ball.y > GROUND_Y - ball.r) {
+      ball.y = GROUND_Y - ball.r;
+      ball.vy = 0;
+    }
+
+    var a = leverPoint(-lever.leftLength);
+    var b = leverPoint(lever.length);
+    var cp = closestPointOnSegment(ball.x, ball.y, a.x, a.y, b.x, b.y);
+    if (cp.dist < ball.r + lever.thickness / 2) {
+      var up = leverUp();
+      var above = (ball.x - cp.x) * up.x + (ball.y - cp.y) * up.y;
+      if (above > 0) {
+        var impactVy = ball.vy;
+        ball.onLever = true;
+        ball.s = -lever.leftLength + cp.t * (lever.length + lever.leftLength);
+        ball.vx = 0; ball.vy = 0; ball.sVel = 0;
+        if (!lever.unlocked) {
+          lever.unlocked = true;
+          lever.angularVelocity = Math.min(1.2, 0.45 + impactVy * 0.0011);
+          state.phase = "LEVER_ROTATING";
+        }
+      }
+    }
+  }
+
+  function updateLever(dt) {
+    if (lever.unlocked && lever.angle < lever.maxAngle) {
+      lever.angularVelocity += 2.6 * dt;
+      if (lever.angularVelocity > 1.35) lever.angularVelocity = 1.35;
+      lever.angle += lever.angularVelocity * dt;
+      if (lever.angle >= lever.maxAngle) {
+        lever.angle = lever.maxAngle;
+        lever.angularVelocity = 0;
+      }
+    } else if (lever.unlocked) {
+      lever.angularVelocity = 0;
+    }
+  }
+
+  function updateCube(dt) {
+    if (cube.onLever) {
+      if (lever.angle > 0.12) {
+        var accel = GRAVITY * Math.sin(lever.angle) - 150;
+        if (accel > 0) {
+          cube.slideVel += accel * dt;
+          if (cube.slideVel > 290) cube.slideVel = 290;
+        } else {
+          cube.slideVel = Math.max(0, cube.slideVel - 250 * dt);
+        }
+        cube.s += cube.slideVel * dt;
+        if (cube.slideVel > 12 && state.phase === "LEVER_ROTATING") {
+          state.phase = "CUBE_SLIDING_LEVER";
+        }
+      } else {
+        cube.slideVel = Math.max(0, cube.slideVel - 300 * dt);
+      }
+      positionCubeOnLever();
+      if (cube.s >= lever.length - 18) {
+        cube.onLever = false;
+        cube.falling = true;
+        cube.vx = Math.cos(lever.angle) * cube.slideVel + 25;
+        cube.vy = Math.sin(lever.angle) * cube.slideVel;
+        state.phase = "CUBE_FALLING_TO_RAMP";
+      }
+      return;
+    }
+
+    if (cube.onRamp) {
+      cube.rampVel += (GRAVITY * Math.sin(ramp.angle) - 110) * dt;
+      if (cube.rampVel > 470) cube.rampVel = 470;
+      cube.rampDist += cube.rampVel * dt;
+      cube.x = ramp.x1 + ramp.dirX * cube.rampDist + ramp.upX * (cube.size / 2 + 7);
+      cube.y = ramp.y1 + ramp.dirY * cube.rampDist + ramp.upY * (cube.size / 2 + 7);
+      cube.rotation = ramp.angle;
+      if (cube.rampDist >= ramp.length - 12) {
+        cube.onRamp = false;
+        cube.falling = true;
+        cube.vx = ramp.dirX * cube.rampVel;
+        cube.vy = ramp.dirY * cube.rampVel;
+        state.phase = "CUBE_FALLING_TO_SWITCH";
+      }
+      return;
+    }
+
+    if (cube.onSwitch) return;
+
+    if (cube.falling) {
+      cube.vy += GRAVITY * dt;
+      cube.x += cube.vx * dt;
+      cube.y += cube.vy * dt;
+      cube.rotation += 0.9 * dt;
+
+      if (state.phase === "CUBE_FALLING_TO_RAMP") {
+        var cp = closestPointOnSegment(cube.x, cube.y, ramp.x1, ramp.y1, ramp.x2, ramp.y2);
+        if (cp.dist < cube.size / 2 + 7) {
+          var above = (cube.x - cp.x) * ramp.upX + (cube.y - cp.y) * ramp.upY;
+          if (above > -5) {
+            cube.onRamp = true;
+            cube.falling = false;
+            cube.rampDist = cp.t * ramp.length;
+            cube.rampVel = Math.max(70, cube.vx * ramp.dirX + cube.vy * ramp.dirY);
+            cube.vx = 0; cube.vy = 0;
+            cube.rotation = ramp.angle;
+            cube.x = ramp.x1 + ramp.dirX * cube.rampDist + ramp.upX * (cube.size / 2 + 7);
+            cube.y = ramp.y1 + ramp.dirY * cube.rampDist + ramp.upY * (cube.size / 2 + 7);
+            state.phase = "CUBE_SLIDING_RAMP";
+            return;
+          }
+        }
+      }
+
+      var dSwitch = Math.hypot(cube.x - switchObj.x, cube.y - switchObj.y);
+      if (dSwitch < switchObj.r + cube.size / 2 - 2) {
+        triggerSwitch();
+        return;
+      }
+
+      if (cube.y > GROUND_Y - cube.size / 2) {
+        cube.y = GROUND_Y - cube.size / 2;
+        cube.falling = false;
+        cube.vy = 0; cube.vx = 0;
+      }
+    }
+  }
+
+  function spawnWindParticle() {
+    windParticles.push({
+      x: fan.x + (Math.random() - 0.5) * 18,
+      y: fan.y + (Math.random() - 0.5) * 18,
+      vx: 60 + Math.random() * 75,
+      vy: -330 - Math.random() * 150,
+      life: 0.7 + Math.random() * 0.6,
+      maxLife: 1.3,
+      size: 2 + Math.random() * 2.5
+    });
+  }
+
+  function updateFan(dt) {
+    if (fan.on) {
+      fan.speed = Math.min(fan.maxSpeed, fan.speed + 26 * dt);
+      fan.angle += fan.speed * dt;
+      fan.spawnAcc += dt * 55;
+      while (fan.spawnAcc >= 1) {
+        fan.spawnAcc -= 1;
+        spawnWindParticle();
+      }
+      if (fan.speed > 6 && state.phase === "SWITCH_ACTIVATED") {
+        state.phase = "FAN_RUNNING";
+      }
+    } else {
+      fan.speed = Math.max(0, fan.speed - 10 * dt);
+      fan.angle += fan.speed * dt;
+    }
+  }
+
+  function updateWindParticles(dt) {
+    for (var i = windParticles.length - 1; i >= 0; i--) {
+      var p = windParticles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) windParticles.splice(i, 1);
+    }
+  }
+
+  function updatePlane(dt) {
+    var dx = plane.x - fan.x;
+    var dy = plane.y - fan.y;
+    var dist = Math.hypot(dx, dy);
+
+    if (fan.on && dist < fan.windRadius && fan.speed > 3) {
+      var strength = Math.max(0.45, Math.min(1.1, 1.15 - dist / 420));
+      var windAx = 95 * strength;
+      var windAy = -680 * strength;
+      plane.vx += windAx * dt;
+      plane.vy += (windAy + 320) * dt;
+      plane.vx *= Math.exp(-1.15 * dt);
+      plane.vy *= Math.exp(-0.85 * dt);
+      plane.x += plane.vx * dt;
+      plane.y += plane.vy * dt;
+
+      if (plane.y < GROUND_Y - 14 && !plane.flying) {
+        plane.flying = true;
+        plane.onGround = false;
+        if (state.phase === "FAN_RUNNING" || state.phase === "SWITCH_ACTIVATED") {
+          state.phase = "PLANE_FLYING";
+        }
+      }
+    } else if (!plane.flying) {
+      plane.vx = 0; plane.vy = 0;
+      plane.y = GROUND_Y - 13;
+    } else {
+      plane.vy += 320 * dt;
+      plane.vx *= Math.exp(-0.3 * dt);
+      plane.vy *= Math.exp(-0.1 * dt);
+      plane.x += plane.vx * dt;
+      plane.y += plane.vy * dt;
+      if (plane.y >= GROUND_Y - 13) {
+        plane.y = GROUND_Y - 13;
+        plane.vy = 0;
+        plane.flying = false;
+      }
+    }
+
+    if (plane.y > GROUND_Y - 13) {
+      plane.y = GROUND_Y - 13;
+      if (plane.vy > 0) plane.vy = 0;
+    }
+
+    if (plane.flying || Math.abs(plane.vx) + Math.abs(plane.vy) > 5) {
+      var targetRot = Math.atan2(plane.vy, plane.vx);
+      plane.rotation += (targetRot - plane.rotation) * Math.min(1, 6 * dt);
+    } else {
+      plane.rotation = -0.35;
+    }
+
+    if (plane.flying && !state.completed) {
+      if ((plane.y < target.y - 8 && plane.x > target.x - 6) || plane.x > 945 || plane.y < 28) {
+        state.completed = true;
+        state.phase = "COMPLETE";
+        state.resetTimer = 0;
+      }
+    }
+  }
+
+  function update(dt) {
+    updateBall(dt);
+    updateLever(dt);
+    if (ball.onLever) positionBallOnLever(dt);
+    updateCube(dt);
+    updateFan(dt);
+    updatePlane(dt);
+  }
+
+  function drawCloud(x, y, s) {
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 42 * s, 18 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 28 * s, y + 4 * s, 30 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - 30 * s, y + 5 * s, 28 * s, 13 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBackground() {
+    var g = ctx.createLinearGradient(0, 0, 0, 620);
+    g.addColorStop(0, "#87CEEB");
+    g.addColorStop(0.65, "#cdeeff");
+    g.addColorStop(1, "#e8f8ff");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 960, 620);
+
+    ctx.fillStyle = "#ffdf3d";
+    ctx.beginPath(); ctx.arc(82, 95, 28, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#f5c542"; ctx.lineWidth = 3;
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(82 + Math.cos(a) * 34, 95 + Math.sin(a) * 34);
+      ctx.lineTo(82 + Math.cos(a) * 44, 95 + Math.sin(a) * 44);
+      ctx.stroke();
+    }
+
+    drawCloud(240, 88, 1);
+    drawCloud(520, 72, 0.8);
+    drawCloud(700, 105, 0.9);
+
+    ctx.fillStyle = "#8B5A2B";
+    ctx.fillRect(0, GROUND_Y, 960, 60);
+    ctx.fillStyle = "#4CAF50";
+    ctx.fillRect(0, GROUND_Y, 960, 12);
+    ctx.fillStyle = "#66bb6a";
+    ctx.fillRect(0, GROUND_Y, 960, 4);
+  }
+
+  function rampYAtX(x) {
+    return ramp.y1 + (x - ramp.x1) * (ramp.y2 - ramp.y1) / (ramp.x2 - ramp.x1);
+  }
+
+  function drawRamp() {
+    ctx.strokeStyle = "#6d4c41";
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(460, rampYAtX(460)); ctx.lineTo(460, GROUND_Y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(580, rampYAtX(580)); ctx.lineTo(580, GROUND_Y); ctx.stroke();
+
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#27ae60";
+    ctx.lineWidth = 16;
+    ctx.beginPath(); ctx.moveTo(ramp.x1, ramp.y1); ctx.lineTo(ramp.x2, ramp.y2); ctx.stroke();
+
+    ctx.strokeStyle = "#a9f5c0";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(ramp.x1 + ramp.upX * -5, ramp.y1 + ramp.upY * -5);
+    ctx.lineTo(ramp.x2 + ramp.upX * -5, ramp.y2 + ramp.upY * -5);
+    ctx.stroke();
+
+    var mx = ramp.x1 + ramp.dirX * ramp.length * 0.55 + ramp.upX * -10;
+    var my = ramp.y1 + ramp.dirY * ramp.length * 0.55 + ramp.upY * -10;
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(ramp.angle);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(14, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#14532d";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Grüne Rampe", 515, ramp.y1 - 22);
+    ctx.textAlign = "left";
+  }
+
+  function drawLever() {
+    ctx.fillStyle = "#5b6470";
+    ctx.fillRect(lever.pivot.x - 7, lever.pivot.y, 14, GROUND_Y - lever.pivot.y);
+    ctx.fillRect(lever.pivot.x - 24, GROUND_Y - 10, 48, 10);
+
+    ctx.save();
+    ctx.translate(lever.pivot.x, lever.pivot.y);
+    ctx.rotate(lever.angle);
+    ctx.fillStyle = "#d62728";
+    ctx.fillRect(-lever.leftLength, -lever.thickness / 2, lever.length + lever.leftLength, lever.thickness);
+    ctx.fillStyle = "#ff6b6b";
+    ctx.fillRect(-lever.leftLength + 4, -lever.thickness / 2 + 2, lever.length + lever.leftLength - 8, 4);
+    ctx.fillStyle = "#7f1d1d";
+    ctx.fillRect(lever.length - 8, -lever.thickness / 2, 8, lever.thickness);
+
+    ctx.fillStyle = "#34495e";
+    ctx.beginPath(); ctx.arc(-lever.leftLength, 0, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#222222"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(-lever.leftLength - 5, -5, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#d9dee6";
+    ctx.beginPath(); ctx.arc(lever.pivot.x, lever.pivot.y, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#333333"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#333333";
+    ctx.beginPath(); ctx.arc(lever.pivot.x, lever.pivot.y, 4, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#7f1d1d";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Hebel", lever.pivot.x, lever.pivot.y - 24);
+    ctx.textAlign = "left";
+  }
+
+  function drawBall() {
+    if (!ball.onLever && state.phase === "BALL_FALLING") {
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = "rgba(0,87,217,0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(ball.x, 52); ctx.lineTo(ball.x, 130); ctx.stroke();
+      ctx.restore();
+    }
+    var g = ctx.createRadialGradient(ball.x - 6, ball.y - 6, 4, ball.x, ball.y, ball.r);
+    g.addColorStop(0, "#7ec8ff");
+    g.addColorStop(1, "#0057d9");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#003b8f"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath(); ctx.arc(ball.x - 6, ball.y - 6, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawCube() {
+    ctx.save();
+    ctx.translate(cube.x, cube.y);
+    ctx.rotate(cube.rotation);
+    var h = cube.size / 2;
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(-h, -h, cube.size, cube.size);
+    ctx.strokeStyle = "#d97706"; ctx.lineWidth = 3;
+    ctx.strokeRect(-h, -h, cube.size, cube.size);
+    ctx.fillStyle = "#ffe082";
+    ctx.fillRect(-11, -11, 22, 22);
+    ctx.strokeStyle = "#d97706"; ctx.lineWidth = 2;
+    ctx.strokeRect(-11, -11, 22, 22);
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillRect(-h + 3, -h + 3, cube.size - 6, 5);
+    ctx.restore();
+  }
+
+  function drawSwitch() {
+    ctx.save();
+    if (switchObj.pressed) {
+      ctx.shadowColor = "#f1c40f";
+      ctx.shadowBlur = 22;
+    }
+    ctx.fillStyle = switchObj.pressed ? "#ffffff" : "#111111";
+    ctx.beginPath(); ctx.arc(switchObj.x, switchObj.y, switchObj.r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#333333"; ctx.lineWidth = 3; ctx.stroke();
+
+    ctx.fillStyle = switchObj.pressed ? "#ff4757" : "#2c2c2c";
+    ctx.beginPath(); ctx.arc(switchObj.x, switchObj.y, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = switchObj.pressed ? "#111111" : "#555555"; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = switchObj.pressed ? "#111111" : "#ffffff";
+    ctx.font = "bold 13px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(switchObj.pressed ? "AN" : "AUS", switchObj.x, switchObj.y + 5);
+    ctx.restore();
+
+    ctx.fillStyle = "#222222";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("SCHALTER", switchObj.x, switchObj.y + switchObj.r + 20);
+    ctx.textAlign = "left";
+  }
+
+  function drawFan() {
+    ctx.fillStyle = "#34495e";
+    ctx.beginPath(); ctx.ellipse(fan.x, GROUND_Y - 5, 36, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(fan.x - 6, fan.y + 30, 12, GROUND_Y - fan.y - 30);
+
+    ctx.fillStyle = "#eef2f5";
+    ctx.beginPath(); ctx.arc(fan.x, fan.y, 42, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#34495e"; ctx.lineWidth = 3; ctx.stroke();
+
+    for (var i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.translate(fan.x, fan.y);
+      ctx.rotate(fan.angle + i * Math.PI * 2 / 3);
+      ctx.fillStyle = "rgba(74,163,223,0.9)";
+      ctx.beginPath();
+      ctx.ellipse(20, 0, 20, 9, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = "rgba(52,73,94,0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(fan.x, fan.y, 32, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(fan.x, fan.y, 22, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = "#f39c12";
+    ctx.beginPath(); ctx.arc(fan.x, fan.y, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#333333"; ctx.lineWidth = 2; ctx.stroke();
+
+    if (fan.on) {
+      ctx.strokeStyle = "rgba(80,180,255,0.7)";
+      ctx.lineWidth = 3;
+      var wx = 0.3, wy = -0.95;
+      var px = 0.95, py = 0.3;
+      for (var o = -14; o <= 14; o += 14) {
+        var sx = fan.x + wx * 48 + px * o;
+        var sy = fan.y + wy * 48 + py * o;
+        var ex = sx + wx * 55;
+        var ey = sy + wy * 55;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.fillStyle = "rgba(80,180,255,0.8)";
+        ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    ctx.fillStyle = "#34495e";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Ventilator", fan.x, fan.y - 54);
+    ctx.textAlign = "left";
+  }
+
+  function drawTarget() {
+    ctx.strokeStyle = "#5b6470";
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(target.x, GROUND_Y); ctx.lineTo(target.x, target.y + target.r); ctx.stroke();
+    ctx.fillRect(target.x - 22, GROUND_Y - 8, 44, 8);
+
+    ctx.strokeStyle = "#5b6470"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(target.x, target.y - target.r); ctx.lineTo(target.x, target.y - target.r - 22); ctx.stroke();
+    ctx.fillStyle = "#e74c3c";
+    ctx.beginPath();
+    ctx.moveTo(target.x, target.y - target.r - 22);
+    ctx.lineTo(target.x + 26, target.y - target.r - 14);
+    ctx.lineTo(target.x, target.y - target.r - 6);
+    ctx.closePath(); ctx.fill();
+
+    var rings = [[36, "#ffffff"], [26, "#e74c3c"], [16, "#ffffff"], [7, "#e74c3c"]];
+    for (var i = 0; i < rings.length; i++) {
+      ctx.fillStyle = rings[i][1];
+      ctx.beginPath(); ctx.arc(target.x, target.y, rings[i][0], 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#333333"; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    ctx.fillStyle = "#222222";
+    ctx.font = "bold 14px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("ZIEL", target.x, target.y + target.r + 20);
+    ctx.textAlign = "left";
+  }
+
+  function drawWindParticles() {
+    for (var i = 0; i < windParticles.length; i++) {
+      var p = windParticles[i];
+      var alpha = Math.max(0, Math.min(0.85, p.life / p.maxLife));
+      ctx.fillStyle = "rgba(90,180,255," + alpha + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawPlane() {
+    ctx.save();
+    ctx.translate(plane.x, plane.y);
+    ctx.rotate(plane.rotation);
+    ctx.fillStyle = "#ff9f43";
+    ctx.strokeStyle = "#d35400";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(26, 0);
+    ctx.lineTo(-18, -13);
+    ctx.lineTo(-8, 0);
+    ctx.lineTo(-18, 13);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = "#ffb56b";
+    ctx.beginPath();
+    ctx.moveTo(26, 0);
+    ctx.lineTo(-18, -13);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#d35400";
+    ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(-8, 0); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStatusBar() {
+    ctx.fillStyle = "rgba(255,255,255,0.94)";
+    ctx.fillRect(10, 10, 940, 42);
+    ctx.strokeStyle = "#2b3a4a"; ctx.lineWidth = 2;
+    ctx.strokeRect(10, 10, 940, 42);
+
+    ctx.fillStyle = "#102a43";
+    ctx.font = "bold 18px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText("Status: " + getStatusText(), 22, 38);
+
+    var current = getStepIndex();
+    for (var i = 1; i <= 7; i++) {
+      var cx = 770 + (i - 1) * 25;
+      var cy = 31;
+      ctx.fillStyle = i < current ? "#2e9e5b" : (i === current ? "#f39c12" : "#cbd5e1");
+      ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#2b3a4a"; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = i <= current ? "#ffffff" : "#334155";
+      ctx.font = "bold 12px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(String(i), cx, cy + 4);
+    }
+    ctx.textAlign = "left";
+  }
+
+  function draw() {
+    drawBackground();
+    drawTarget();
+    drawRamp();
+    drawLever();
+    drawBall();
+    drawCube();
+    drawSwitch();
+    drawFan();
+    drawWindParticles();
+    drawPlane();
+    drawStatusBar();
+
+    if (state.completed) {
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(230, 238, 500, 92);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+      ctx.strokeRect(230, 238, 500, 92);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 28px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText("Kettenreaktion abgeschlossen!", 480, 280);
+      ctx.font = "bold 17px Arial";
+      ctx.fillText("Neustart in " + Math.max(0, 3 - state.resetTimer).toFixed(1) + " Sekunden", 480, 310);
+      ctx.textAlign = "left";
+    }
+  }
+
+  var lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    var dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.033) dt = 0.033;
+    if (dt < 0) dt = 0;
+
+    if (state.completed) {
+      state.resetTimer += dt;
+      if (state.resetTimer >= 3) {
+        resetSimulation();
+      }
+    } else {
+      update(dt);
+    }
+    updateWindParticles(dt);
+    draw();
+  }
+
+  document.getElementById("resetBtn").addEventListener("click", function () {
+    resetSimulation();
+  });
+
+  resetSimulation();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
