@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "standalone_offline_os_html",
+    "name": "Standalone Offline Single-File HTML \u0026 Zero Frameworks",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "htmlBounds=True, forbiddenFw=False, alertOrPrompt=False, todo=False, badUrls=0"
+  },
+  {
+    "checkId": "desktop_shell_launcher_and_clock",
+    "name": "Interactive Desktop Shell, App Launcher \u0026 Live Clock",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "styledDesktop=True, noOverflow=True, clock=True, launchers=29"
+  },
+  {
+    "checkId": "multi_window_manager_lifecycle",
+    "name": "Multi-Window Manager (Open, Drag, Resize, Focus, Min/Max/Close)",
+    "weight": 25,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "wmLogic=True, openWindows=4, winControlsDom=True"
+  },
+  {
+    "checkId": "shared_vfs_and_core_apps",
+    "name": "Shared VFS, Core Apps \u0026 2 Self-Chosen Special Features",
+    "weight": 25,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "vfs=True, explorer=True, terminal=True(liveInput=True), editor=True, settings=True"
+  },
+  {
+    "checkId": "browser_runtime_cleanliness",
+    "name": "Zero Runtime or Console Errors",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "browserOk=True, runtimeErrors=0"
+  }
+]

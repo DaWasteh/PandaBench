@@ -297,6 +297,29 @@ private def verifyBidiPerturbSection (bpj : Json) : Except String Unit := do
   checkEq "bidiCondInvarianceBps" (← getIntField bpj "expectedCondInvarianceBps") (condInvarianceBps outcomes)
   checkEq "bidiCondFalseFlipRateBps" (← getIntField bpj "expectedCondFalseFlipRateBps") (condFalseFlipRateBps outcomes)
 
+private def verifyAgenticHarnessSection (ahj : Json) : Except String Unit := do
+  let itemsArr ← getArrField ahj "items"
+  let mut outcomes : List AgenticTaskOutcome := []
+  let mut idx : Nat := 0
+  for itemJson in itemsArr do
+    let tier ← parseCodeTier (← getField itemJson "tier")
+    let compiled ← getBoolField itemJson "compiled"
+    let selfVerified ← getBoolField itemJson "selfVerified"
+    let negViol ← getBoolField itemJson "negativeConstraintViolated"
+    let checksBps ← getIntField itemJson "checksBps"
+    let itemBps := scoreAgenticItem compiled selfVerified negViol checksBps
+    checkEq s!"agentic[{idx}].itemBps" (← getIntField itemJson "expectedItemBps") itemBps
+    outcomes := outcomes ++ [{
+      tier := tier
+      compiled := compiled
+      selfVerified := selfVerified
+      negativeConstraintViolated := negViol
+      checksBps := checksBps
+    }]
+    idx := idx + 1
+  checkEq "agenticPillarBps" (← getIntField ahj "expectedPillarBps") (scoreAgenticPillar outcomes)
+  checkEq "agenticSelfVerifiedRateBps" (← getIntField ahj "expectedSelfVerifiedRateBps") (selfVerifiedRateBps outcomes)
+
 private def verifyPillarScoresCase (j : Json) : Except String Unit := do
   let mut verifiedSections : Nat := 0
   if let some cj := getOptionalField j "codeHybrid" then
@@ -316,8 +339,11 @@ private def verifyPillarScoresCase (j : Json) : Except String Unit := do
   if let some bpj := getOptionalField j "bidiPerturb" then
     verifyBidiPerturbSection bpj
     verifiedSections := verifiedSections + 1
+  if let some ahj := getOptionalField j "agenticHarness" then
+    verifyAgenticHarnessSection ahj
+    verifiedSections := verifiedSections + 1
   if verifiedSections == 0 then
-    throw "pillar_scores case contained no recognized pillar sections (codeHybrid, bfclTools, oneShotRepo, pipelineIsolation, bidiPerturb)"
+    throw "pillar_scores case contained no recognized pillar sections (codeHybrid, bfclTools, oneShotRepo, pipelineIsolation, bidiPerturb, agenticHarness)"
 
 /-- Parse and verify a single JSON verification envelope emitted by `export-verification-suite`. -/
 def verifyEnvelopeJson (content : String) : Except String String := do

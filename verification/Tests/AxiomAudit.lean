@@ -59,6 +59,15 @@ foundational axioms `propext`, `Classical.choice`, `Quot.sound`).
 #print axioms ModelBench.groundedFlip_le_canonicalForward
 #print axioms ModelBench.groundedInvariance_le_canonicalForward
 
+-- Pillar 6: Agentic Coding Harness (`agentic_harness`)
+#print axioms ModelBench.agentic_compile_gate
+#print axioms ModelBench.agentic_neg_constraint_cap
+#print axioms ModelBench.agentic_unverified_cap
+#print axioms ModelBench.agentic_self_verify_monotone
+#print axioms ModelBench.agentic_bounds
+#print axioms ModelBench.scoreAgenticPillar_bounds
+#print axioms ModelBench.selfVerifiedRateBps_bounds
+
 -- CompositeIndex
 #print axioms ModelBench.arithmeticComposite_bounds
 #print axioms ModelBench.harmonicComposite_bounds

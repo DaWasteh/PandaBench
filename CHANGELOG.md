@@ -5,6 +5,38 @@ Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1
 
 ---
 
+## [0.2.0] – 2026-12-21
+
+### Hinzugefügt
+- **Neue 6. gleichgewichtete Säule `agentic_harness` (`1 : 1 : 1 : 1 : 1 : 1`, Suite `pandabench-v1` erweitert auf `98` Full / `44` Quick Tasks)**:
+  - **Eingefrorener, nativer Pi-inspirierter Coding-Agent-Harness** (`AgenticHarnessEvaluator`) direkt in `PandaBench.Core` (`list_dir`, `read_file`, `write_file`, `edit_file`, `run_command` + `spawn_subagents` bis `np=4`).
+  - **4 komplementäre Aufgaben ohne Sprachduplikate** (alle in Full & Quick aktiv):
+    - **`AG-01` (`skategame_cpp20`, Tier `T3`, C++20)**: 3D Splatter Skateboarding Engine (Win32/OpenGL/WinMM, 0 externe Abhängigkeiten) mit `--smoke-test`-Modus und MSVC-`cl.exe`-Verifikation (aus One-Shot in den Agentic-Harness verschoben, damit Modelle ihren Code iterativ kompilieren & prüfen können).
+    - **`AG-02` (`lean4_verified_ledger`, Tier `T4`, Lean 4.36.0)**: Formal verifiziertes Escrow- & Capability-Ledger mit 4 Soundness-Theoremen und strengem `0 sorry` / `0 axiom` / `0 unsafe`-Gate.
+    - **`AG-03` (`wasm_binary_bits`, Tier `T4`, Raw `0`/`1`-Bit WebAssembly v1)**: Handgeschriebenes WebAssembly-Binärmodul in reinem Binärcode (`module.bits`) mit Anti-Loophole-Sandbox (kein Compiler/Skript/Shell, nur `write_file` auf `module.bits` + `node VerifyBits.mjs`) und verstecktem V8-Orakel (`mix32`, `collatz_steps`, `xor_checksum`).
+    - **`AG-04` (`swarm_fsharp_bytecode_vm`, Tier `T4`, F# 4-Worker-Swarm `np=4`)**: Paralleler 4-Worker-Swarm für einen 6-Modul-MiniFlux-Bytecode-Compiler + gas-begrenzte VM (`CoreTypes.fs`, `Lexer.fs`, `Parser.fs`, `Checker.fs`, `Vm.fs`, `Pipeline.fs`).
+- **AutoTuner `np=4` Parallel-Swarm-Steuerung (`AutoTunerSwarmParallelController`)**:
+  - Schaltet AutoTuner während `AG-04` automatisch auf `parallel_enabled=true, parallel_count=4, kv_unified="on"` (mit abwärtsgerichtetem Kontext-Guard `<= 262144`) und stellt den Ausgangszustand nach Abschluss sauber wieder her.
+- **Neuer `OS-05` (*Standalone Browser OS*) in `oneshot_repo`**:
+  - Ersetzt den C++20-Skate-Task im One-Shot-Pillar durch ein design-offenes Einzeldatei-Browser-OS (Multi-Window-Manager, geteiltes VFS, File Explorer, Terminal, Editor, Settings + **2 frei vom Modell gewählte Spezial-OS-Features**), live verifiziert im Headless-Chrome/Edge-CDP-Browser.
+- **Interaktive Agentic-Workbenches & vereinte manuelle 4-Achsen-Bewertung ★ (`OS-01..06` + `AG-01..04`)**:
+  - `AgenticWorkbenchBuilder` erzeugt für jeden Agentic-Task eine eigenständige Offline-HTML-Workbench (`agentic/<TaskId>_<Slug>/index.html`) + `preview.png`: Live-V8-`WebAssembly.instantiate()`-Runner für `AG-03`, interaktiver Escrow-Simulator für `AG-02`, 4-Worker-Swarm-Swimlane für `AG-04` und Architektur-/Telemetry-Inspektor + nativer `skategame.exe`-Start für `AG-01`.
+  - WPF-App (`Studio & Bewertung ★`, 8 KPI-Karten, `3×2`-Säulen-Grid) und `comparison.html` (6-Säulen-Hexagon-Radar, Agentic-/Swarm-Panel, vereinter 10-Task-Showcase `OS + AG`) unterstützen durchgängig `HumanPreferred`, `Hybrid (50:50)` und `Auto`.
+- **Lean-4-Verifikation & Offline-Re-Scoring (`--rescore-saved`)**:
+  - `PillarScoring.lean`, `Cli.lean` und `Tests/AxiomAudit.lean` um `scoreAgenticItem` & `scoreAgenticPillar` erweitert (**`77`** auditierte Theoreme, **`0` `sorryAx`**, bit-identische C#-Differentialparität).
+  - Neues CLI-Flag `augment-pillar --pillar oneshot_repo --tasks OS-05 --rescore-saved` erlaubt deterministische Offline-Neubewertung gespeicherter Artefakte ohne LLM-Aufrufe und ohne Erhöhung von `RequeryCount`.
+- **Statische JS-Qualitätsprüfung (`.fallowrc.json`)**:
+  - PandaBench-eigene JS-/MJS-Skripte mit `fallow` auditiert (`0` Dead Code, `0` Duplikate, Maintainability Index `92.7`) und `.fallowrc.json` im Repository hinterlegt.
+- **Öffentliches v0.2.0-Archiv aktualisiert (`archive/`)**:
+  - **Muse-Glimmer-1.5-30B (`Q5_K_XL`, HIP/ROCm, `b13505` / `b13565`)**: `98/98` Tasks, **85,07 % Harmonic** (`86,48 %` Arithmetik) — `OS-05` (*NOVA OS*) `100,00 %`, `AG-01` `82,00 %` (kompilierte `skategame.exe`), `AG-02` `100,00 %` (`0 sorryAx`), `AG-03` `100,00 %` (5 Turns), `AG-04` `0,00 %` (`Agentic = 69,89 %`, `0` Retries).
+  - **Qwen4-35B-A3B (`IQ3_S`, Vulkan, `b13417` / `b13565`)**: `98/98` Tasks, **66,82 % Harmonic** (`70,33 %` Arithmetik) — `OS-05` (*MOTH-9 OS*) `100,00 %`, `AG-01` `25,00 %`, `AG-02` `60,00 %`, `AG-03` `100,00 %`, `AG-04` `0,00 %` (4/4 Swarm-Worker mit `3,04×` Parallel-Speedup bei `109,81 tok/s`; `Agentic = 47,37 %`, `↻1` unverändert nur aus `OS-06`).
+
+### Geändert & Behoben
+- **`OS-05`-Verifier gehärtet**: `TodoStubRegex` und `ContainsNativeBrowserDialogCall` verhindern False-Positives bei JS-Eigenschaften (`placeholder: '...'`), VFS-Beispieldateien (`'todo.txt'`) und eigenen In-OS-Dialogmodulen (`Sheet.confirm`/`function confirm`), und `EvaluateOs05BrowserOsAsync` wartet CSS-Fensteranimationen (`450 ms`) ab und erkennt auch `.win`-Klassen zuverlässig.
+- **Test-Suite auf 16/16 Suiten erweitert** (neu: `AgenticHarness_PiTools_Cpp20_Lean4_WasmBits_And_SwarmNp4` sowie `OS-05`-Regressions-Guards).
+
+---
+
 ## [0.1.9] – 2026-12-20
 
 ### Hinzugefügt

@@ -219,7 +219,7 @@ public sealed class ReasoningScalingCanvas : Canvas
             Children.Add(xLbl);
         }
 
-        // Optional subtle pillar splines (all 5 pillars).
+        // Optional subtle pillar splines (all 6 pillars).
         if (_showPillarLines && points.Count >= 2)
         {
             DrawSubtlePillarLine(points, p => p.CodeHybridBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentSky.R, palette.AccentSky.G, palette.AccentSky.B)));
@@ -227,6 +227,10 @@ public sealed class ReasoningScalingCanvas : Canvas
             DrawSubtlePillarLine(points, p => p.BfclToolsBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentEmerald.R, palette.AccentEmerald.G, palette.AccentEmerald.B)));
             DrawSubtlePillarLine(points, p => p.OneShotRepoBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentAmber.R, palette.AccentAmber.G, palette.AccentAmber.B)));
             DrawSubtlePillarLine(points, p => p.BidiPerturbBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(145, palette.AccentRose.R, palette.AccentRose.G, palette.AccentRose.B)));
+            if (points.Any(p => p.HasAgenticHarness))
+            {
+                DrawSubtlePillarLine(points, p => p.AgenticHarnessBps, XForIndex, YForBps, padT, padT + plotH, CreateFrozenBrush(Color.FromArgb(155, 6, 182, 212)));
+            }
         }
 
         // Bold primary CompositeHarmonicBps smooth spline + subtle fill.
@@ -435,7 +439,7 @@ public sealed class ReasoningScalingCanvas : Canvas
         {
             AddItem(
                 new TextBlock { Text = "---", Foreground = textSecondaryBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) },
-                "Säulen (Code · RULER · BFCL · OneShot · Bidi)",
+                "Säulen (Code · RULER · BFCL · OneShot · Bidi · Agentic)",
                 textSecondaryBrush);
             _ = amberBrush;
             _ = violetBrush;
@@ -485,7 +489,7 @@ public sealed class ReasoningScalingCanvas : Canvas
         return string.Join("\n",
             $"{p.DisplayLabel} [{p.ReasoningLevel}] · {status}",
             $"Harmonic: {(p.CompositeHarmonicBps / 100.0).ToString("0.00", inv)}% (Δ {deltaText}) · Arithm.: {(p.CompositeArithmeticBps / 100.0).ToString("0.00", inv)}%",
-            $"Säulen: Code {(p.CodeHybridBps / 100.0).ToString("0.0", inv)}% · RULER {(p.RulerCtxBps / 100.0).ToString("0.0", inv)}% · BFCL {(p.BfclToolsBps / 100.0).ToString("0.0", inv)}% · OneShot {(p.OneShotRepoBps / 100.0).ToString("0.0", inv)}% · Bidi {(p.BidiPerturbBps / 100.0).ToString("0.0", inv)}%",
+            $"Säulen: Code {(p.CodeHybridBps / 100.0).ToString("0.0", inv)}% · RULER {(p.RulerCtxBps / 100.0).ToString("0.0", inv)}% · BFCL {(p.BfclToolsBps / 100.0).ToString("0.0", inv)}% · OneShot {(p.OneShotRepoBps / 100.0).ToString("0.0", inv)}% · Bidi {(p.BidiPerturbBps / 100.0).ToString("0.0", inv)}% · Agentic {(p.HasAgenticHarness ? (p.AgenticHarnessBps / 100.0).ToString("0.0", inv) + "%" : "—")}",
             $"Think-Tok/Task: {p.MeanThinkingTokensPerItem.ToString("N0", inv)} ({(p.ThinkingTokenShareBps / 100.0).ToString("0.0", inv)}% Share)",
             $"Effizienz: {(p.CompositeHarmonicBpsPer1kThinkingTokens / 100.0).ToString("0.00", inv)} pp / 1k Think-Tok",
             $"Holm p vs Basis: {holmText} · Loops/Trunc: {p.ThinkingLoopCount} / {p.TruncatedInThinkingCount}");

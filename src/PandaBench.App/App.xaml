@@ -38,6 +38,9 @@
             <SolidColorBrush x:Key="AccentRoseBrush" Color="#F43F5E" />
             <SolidColorBrush x:Key="AccentRoseSoftBrush" Color="#3B1525" />
             <SolidColorBrush x:Key="AccentRoseTextBrush" Color="#FDA4AF" />
+            <SolidColorBrush x:Key="AccentCyanBrush" Color="#06B6D4" />
+            <SolidColorBrush x:Key="AccentCyanSoftBrush" Color="#0B2D38" />
+            <SolidColorBrush x:Key="AccentCyanTextBrush" Color="#22D3EE" />
 
             <!-- Typography Helpers -->
             <Style x:Key="FieldLabelStyle" TargetType="TextBlock">

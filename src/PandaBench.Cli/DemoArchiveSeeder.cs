@@ -427,6 +427,7 @@ internal static class DemoArchiveSeeder
         var (bfclSummary, bfclDiag) = BuildBfclPillar(suite.BfclTools, spec);
         var (oneshotSummary, oneshotDiag) = BuildOneShotPillar(suite.OneShotRepo, spec, runDir);
         var (bidiSummary, bidiDiag) = BuildBidiPillar(suite.BidiPerturb, spec);
+        var (agenticSummary, agenticDiag) = BuildAgenticPillar(suite.AgenticHarness, spec);
 
         var pillars = new Dictionary<string, PillarSummaryResult>(StringComparer.OrdinalIgnoreCase)
         {
@@ -434,7 +435,8 @@ internal static class DemoArchiveSeeder
             [PillarId.RulerCtx] = rulerSummary,
             [PillarId.BfclTools] = bfclSummary,
             [PillarId.OneShotRepo] = oneshotSummary,
-            [PillarId.BidiPerturb] = bidiSummary
+            [PillarId.BidiPerturb] = bidiSummary,
+            [PillarId.AgenticHarness] = agenticSummary
         };
 
         var compInputs = new List<long>
@@ -443,7 +445,8 @@ internal static class DemoArchiveSeeder
             rulerSummary.ScoreBps,
             bfclSummary.ScoreBps,
             oneshotSummary.ScoreBps,
-            bidiSummary.ScoreBps
+            bidiSummary.ScoreBps,
+            agenticSummary.ScoreBps
         };
 
         var compArith = ScoringKernel.ArithmeticCompositeBps(compInputs);
@@ -486,6 +489,7 @@ internal static class DemoArchiveSeeder
             BfclDiagnostics = bfclDiag,
             OneShotDiagnostics = oneshotDiag,
             BidiPerturbDiagnostics = bidiDiag,
+            AgenticDiagnostics = agenticDiag,
             AllItemsSorted = allSorted,
             RunDirectory = runDir,
             RunNotes =
@@ -1059,6 +1063,156 @@ internal static class DemoArchiveSeeder
             ByDomainBps = byDomain,
             ByTierBps = byTier,
             Quartets = details
+        };
+
+        return (summary, diag);
+    }
+
+    private static (PillarSummaryResult Summary, AgenticDiagnosticsSummary Diagnostics) BuildAgenticPillar(
+        AgenticManifest manifest,
+        SeedRunSpec spec)
+    {
+        var items = new List<PillarItemResult>(manifest.Tasks.Count);
+        var outcomes = new List<AgenticTaskOutcome>(manifest.Tasks.Count);
+        var details = new List<AgenticTaskDetail>(manifest.Tasks.Count);
+        var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
+        var baseBps = FixedPointStats.RoundDivToEven(spec.TargetCodeBps + spec.TargetOneShotBps, 2L);
+        var totalTurns = 0;
+        var totalTools = 0;
+        AgenticSwarmSummary? swarmSummary = null;
+
+        for (var i = 0; i < manifest.Tasks.Count; i++)
+        {
+            var t = manifest.Tasks[i];
+            var tierNum = t.Tier.Equals("T4", StringComparison.OrdinalIgnoreCase) ? 4 : 3;
+            var offset = i switch { 0 => 200L, 1 => -300L, 2 => 100L, _ => -150L };
+            var checksBps = FixedPointStats.Clamp01Bps(baseBps + offset);
+            var compiled = checksBps >= 5_500L;
+            var selfVerified = checksBps >= 7_200L;
+            var scoreBps = ScoringKernel.ScoreAgenticItem(compiled, selfVerified, false, checksBps);
+            var passed = compiled && scoreBps >= 8_500L;
+            var turns = t.Mode == "swarm" ? 5 : 6 + i;
+            var tools = t.Mode == "swarm" ? 14 : 9 + i * 2;
+            totalTurns += turns;
+            totalTools += tools;
+            taskScores[t.Id] = scoreBps;
+
+            AgenticSwarmSummary? taskSwarm = null;
+            if (string.Equals(t.Mode, "swarm", StringComparison.OrdinalIgnoreCase))
+            {
+                taskSwarm = new AgenticSwarmSummary
+                {
+                    RequestedParallelSlots = t.MaxParallelWorkers,
+                    ActiveParallelSlots = 4,
+                    SwarmRounds = 1,
+                    WorkersSpawned = 4,
+                    WorkersSucceeded = passed ? 4 : 3,
+                    MaxConcurrentWorkers = 4,
+                    ParallelWallClockMs = 24_000,
+                    SumWorkerDurationMs = 63_600,
+                    ConcurrencyFactor = 2.65,
+                    AggregateGenTokPerSec = Math.Round(spec.MeanGenTps * 2.4, 2)
+                };
+                swarmSummary = taskSwarm;
+            }
+
+            outcomes.Add(new AgenticTaskOutcome(tierNum, compiled, selfVerified, false, checksBps));
+            details.Add(new AgenticTaskDetail
+            {
+                TaskId = t.Id,
+                Slug = t.Slug,
+                Title = t.Title,
+                Language = t.Language,
+                Mode = t.Mode,
+                Tier = t.Tier,
+                Compiled = compiled,
+                SelfVerified = selfVerified,
+                SelfRepaired = i % 2 == 1,
+                NegativeConstraintViolated = false,
+                ChecksBps = checksBps,
+                ScoreBps = scoreBps,
+                Passed = passed,
+                TurnsUsed = turns,
+                ToolCallsExecuted = tools,
+                CommandRuns = 3,
+                FailedCommandRuns = i % 2 == 1 ? 1 : 0,
+                DurationMs = 9_500 + spec.TargetThinkTokPerItem * 6L,
+                Swarm = taskSwarm
+            });
+
+            items.Add(CreatePillarItem(
+                itemId: t.Id,
+                pillarId: PillarId.AgenticHarness,
+                category: t.Mode,
+                subCategory: t.Language,
+                tier: t.Tier,
+                scoreBps: scoreBps,
+                passed: passed,
+                compiled: compiled,
+                passedAssertions: passed ? t.RubricChecks.Count : Math.Max(1, t.RubricChecks.Count - 1),
+                totalAssertions: Math.Max(1, t.RubricChecks.Count),
+                promptTokens: 2_800,
+                answerTokens: 1_400,
+                thinkTokens: spec.TargetThinkTokPerItem,
+                durationMs: 9_500 + spec.TargetThinkTokPerItem * 6L,
+                spec: spec,
+                promptText: t.PromptText));
+        }
+
+        var pillarScore = ScoringKernel.ScoreAgenticPillar(outcomes);
+        var passCount = items.Count(x => x.Passed);
+        var (wLo, wHi) = FixedPointStats.Wilson95Bps(passCount, items.Count);
+
+        var byLang = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var grp in details.Select((d, idx) => (Detail: d, Outcome: outcomes[idx])).GroupBy(x => x.Detail.Language, StringComparer.OrdinalIgnoreCase))
+        {
+            byLang[grp.Key] = ScoringKernel.ScoreAgenticPillar(grp.Select(x => x.Outcome).ToList());
+        }
+
+        var byMode = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var grp in details.Select((d, idx) => (Detail: d, Outcome: outcomes[idx])).GroupBy(x => x.Detail.Mode, StringComparer.OrdinalIgnoreCase))
+        {
+            byMode[grp.Key] = ScoringKernel.ScoreAgenticPillar(grp.Select(x => x.Outcome).ToList());
+        }
+
+        var summary = new PillarSummaryResult
+        {
+            PillarId = PillarId.AgenticHarness,
+            DisplayName = PillarId.DisplayName(PillarId.AgenticHarness),
+            ScoreBps = pillarScore,
+            WilsonLowerBps = wLo,
+            WilsonUpperBps = wHi,
+            ExecutedItems = items.Count,
+            PassedItems = passCount,
+            SkippedItems = 0,
+            TotalItems = items.Count,
+            DurationMs = items.Sum(x => x.DurationMs),
+            Items = items
+        };
+
+        var diag = new AgenticDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScore,
+            TotalTasks = details.Count,
+            PassedCount = passCount,
+            CompiledCount = details.Count(d => d.Compiled),
+            SelfVerifiedCount = details.Count(d => d.SelfVerified),
+            SelfRepairedCount = details.Count(d => d.SelfRepaired),
+            NegativeConstraintViolationCount = 0,
+            SelfVerifiedRateBps = ScoringKernel.SelfVerifiedRateBps(outcomes),
+            TotalTurnsUsed = totalTurns,
+            TotalToolCalls = totalTools,
+            MeanTurnsPerTask = details.Count > 0 ? Math.Round(details.Average(d => d.TurnsUsed), 2) : 0.0,
+            SwarmTaskCount = swarmSummary is not null ? 1 : 0,
+            SwarmMaxWorkersSpawned = swarmSummary?.MaxConcurrentWorkers ?? 0,
+            SwarmActiveParallelSlots = swarmSummary?.ActiveParallelSlots ?? 0,
+            SwarmConcurrencyFactor = swarmSummary?.ConcurrencyFactor ?? 0.0,
+            SwarmAggregateGenTokPerSec = swarmSummary?.AggregateGenTokPerSec,
+            ByLanguageBps = byLang,
+            ByModeBps = byMode,
+            TaskScoresBps = taskScores,
+            Tasks = details
         };
 
         return (summary, diag);

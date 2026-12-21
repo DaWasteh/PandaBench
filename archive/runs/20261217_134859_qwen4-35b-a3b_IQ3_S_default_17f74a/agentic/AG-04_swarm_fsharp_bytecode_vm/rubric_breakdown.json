@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "fsharp_multi_module_build",
+    "name": "F# 10 6-Module Integration Build",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "CoreTypes.fs(86,16): warning FS0046: Der Bezeichner \u0022params\u0022 ist f\u00FCr die zuk\u00FCnftige Verwendung durch F# reserviert.\r\n\r\n\r\n\nLexer.fs(31,9): error FS0010: Unerwartete(s/r) Schl\u00FCsselwort \u0022else\u0022. in Bindung. \u0022Unvollst\u00E4ndig strukturiertes Konstrukt vor oder bis zu diesem Punkt\u0022 oder ein anderes Token wurde erwartet."
+  },
+  {
+    "checkId": "parallel_swarm_delegation",
+    "name": "Parallel 4-Worker Swarm Delegation (np=4)",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "maxConcurrent=4, workersSpawned=4, workerFiles=4, slots=4, speedup=3.04x"
+  },
+  {
+    "checkId": "lexer_and_pratt_parser",
+    "name": "Lexer, Comments, Escapes \u0026 Precedence Parser",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/4"
+  },
+  {
+    "checkId": "static_type_and_scope_checker",
+    "name": "Static Type, Immutability \u0026 Dead-Branch Checker",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/4"
+  },
+  {
+    "checkId": "closures_recursion_and_gas_vm",
+    "name": "Closures, Recursion, While \u0026 OutOfGas VM",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/5"
+  }
+]

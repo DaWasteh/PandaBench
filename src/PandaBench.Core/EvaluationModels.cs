@@ -151,6 +151,7 @@ public static class PillarId
     public const string BfclTools = "bfcl_tools";
     public const string OneShotRepo = "oneshot_repo";
     public const string BidiPerturb = "bidi_perturb";
+    public const string AgenticHarness = "agentic_harness";
 
     public static readonly IReadOnlyList<string> All =
     [
@@ -158,16 +159,18 @@ public static class PillarId
         RulerCtx,
         BfclTools,
         OneShotRepo,
-        BidiPerturb
+        BidiPerturb,
+        AgenticHarness
     ];
 
     /// <summary>
-    /// Default execution order: One-Shot tasks first, then shortest pillars (BFCL, Bidi),
+    /// Default execution order: One-Shot and Agentic Harness first, then shortest pillars (BFCL, Bidi),
     /// then longer coding tasks, and RULER long-context last.
     /// </summary>
     public static readonly IReadOnlyList<string> ExecutionOrder =
     [
         OneShotRepo,
+        AgenticHarness,
         BfclTools,
         BidiPerturb,
         CodeHybrid,
@@ -181,6 +184,7 @@ public static class PillarId
         BfclTools => "BFCL Tool Calling",
         OneShotRepo => "One-Shot Repo",
         BidiPerturb => "Bidirectional & Perturbation",
+        AgenticHarness => "Agentic Harness",
         _ => pillarId
     };
 }
@@ -194,6 +198,7 @@ public enum SuiteProfileKind
     BfclOnly,
     OneShotOnly,
     BidiPerturbOnly,
+    AgenticHarnessOnly,
     Custom
 }
 
@@ -245,6 +250,9 @@ public sealed record BenchmarkOptions
 
     [JsonIgnore]
     public ToolchainInventory? ToolchainOverride { get; init; }
+
+    [JsonIgnore]
+    public ISwarmParallelModeController? SwarmParallelController { get; init; }
 
     public LlamaRequestOptions ToLlamaRequestOptions() => new()
     {
@@ -516,6 +524,177 @@ public sealed record BidiPerturbDiagnosticsSummary
     public IReadOnlyList<BidiPerturbQuartetDetail> Quartets { get; init; } = Array.Empty<BidiPerturbQuartetDetail>();
 }
 
+public sealed record AgenticSwarmSummary
+{
+    public int RequestedParallelSlots { get; init; }
+    public int ActiveParallelSlots { get; init; }
+    public int SwarmRounds { get; init; }
+    public int WorkersSpawned { get; init; }
+    public int WorkersSucceeded { get; init; }
+    public int MaxConcurrentWorkers { get; init; }
+    public long ParallelWallClockMs { get; init; }
+    public long SumWorkerDurationMs { get; init; }
+    public double ConcurrencyFactor { get; init; }
+    public double? AggregateGenTokPerSec { get; init; }
+}
+
+public sealed record AgenticArtifactRecord
+{
+    public string TaskId { get; init; } = string.Empty;
+    public string Slug { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public string Language { get; init; } = string.Empty;
+    public string Mode { get; init; } = "single_agent";
+    public string RelativeFolderPath { get; init; } = string.Empty;
+    public string RelativeEntryPath { get; init; } = string.Empty;
+    public string RelativeSourcePath { get; init; } = string.Empty;
+    public string RelativePreviewImagePath { get; init; } = string.Empty;
+    public string RelativeWebInspectorPath { get; init; } = string.Empty;
+    public string RelativeTranscriptPath { get; init; } = string.Empty;
+    public bool IsPlayable { get; init; }
+    public int FileCount { get; init; }
+    public long TotalBytes { get; init; }
+    public IReadOnlyList<OneShotCheckResult> RubricBreakdown { get; init; } = Array.Empty<OneShotCheckResult>();
+}
+
+public sealed record AgenticTaskDetail
+{
+    public string TaskId { get; init; } = string.Empty;
+    public string Slug { get; init; } = string.Empty;
+    public string Title { get; init; } = string.Empty;
+    public string Language { get; init; } = string.Empty;
+    public string Mode { get; init; } = "single_agent";
+    public string Tier { get; init; } = "T3";
+    public bool Compiled { get; init; }
+    public bool SelfVerified { get; init; }
+    public bool SelfRepaired { get; init; }
+    public bool NegativeConstraintViolated { get; init; }
+    public long ChecksBps { get; init; }
+    public long ScoreBps { get; init; }
+    public bool Passed { get; init; }
+    public int TurnsUsed { get; init; }
+    public int ToolCallsExecuted { get; init; }
+    public int CommandRuns { get; init; }
+    public int FailedCommandRuns { get; init; }
+    public long DurationMs { get; init; }
+    public AgenticSwarmSummary? Swarm { get; init; }
+}
+
+public sealed record AgenticDiagnosticsSummary
+{
+    public long PillarScoreBps { get; init; }
+    public int TotalTasks { get; init; }
+    public int PassedCount { get; init; }
+    public int CompiledCount { get; init; }
+    public int SelfVerifiedCount { get; init; }
+    public int SelfRepairedCount { get; init; }
+    public int NegativeConstraintViolationCount { get; init; }
+    public long SelfVerifiedRateBps { get; init; }
+    public int TotalTurnsUsed { get; init; }
+    public int TotalToolCalls { get; init; }
+    public double MeanTurnsPerTask { get; init; }
+    public int SwarmTaskCount { get; init; }
+    public int SwarmMaxWorkersSpawned { get; init; }
+    public int SwarmActiveParallelSlots { get; init; }
+    public double SwarmConcurrencyFactor { get; init; }
+    public double? SwarmAggregateGenTokPerSec { get; init; }
+    public Dictionary<string, long> ByLanguageBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> ByModeBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, long> TaskScoresBps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, AgenticArtifactRecord> Artifacts { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyList<AgenticTaskDetail> Tasks { get; init; } = Array.Empty<AgenticTaskDetail>();
+    public Dictionary<string, OneShotManualReview> ManualReviews { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public int ManualReviewedCount { get; init; }
+    public long? ManualMeanScoreBps { get; init; }
+    public long HumanPreferredPillarScoreBps { get; init; }
+    public long HybridPillarScoreBps { get; init; }
+
+    public AgenticDiagnosticsSummary WithRecalculatedScores()
+    {
+        var taskKeys = TaskScoresBps.Keys
+            .Concat(Tasks.Select(t => t.TaskId))
+            .Concat(ManualReviews.Keys)
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (taskKeys.Count == 0 || ManualReviews.Count == 0)
+        {
+            return this with
+            {
+                ManualReviewedCount = 0,
+                ManualMeanScoreBps = null,
+                HumanPreferredPillarScoreBps = PillarScoreBps,
+                HybridPillarScoreBps = PillarScoreBps
+            };
+        }
+
+        var tierByTask = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in Tasks)
+        {
+            tierByTask[t.TaskId] = ParseAgenticTierWeight(t.Tier, t.TaskId);
+        }
+
+        var manualScores = new List<long>();
+        long totalWeight = 0;
+        long sumHumanWeighted = 0;
+        long sumHybridWeighted = 0;
+
+        foreach (var id in taskKeys)
+        {
+            var w = tierByTask.TryGetValue(id, out var tw) ? tw : ParseAgenticTierWeight(null, id);
+            var hasAuto = TaskScoresBps.TryGetValue(id, out var autoBps);
+            if (!hasAuto) autoBps = 0L;
+            autoBps = FixedPointStats.Clamp01Bps(autoBps);
+
+            totalWeight += w;
+            if (ManualReviews.TryGetValue(id, out var rev))
+            {
+                var manBps = FixedPointStats.Clamp01Bps(rev.OverallScoreBps);
+                manualScores.Add(manBps);
+                sumHumanWeighted += w * manBps;
+                var hyb = hasAuto ? FixedPointStats.RoundDivToEven(autoBps + manBps, 2L) : manBps;
+                sumHybridWeighted += w * hyb;
+            }
+            else
+            {
+                sumHumanWeighted += w * autoBps;
+                sumHybridWeighted += w * autoBps;
+            }
+        }
+
+        long? manualMean = manualScores.Count > 0
+            ? FixedPointStats.RoundDivToEven(manualScores.Sum(), manualScores.Count)
+            : null;
+        var humanPref = totalWeight > 0 ? FixedPointStats.RoundDivToEven(sumHumanWeighted, totalWeight) : PillarScoreBps;
+        var hybrid = totalWeight > 0 ? FixedPointStats.RoundDivToEven(sumHybridWeighted, totalWeight) : PillarScoreBps;
+
+        return this with
+        {
+            ManualReviewedCount = manualScores.Count,
+            ManualMeanScoreBps = manualMean,
+            HumanPreferredPillarScoreBps = humanPref,
+            HybridPillarScoreBps = hybrid
+        };
+    }
+
+    private static int ParseAgenticTierWeight(string? tier, string taskId)
+    {
+        if (!string.IsNullOrWhiteSpace(tier))
+        {
+            var trimmed = tier.Trim();
+            if ((trimmed.StartsWith('T') || trimmed.StartsWith('t'))
+                && int.TryParse(trimmed[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                && parsed >= 1)
+            {
+                return parsed;
+            }
+        }
+
+        return string.Equals(taskId, "AG-01", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
+    }
+}
+
 public sealed record ReasoningAnalyticsSummary
 {
     public string RequestedReasoningLevel { get; init; } = "default";
@@ -586,6 +765,7 @@ public sealed class BenchmarkRunResult
     public BfclDiagnosticsSummary? BfclDiagnostics { get; set; }
     public OneShotDiagnosticsSummary? OneShotDiagnostics { get; set; }
     public BidiPerturbDiagnosticsSummary? BidiPerturbDiagnostics { get; set; }
+    public AgenticDiagnosticsSummary? AgenticDiagnostics { get; set; }
     public List<PillarItemResult> AllItemsSorted { get; init; } = [];
     public string RunDirectory { get; set; } = string.Empty;
     public List<string> RunNotes { get; init; } = [];

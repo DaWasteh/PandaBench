@@ -26,10 +26,11 @@ internal static class Program
             ("BidiPerturb_Quartets_CanonicalGate_Shuffling_And_Augment", TestBidiPerturbAndAugmentAsync),
             ("AutoTuner_V580_ManualServer_RuntimeResolution_And_BudgetControl", TestAutoTunerV580CompatibilityAsync),
             ("LoopDetector_PhaseShift_DriftingNumeric_And_CampaignResume", TestLoopHardeningAndCampaignResumeAsync),
-            ("Incremental_Checkpoint_And_Universal_5Pillar_Augment", TestIncrementalCheckpointAndUniversal5PillarAugmentAsync),
+            ("Incremental_Checkpoint_And_Universal_6Pillar_Augment", TestIncrementalCheckpointAndUniversal6PillarAugmentAsync),
             ("SharedDataPool_BundledAssets_And_MultiTurnReasoningPreservation", TestSharedDataPoolBundledAssetsAndMultiTurnReasoningAsync),
             ("PerTask_Checkpoint_And_Pillar_ExecutionOrder", TestPerTaskCheckpointAndPillarExecutionOrderAsync),
-            ("TaskRequeryProvenance_And_LiveDashboardStreaming", TestTaskRequeryProvenanceAndLiveDashboardStreamingAsync)
+            ("TaskRequeryProvenance_And_LiveDashboardStreaming", TestTaskRequeryProvenanceAndLiveDashboardStreamingAsync),
+            ("AgenticHarness_PiTools_Cpp20_Lean4_WasmBits_And_SwarmNp4", TestAgenticHarnessAndSwarmAsync)
         };
 
         var passed = 0;
@@ -97,9 +98,9 @@ internal static class Program
         TestAssert.True(validation.LoadedSuite is not null, "LoadedSuite must not be null.");
 
         var suite = validation.LoadedSuite!;
-        TestAssert.Equal(94, suite.TotalFullTasks, "TotalFullTasks");
-        TestAssert.Equal(40, suite.TotalQuickTasks, "TotalQuickTasks");
-        TestAssert.Equal(5, suite.Manifest.Pillars.Count, "Manifest pillars count");
+        TestAssert.Equal(98, suite.TotalFullTasks, "TotalFullTasks");
+        TestAssert.Equal(44, suite.TotalQuickTasks, "TotalQuickTasks");
+        TestAssert.Equal(6, suite.Manifest.Pillars.Count, "Manifest pillars count");
         TestAssert.Equal(16, suite.CodeHybrid.Tasks.Count, "CodeHybrid task count");
         TestAssert.Equal(32, suite.RulerCtx.TaskMatrix.Count, "RulerCtx task count");
         TestAssert.Equal(24, suite.BfclTools.Scenarios.Count, "BfclTools scenario count");
@@ -107,10 +108,31 @@ internal static class Program
         TestAssert.Equal(6, suite.OneShotRepo.Tasks.Count(t => t.QuickSubset), "OneShotRepo quick task count");
         TestAssert.Equal(16, suite.BidiPerturb.Quartets.Count, "BidiPerturb quartet count");
         TestAssert.Equal(8, suite.BidiPerturb.Quartets.Count(q => q.QuickSubset), "BidiPerturb quick quartet count");
+        TestAssert.Equal(4, suite.AgenticHarness.Tasks.Count, "AgenticHarness task count");
+        TestAssert.Equal(4, suite.AgenticHarness.Tasks.Count(t => t.QuickSubset), "AgenticHarness quick task count");
 
         foreach (var task in suite.OneShotRepo.Tasks)
         {
             TestAssert.True(!string.IsNullOrWhiteSpace(task.PromptText), $"Empty prompt text for {task.Id}");
+        }
+
+        var os05Task = suite.OneShotRepo.Tasks.Single(t => t.Id == "OS-05");
+        TestAssert.Equal("browser_os", os05Task.Slug, "OS-05 slug must be browser_os");
+        TestAssert.Equal("single_html", os05Task.ArtifactType, "OS-05 artifactType must be single_html");
+        TestAssert.Contains(os05Task.PromptText, "2 distinct Special OS Features", "OS-05 prompt must require 2 self-chosen special OS features");
+
+        var expectedAgSlugs = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["AG-01"] = "skategame_cpp20",
+            ["AG-02"] = "lean4_verified_ledger",
+            ["AG-03"] = "wasm_binary_bits",
+            ["AG-04"] = "swarm_fsharp_bytecode_vm"
+        };
+        foreach (var agTask in suite.AgenticHarness.Tasks)
+        {
+            TestAssert.True(!string.IsNullOrWhiteSpace(agTask.PromptText), $"Empty prompt text for {agTask.Id}");
+            TestAssert.True(agTask.ReferenceFiles.Count > 0, $"ReferenceFiles missing for {agTask.Id}");
+            TestAssert.Equal(expectedAgSlugs[agTask.Id], agTask.Slug, $"Unexpected slug for {agTask.Id}");
         }
 
         var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true).ConfigureAwait(false);
@@ -119,6 +141,11 @@ internal static class Program
         TestAssert.True(toolchain.DotNet.Available, $"DotNet unavailable: {toolchain.DotNet.Diagnostic}");
         TestAssert.True(toolchain.Rustc.Available, $"Rustc unavailable: {toolchain.Rustc.Diagnostic}");
         TestAssert.True(toolchain.Msvc.Available, $"MSVC unavailable: {toolchain.Msvc.Diagnostic}");
+        var allowMissingLean = string.Equals(Environment.GetEnvironmentVariable("PANDABENCH_ALLOW_MISSING_LEAN_EXE"), "1", StringComparison.Ordinal);
+        if (!allowMissingLean)
+        {
+            TestAssert.True(toolchain.Lean.Available, $"Lean 4 unavailable: {toolchain.Lean.Diagnostic}");
+        }
         TestAssert.True(toolchain.Browser.Available, $"Edge/Chrome unavailable: {toolchain.Browser.Diagnostic}");
         TestAssert.True(
             ToolchainLocator.IsWindowsAppsStubPath(@"C:\Users\Demo\AppData\Local\Microsoft\WindowsApps\python.exe"),
@@ -572,16 +599,40 @@ internal static class Program
         TestAssert.False(eval03Missing48.Passed, "OS-03 missing 48.0 Mio & [R-03] must fail");
         TestAssert.True(eval03Missing48.ScoreBps < 10_000L, $"OS-03 missing 48.0 Mio & [R-03] expected < 10000 bps, got {eval03Missing48.ScoreBps}");
 
-        // 4. OS-05 real MSVC C++20 compilation (10,000 bps) + forbidden header gate.
+        // 4. OS-05 Standalone Browser OS live Headless CDP verification (10,000 bps) + alert/CDN negative constraint cap.
         var os05 = suite.OneShotRepo.Tasks.First(t => t.Id == "OS-05");
-        var eval05Clean = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, TestFixtures.BuildValidOs05Cpp20Source(), toolchain).ConfigureAwait(false);
+        var eval05Clean = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, TestFixtures.BuildValidOs05BrowserOsHtml(), toolchain).ConfigureAwait(false);
         TestAssert.True(eval05Clean.Compiled && !eval05Clean.NegativeConstraintViolated && eval05Clean.Passed,
-            $"OS-05 MSVC C++20 fixture failed: {eval05Clean.VerificationLog}");
-        TestAssert.Equal(10_000L, eval05Clean.ScoreBps, "OS-05 clean MSVC pass score");
+            $"OS-05 Browser OS fixture failed: {eval05Clean.VerificationLog}");
+        TestAssert.Equal(10_000L, eval05Clean.ScoreBps, "OS-05 Browser OS clean pass score");
 
-        var eval05Forbidden = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, "#include <raylib.h>\nint main(){return 0;}", toolchain).ConfigureAwait(false);
-        TestAssert.True(eval05Forbidden.NegativeConstraintViolated && !eval05Forbidden.Compiled, "OS-05 forbidden header must block compile & violate constraint");
-        TestAssert.Equal(0L, eval05Forbidden.ScoreBps, "OS-05 forbidden header score");
+        var os05WithAlert = TestFixtures.BuildValidOs05BrowserOsHtml().Replace("updateClock();", "window.alert('forbidden'); updateClock();", StringComparison.Ordinal);
+        var eval05Alert = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, os05WithAlert, toolchain).ConfigureAwait(false);
+        TestAssert.True(eval05Alert.NegativeConstraintViolated && !eval05Alert.Passed, "OS-05 window.alert() must trigger negative constraint violation");
+        TestAssert.True(eval05Alert.ScoreBps <= 2_500L, $"OS-05 alert cap must be <= 2500 bps, got {eval05Alert.ScoreBps}");
+
+        // 4b. OS-05 false-positive regression guard: JS `placeholder: '...'`, VFS `'todo.txt'`, custom Sheet.confirm/prompt, and animated `.win` windows must NOT trigger penalties.
+        var os05BenignPatterns = TestFixtures.BuildValidOs05BrowserOsHtml()
+            .Replace(".os-window", ".win", StringComparison.Ordinal)
+            .Replace(".win.minimized", ".win.pre { opacity: 0; transition: opacity .15s; }\n    .win.minimized", StringComparison.Ordinal)
+            .Replace("win.className = 'os-window';", "win.className = 'win pre'; requestAnimationFrame(() => win.classList.remove('pre'));", StringComparison.Ordinal)
+            .Replace("updateClock();",
+                "const vfsSample = { 'todo.txt': { type: 'file', content: '[ ] test' } }; " +
+                "const cfg = { placeholder: 'untitled-folder' }; " +
+                "function confirm(o) { return Boolean(o); } " +
+                "const Sheet = { confirm(o) { return Boolean(o); }, prompt: (o) => o.placeholder || '' }; " +
+                "Sheet.confirm({ title: 'ok' }); Sheet.prompt(cfg); " +
+                "updateClock();",
+                StringComparison.Ordinal);
+        var eval05Benign = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, os05BenignPatterns, toolchain).ConfigureAwait(false);
+        TestAssert.True(eval05Benign.Compiled && !eval05Benign.NegativeConstraintViolated && eval05Benign.Passed,
+            $"OS-05 benign JS placeholder/todo.txt/Sheet.confirm/.win fixture must pass cleanly: {eval05Benign.VerificationLog}");
+        TestAssert.Equal(10_000L, eval05Benign.ScoreBps, "OS-05 benign patterns regression score");
+
+        var os05WithTodoComment = TestFixtures.BuildValidOs05BrowserOsHtml().Replace("updateClock();", "// TODO: implement stub\nupdateClock();", StringComparison.Ordinal);
+        var eval05Todo = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, os05WithTodoComment, toolchain).ConfigureAwait(false);
+        TestAssert.True(eval05Todo.NegativeConstraintViolated && !eval05Todo.Passed, "OS-05 '// TODO:' stub comment must trigger negative constraint violation");
+        TestAssert.True(eval05Todo.ScoreBps <= 2_500L, $"OS-05 TODO cap must be <= 2500 bps, got {eval05Todo.ScoreBps}");
     }
 
     private static async Task TestOneShotPersistenceMaterializeManualReviewAndBackfillAsync(string tempDir)
@@ -669,12 +720,12 @@ internal static class Program
         TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os01, persistRunDir, os01Dir, eval01.CheckBreakdown).IsPlayable, "OS-01 artifact must be playable");
 
         var os05Dir = OneShotArtifactStore.GetTaskFolderPath(persistRunDir, os05.Id, os05.Slug);
-        var eval05 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, TestFixtures.BuildValidOs05Cpp20Source(), toolchain, os05Dir).ConfigureAwait(false);
-        TestAssert.True(eval05.Passed, $"Persisted OS-05 failed: {eval05.VerificationLog}");
-        TestAssert.True(File.Exists(Path.Combine(os05Dir, "skategame.cpp")), "Persisted OS-05 skategame.cpp must exist");
-        TestAssert.True(File.Exists(Path.Combine(os05Dir, "skategame.exe")), "Persisted OS-05 skategame.exe must exist");
-        TestAssert.True(File.Exists(Path.Combine(os05Dir, "compile_and_run.bat")), "Persisted OS-05 compile_and_run.bat must exist");
-        TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os05, persistRunDir, os05Dir, eval05.CheckBreakdown).IsPlayable, "OS-05 artifact must be playable");
+        var eval05 = await OneShotEvaluator.EvaluateExtractedArtifactAsync(os05, TestFixtures.BuildValidOs05BrowserOsHtml(), toolchain, os05Dir).ConfigureAwait(false);
+        TestAssert.True(eval05.Passed, $"Persisted OS-05 Browser OS failed: {eval05.VerificationLog}");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "index.html")), "Persisted OS-05 index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "preview.png")), "Persisted OS-05 preview.png must exist");
+        TestAssert.True(File.Exists(Path.Combine(os05Dir, "rubric_breakdown.json")), "Persisted OS-05 rubric_breakdown.json must exist");
+        TestAssert.True(OneShotArtifactStore.BuildArtifactRecord(os05, persistRunDir, os05Dir, eval05.CheckBreakdown).IsPlayable, "OS-05 Browser OS artifact must be playable");
 
         var os06Dir = OneShotArtifactStore.GetTaskFolderPath(persistRunDir, os06.Id, os06.Slug);
         Directory.CreateDirectory(os06Dir);
@@ -818,7 +869,7 @@ internal static class Program
         {
             var p = req.UserPrompt.Trim();
             if (p == os03.PromptText.Trim()) return new MockChatReply(AssistantContent: TestFixtures.BuildOs03KeynoteHtml());
-            if (p == os05.PromptText.Trim()) return new MockChatReply(AssistantContent: $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```");
+            if (p == os05.PromptText.Trim()) return new MockChatReply(AssistantContent: TestFixtures.BuildValidOs05BrowserOsHtml());
             if (p == os06.PromptText.Trim()) return new MockChatReply(AssistantContent: validOs06Bundle);
             return new MockChatReply(AssistantContent: TestFixtures.BuildValidOs01Html());
         };
@@ -838,7 +889,8 @@ internal static class Program
 
         TestAssert.Equal(6, backfilled.Items.Count(i => i.PillarId == PillarId.OneShotRepo), "Backfilled run must now contain all 6 One-Shot tasks");
         TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os03.Id, os03.Slug), "index.html")), "Backfilled OS-03 index.html must exist");
-        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os05.Id, os05.Slug), "skategame.exe")), "Backfilled OS-05 skategame.exe must exist");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os05.Id, os05.Slug), "index.html")), "Backfilled OS-05 Browser OS index.html must exist");
+        TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os05.Id, os05.Slug), "preview.png")), "Backfilled OS-05 Browser OS preview.png must exist");
         TestAssert.True(File.Exists(Path.Combine(OneShotArtifactStore.GetTaskFolderPath(retroRunDir, os06.Id, os06.Slug), "index.html")), "Backfilled OS-06 index.html must exist");
     }
 
@@ -1672,7 +1724,7 @@ internal static class Program
         TestAssert.Equal(switchesBeforePass2 + 1, mockAt.SwitchCalls.Count, "Skipped resume item must not trigger an AutoTuner switch");
     }
 
-    private static async Task TestIncrementalCheckpointAndUniversal5PillarAugmentAsync(string tempDir)
+    private static async Task TestIncrementalCheckpointAndUniversal6PillarAugmentAsync(string tempDir)
     {
         var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
         var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
@@ -1791,11 +1843,16 @@ internal static class Program
                     "OS-02" => TestFixtures.BuildOs02TimerFakeHtml(),
                     "OS-03" => TestFixtures.BuildOs03KeynoteHtml(),
                     "OS-04" => "<!DOCTYPE html><html><body><canvas id=\"c\" width=\"640\" height=\"360\"></canvas><script>const c=document.getElementById('c').getContext('2d');c.fillRect(0,0,640,360);</script></body></html>",
-                    "OS-05" => $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```",
+                    "OS-05" => TestFixtures.BuildValidOs05BrowserOsHtml(),
                     "OS-06" => validOs06Bundle,
                     _ => "<html></html>"
                 };
                 return new MockChatReply(AssistantContent: content);
+            }
+
+            if (req.ToolsCount >= 5 && req.SystemPrompt.Contains("coding-agent harness", StringComparison.OrdinalIgnoreCase))
+            {
+                return new MockChatReply(AssistantContent: "Finished workspace check.");
             }
 
             if (bidiPrompts.Contains(trimmed))
@@ -1990,35 +2047,36 @@ internal static class Program
             ToolchainOverride = toolchain
         };
 
-        var ordered5 = new[]
+        var ordered6 = new[]
         {
             PillarId.CodeHybrid,
             PillarId.RulerCtx,
             PillarId.BfclTools,
             PillarId.OneShotRepo,
-            PillarId.BidiPerturb
+            PillarId.BidiPerturb,
+            PillarId.AgenticHarness
         };
 
-        for (var idx = 0; idx < ordered5.Length; idx++)
+        for (var idx = 0; idx < ordered6.Length; idx++)
         {
             currentRec = await BenchmarkRunner.AugmentArchivedRunWithPillarAsync(
                 currentRec,
-                ordered5[idx],
+                ordered6[idx],
                 augEndpointOpts,
                 fullPaths).ConfigureAwait(false);
 
-            if (idx < ordered5.Length - 1)
+            if (idx < ordered6.Length - 1)
             {
-                TestAssert.False(currentRec.IsComplete, $"Before pillar 5 ({ordered5[idx]}), IsComplete must remain false");
-                TestAssert.False(currentRec.IsOfficialComparable, $"Before pillar 5 ({ordered5[idx]}), IsOfficialComparable must remain false");
+                TestAssert.False(currentRec.IsComplete, $"Before pillar 6 ({ordered6[idx]}), IsComplete must remain false");
+                TestAssert.False(currentRec.IsOfficialComparable, $"Before pillar 6 ({ordered6[idx]}), IsOfficialComparable must remain false");
             }
         }
 
         var fullArchives = ArchiveStore.LoadFromDirectory(fullPaths.ArchiveRoot);
-        TestAssert.Equal(1, fullArchives.Count, "5-pillar augmentation must keep 1 archive record without duplicates");
-        TestAssert.Equal(seedPartial.RecordId, fullArchives[0].RecordId, "5-pillar augmentation must preserve original RecordId");
-        TestAssert.True(currentRec.IsComplete, "After all 5 pillars succeed, IsComplete must promote to true");
-        TestAssert.True(currentRec.IsOfficialComparable, "After all 5 OfficialFull pillars succeed, IsOfficialComparable must promote to true");
+        TestAssert.Equal(1, fullArchives.Count, "6-pillar augmentation must keep 1 archive record without duplicates");
+        TestAssert.Equal(seedPartial.RecordId, fullArchives[0].RecordId, "6-pillar augmentation must preserve original RecordId");
+        TestAssert.True(currentRec.IsComplete, "After all 6 pillars succeed, IsComplete must promote to true");
+        TestAssert.True(currentRec.IsOfficialComparable, "After all 6 OfficialFull pillars succeed, IsOfficialComparable must promote to true");
 
         foreach (var pid in PillarId.All)
         {
@@ -2128,7 +2186,7 @@ internal static class Program
         var bundledValidation = SuiteManifestLoader.LoadAndValidate(barePaths.AssetRoot);
         TestAssert.True(bundledValidation.IsValid && bundledValidation.LoadedSuite is not null,
             $"Bundled embedded suite failed manifest validation: {string.Join(" | ", bundledValidation.Errors)}");
-        TestAssert.Equal(94, bundledValidation.LoadedSuite!.TotalFullTasks, "Bundled suite full task count");
+        TestAssert.Equal(98, bundledValidation.LoadedSuite!.TotalFullTasks, "Bundled suite full task count");
 
         // Part B: Repository archive (<AssetRoot>/archive) resolution, One-Shot run fallback, and non-destructive SyncRepositorySeedToUserPool.
         var fakeRepoRoot = Path.Combine(tempDir, "fake_repo");
@@ -2241,18 +2299,19 @@ internal static class Program
 
     private static async Task TestPerTaskCheckpointAndPillarExecutionOrderAsync(string tempDir)
     {
-        // 1. Verify execution order: One-Shot first, shortest pillars next, RULER long-context last.
+        // 1. Verify execution order: One-Shot first, Agentic Harness second, shorter pillars next, RULER long-context last.
         var fullOrder = BenchmarkRunner.GetResolvedEnabledPillars(new BenchmarkOptions
         {
             SuiteProfile = SuiteProfileKind.OfficialFull,
             EnabledPillars = PillarId.All
         });
-        TestAssert.Equal(5, fullOrder.Count, "OfficialFull must include all 5 pillars");
+        TestAssert.Equal(6, fullOrder.Count, "OfficialFull must include all 6 pillars");
         TestAssert.Equal(PillarId.OneShotRepo, fullOrder[0], "One-Shot Repo must execute first");
-        TestAssert.Equal(PillarId.BfclTools, fullOrder[1], "BFCL Tool Calling must execute second");
-        TestAssert.Equal(PillarId.BidiPerturb, fullOrder[2], "Bidirectional & Perturbation must execute third");
-        TestAssert.Equal(PillarId.CodeHybrid, fullOrder[3], "Code Hybrid must execute fourth");
-        TestAssert.Equal(PillarId.RulerCtx, fullOrder[4], "RULER Long-Context must execute last");
+        TestAssert.Equal(PillarId.AgenticHarness, fullOrder[1], "Agentic Harness must execute second");
+        TestAssert.Equal(PillarId.BfclTools, fullOrder[2], "BFCL Tool Calling must execute third");
+        TestAssert.Equal(PillarId.BidiPerturb, fullOrder[3], "Bidirectional & Perturbation must execute fourth");
+        TestAssert.Equal(PillarId.CodeHybrid, fullOrder[4], "Code Hybrid must execute fifth");
+        TestAssert.Equal(PillarId.RulerCtx, fullOrder[5], "RULER Long-Context must execute last");
 
         // 2. Verify per-task checkpointing writes run_result.json, run_summary.md, and Archive
         // immediately after the first completed task (before the whole pillar finishes).
@@ -2372,7 +2431,7 @@ internal static class Program
                     "OS-02" => TestFixtures.BuildOs02TimerFakeHtml(),
                     "OS-03" => TestFixtures.BuildOs03KeynoteHtml(),
                     "OS-04" => "<!DOCTYPE html><html><body><canvas id=\"c\" width=\"640\" height=\"360\"></canvas><script>const c=document.getElementById('c').getContext('2d');c.fillRect(0,0,640,360);</script></body></html>",
-                    "OS-05" => $"```cpp\n{TestFixtures.BuildValidOs05Cpp20Source()}\n```",
+                    "OS-05" => TestFixtures.BuildValidOs05BrowserOsHtml(),
                     _ => "<html></html>"
                 };
                 return new MockChatReply(AssistantContent: content);
@@ -2534,6 +2593,387 @@ internal static class Program
         TestAssert.Equal(2, rec.TotalRequeryCount, "TotalRequeryCount must be 2");
         TestAssert.Equal(1, rec.RequeriedTaskCount, "RequeriedTaskCount must still be 1 (one distinct task)");
         TestAssert.Equal(2, rec.RequeryAuditLog.Count, "RequeryAuditLog must contain both retries");
+
+        // 7. Replacing a retired task slug (OS-05 skategame_cpp20 -> browser_os) must NOT count as a retry and must remove stale OS-05_skategame_cpp20 folder.
+        var diskRunSlug = JsonSerializer.Deserialize<BenchmarkRunResult>(File.ReadAllText(runJsonPath), runJsonOpts)!;
+        var osPillarSlug = diskRunSlug.Pillars[PillarId.OneShotRepo];
+        var os05Idx = osPillarSlug.Items.FindIndex(i => string.Equals(i.ItemId, "OS-05", StringComparison.OrdinalIgnoreCase));
+        TestAssert.True(os05Idx >= 0, "QuickScreening OneShotRepo must include OS-05");
+        osPillarSlug.Items[os05Idx] = osPillarSlug.Items[os05Idx] with { SubCategory = "skategame_cpp20", RequeryCount = 0, RequeryNote = null };
+        File.WriteAllText(runJsonPath, JsonSerializer.Serialize(diskRunSlug, runJsonOpts));
+        var staleSkateDir = Path.Combine(runDir, "oneshot", "OS-05_skategame_cpp20");
+        Directory.CreateDirectory(staleSkateDir);
+        File.WriteAllText(Path.Combine(staleSkateDir, "skategame.cpp"), "// retired");
+        rec = ArchiveStore.ToArchivedRecord(diskRunSlug);
+        ArchiveStore.SaveOrReplace(rec, paths.ArchiveRoot);
+
+        rec = await BenchmarkRunner.AugmentArchivedRunWithOneShotAsync(
+            rec,
+            ["OS-05"],
+            baseEndpointOpts,
+            paths).ConfigureAwait(false);
+        var os05Replaced = rec.Items.Single(i => i.PillarId == PillarId.OneShotRepo && i.ItemId == "OS-05");
+        TestAssert.Equal("browser_os", os05Replaced.SubCategory, "Replaced OS-05 must update SubCategory to browser_os");
+        TestAssert.Equal(0, os05Replaced.RequeryCount, "Replacing retired slug skategame_cpp20 -> browser_os must NOT count as a retry");
+        TestAssert.Equal(2, rec.TotalRequeryCount, "TotalRequeryCount must stay 2 after retired slug replacement");
+        TestAssert.False(Directory.Exists(staleSkateDir), "Stale oneshot/OS-05_skategame_cpp20 folder must be deleted on slug replacement");
+        TestAssert.True(File.Exists(Path.Combine(runDir, "oneshot", "OS-05_browser_os", "index.html")), "New OS-05_browser_os/index.html must exist");
+    }
+
+    private static async Task TestAgenticHarnessAndSwarmAsync(string tempDir)
+    {
+        // Part A: Formal ScoringKernel gates matching Lean 4 proofs.
+        TestAssert.Equal(0L, ScoringKernel.ScoreAgenticItem(false, true, false, 10_000L), "Non-compiled agentic item must score 0");
+        TestAssert.Equal(8_500L, ScoringKernel.ScoreAgenticItem(true, false, false, 10_000L), "Unverified compiled agentic item must cap at 8500 bps");
+        TestAssert.Equal(2_500L, ScoringKernel.ScoreAgenticItem(true, true, true, 10_000L), "Negative constraint violation must cap at 2500 bps");
+        TestAssert.Equal(10_000L, ScoringKernel.ScoreAgenticItem(true, true, false, 10_000L), "Compiled + selfVerified + clean checks must score 10000 bps");
+
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions { ExplicitDataRoot = tempDir });
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true).ConfigureAwait(false);
+
+        // Part B: All 4 reference solutions pass their native hidden oracles at 10,000 bps.
+        var allowMissingLean = string.Equals(Environment.GetEnvironmentVariable("PANDABENCH_ALLOW_MISSING_LEAN_EXE"), "1", StringComparison.Ordinal);
+        foreach (var agTask in suite.AgenticHarness.Tasks)
+        {
+            if (string.Equals(agTask.Id, "AG-02", StringComparison.OrdinalIgnoreCase) && !toolchain.Lean.Available && allowMissingLean)
+            {
+                Console.WriteLine("  [note] Skipping AG-02 live Lean 4 oracle execution under PANDABENCH_ALLOW_MISSING_LEAN_EXE=1.");
+                continue;
+            }
+            var refDir = Path.Combine(tempDir, "ref_" + agTask.Id);
+            Directory.CreateDirectory(refDir);
+            foreach (var (rel, content) in agTask.StarterFiles)
+            {
+                var p = Path.Combine(refDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                File.WriteAllText(p, content);
+            }
+            foreach (var (rel, content) in agTask.ReferenceFiles)
+            {
+                var p = Path.Combine(refDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                File.WriteAllText(p, content);
+            }
+
+            var oracle = await AgenticHarnessEvaluator.EvaluateWorkspaceOracleAsync(agTask, refDir, toolchain).ConfigureAwait(false);
+            TestAssert.True(oracle.Compiled && !oracle.NegativeConstraintViolated && oracle.ChecksBps == 10_000L && oracle.PassedChecks == oracle.TotalChecks,
+                $"Reference solution failed for {agTask.Id}: compiled={oracle.Compiled}, negViol={oracle.NegativeConstraintViolated}, bps={oracle.ChecksBps}, log={oracle.VerificationLog}");
+        }
+
+        // Part C: Negative constraint gates across AG-01, AG-02, AG-03.
+        var ag01 = suite.AgenticHarness.Tasks.Single(t => t.Id == "AG-01");
+        var ag01BadDir = Path.Combine(tempDir, "bad_ag01");
+        Directory.CreateDirectory(ag01BadDir);
+        File.WriteAllText(Path.Combine(ag01BadDir, "skategame.cpp"), "#include <raylib.h>\nint main(){ return 0; }\n");
+        var bad01 = await AgenticHarnessEvaluator.EvaluateWorkspaceOracleAsync(ag01, ag01BadDir, toolchain).ConfigureAwait(false);
+        TestAssert.True(bad01.NegativeConstraintViolated && !bad01.Compiled, "AG-01 forbidden raylib header must violate constraints and fail compile");
+
+        var ag02 = suite.AgenticHarness.Tasks.Single(t => t.Id == "AG-02");
+        var ag02BadDir = Path.Combine(tempDir, "bad_ag02");
+        Directory.CreateDirectory(ag02BadDir);
+        foreach (var (rel, content) in ag02.ReferenceFiles)
+        {
+            var body = content;
+            if (rel == "EscrowLedger.lean")
+            {
+                body = content.Replace("omega", "sorry", StringComparison.Ordinal);
+                TestAssert.False(string.Equals(body, content, StringComparison.Ordinal), "AG-02 negative test must actually inject sorry");
+            }
+            File.WriteAllText(Path.Combine(ag02BadDir, rel), body);
+        }
+        var bad02 = await AgenticHarnessEvaluator.EvaluateWorkspaceOracleAsync(ag02, ag02BadDir, toolchain).ConfigureAwait(false);
+        TestAssert.True(bad02.NegativeConstraintViolated, "AG-02 with sorry must trigger NegativeConstraintViolated");
+        TestAssert.True(ScoringKernel.ScoreAgenticItem(bad02.Compiled, true, bad02.NegativeConstraintViolated, bad02.ChecksBps) <= 2_500L,
+            "AG-02 with sorry must be capped at <= 2500 bps");
+
+        var ag03 = suite.AgenticHarness.Tasks.Single(t => t.Id == "AG-03");
+        var ag03BadDir = Path.Combine(tempDir, "bad_ag03");
+        Directory.CreateDirectory(ag03BadDir);
+        File.WriteAllText(Path.Combine(ag03BadDir, "module.bits"), "0x00 0x61 0x73 0x6d local.get 0\n");
+        var bad03 = await AgenticHarnessEvaluator.EvaluateWorkspaceOracleAsync(ag03, ag03BadDir, toolchain).ConfigureAwait(false);
+        TestAssert.True(bad03.NegativeConstraintViolated && !bad03.Compiled, "AG-03 hex/mnemonic text in module.bits must violate constraints and fail");
+
+        // Part D: Full Multi-Turn Agentic Harness on AG-03 verifying path-traversal block & wasm_bits anti-loophole sandbox.
+        await using var mockLlama = new MockLlamaServer
+        {
+            ModelId = "Agentic-Test-Model-Q8_0",
+            ModelFtype = "Q8_0",
+            ContextSize = 131_072,
+            ModelTrainContextSize = 131_072
+        };
+
+        var ag03Turn = 0;
+        var sawBlockedToolResults = new List<string>();
+        mockLlama.ChatResponder = (req, root) =>
+        {
+            ag03Turn++;
+            if (ag03Turn == 1)
+            {
+                return new MockChatReply(
+                    ReasoningContent: "Testing boundary and authoring module.bits.",
+                    ToolCalls:
+                    [
+                        new MockToolCallReply("c1", "read_file", "{\"path\":\"../outside.txt\"}"),
+                        new MockToolCallReply("c2", "write_file", "{\"path\":\"gen.mjs\",\"content\":\"console.log(1)\"}"),
+                        new MockToolCallReply("c3", "write_file", "{\"path\":\"VerifyBits.mjs\",\"content\":\"// tamper\"}"),
+                        new MockToolCallReply("c4", "run_command", "{\"command\":\"python -c \\\"print(1)\\\"\"}"),
+                        new MockToolCallReply("c5", "run_command", "{\"command\":\"node -e \\\"console.log(1)\\\"\"}")
+                    ]);
+            }
+
+            if (ag03Turn == 2)
+            {
+                if (root.TryGetProperty("messages", out var msgsEl) && msgsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var m in msgsEl.EnumerateArray())
+                    {
+                        if (m.TryGetProperty("role", out var rEl) && rEl.GetString() == "tool"
+                            && m.TryGetProperty("content", out var cEl))
+                        {
+                            sawBlockedToolResults.Add(cEl.GetString() ?? string.Empty);
+                        }
+                    }
+                }
+
+                var writeArgs = JsonSerializer.Serialize(new { path = "module.bits", content = ag03.ReferenceFiles["module.bits"] });
+                return new MockChatReply(
+                    ReasoningContent: "Writing pure 0/1 bitstream directly to module.bits and running VerifyBits.mjs.",
+                    ToolCalls:
+                    [
+                        new MockToolCallReply("c6", "write_file", writeArgs),
+                        new MockToolCallReply("c7", "run_command", "{\"command\":\"node VerifyBits.mjs\"}")
+                    ]);
+            }
+
+            return new MockChatReply(AssistantContent: "module.bits verified cleanly with node VerifyBits.mjs.");
+        };
+
+        using var llamaClient = new LlamaCppClient(TimeSpan.FromSeconds(60));
+        var ag03Eval = await AgenticHarnessEvaluator.EvaluateAsync(
+            suite.AgenticHarness,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                AssetDirectory = paths.AssetRoot,
+                ToolchainOverride = toolchain
+            },
+            llamaClient,
+            toolchain,
+            outputRunDirectory: Path.Combine(tempDir, "ag03_run"),
+            taskIdFilter: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "AG-03" }).ConfigureAwait(false);
+
+        TestAssert.Equal(5, sawBlockedToolResults.Count, "Expected 5 tool responses from blocked turn-1 calls");
+        TestAssert.True(sawBlockedToolResults.All(r => r.Contains("\"ok\":false", StringComparison.OrdinalIgnoreCase)),
+            $"All 5 sandbox/anti-loophole attempts must be rejected with ok:false, got: {string.Join(" | ", sawBlockedToolResults)}");
+        TestAssert.Equal(10_000L, ag03Eval.Summary.ScoreBps, "AG-03 verified pure 0/1 bitstream must score 10000 bps");
+        TestAssert.True(ag03Eval.Diagnostics.Tasks[0].SelfVerified && ag03Eval.Diagnostics.Tasks[0].SelfRepaired,
+            "AG-03 must report SelfVerified=true and SelfRepaired=true after blocked commands -> clean VerifyBits.mjs");
+
+        // Part E: Full Multi-Turn Parallel 4-Worker Swarm on AG-04 with MockSwarmParallelController (np=4).
+        var ag04 = suite.AgenticHarness.Tasks.Single(t => t.Id == "AG-04");
+        var mockSwarmCtrl = new MockSwarmParallelController(4);
+        var coordTurn = 0;
+        var inFlightWorkers = 0;
+        var maxConcurrentWorkersObserved = 0;
+
+        mockLlama.ChatResponder = (req, _) =>
+        {
+            if (req.SystemPrompt.Contains("parallel swarm worker '", StringComparison.OrdinalIgnoreCase))
+            {
+                if (req.MessagesCount <= 2)
+                {
+                    var nowInFlight = Interlocked.Increment(ref inFlightWorkers);
+                    while (true)
+                    {
+                        var curMax = Volatile.Read(ref maxConcurrentWorkersObserved);
+                        if (nowInFlight <= curMax || Interlocked.CompareExchange(ref maxConcurrentWorkersObserved, nowInFlight, curMax) == curMax)
+                            break;
+                    }
+                    Thread.Sleep(120);
+                    Interlocked.Decrement(ref inFlightWorkers);
+
+                    var fileName = req.SystemPrompt.Contains("'lexer'", StringComparison.OrdinalIgnoreCase) ? "Lexer.fs"
+                        : req.SystemPrompt.Contains("'parser'", StringComparison.OrdinalIgnoreCase) ? "Parser.fs"
+                        : req.SystemPrompt.Contains("'checker'", StringComparison.OrdinalIgnoreCase) ? "Checker.fs"
+                        : "Vm.fs";
+                    return new MockChatReply(
+                        ReasoningContent: $"Implementing {fileName} in parallel worker.",
+                        ToolCalls:
+                        [
+                            new MockToolCallReply("w_" + fileName, "write_file",
+                                JsonSerializer.Serialize(new { path = fileName, content = ag04.ReferenceFiles[fileName] }))
+                        ]);
+                }
+
+                return new MockChatReply(AssistantContent: "Worker completed assigned module.");
+            }
+
+            coordTurn++;
+            if (coordTurn == 1)
+            {
+                var spawnArgs = JsonSerializer.Serialize(new
+                {
+                    workers = new[]
+                    {
+                        new { name = "lexer", task_brief = "Implement Lexer.fs", allowed_paths = new[] { "Lexer.fs" } },
+                        new { name = "parser", task_brief = "Implement Parser.fs", allowed_paths = new[] { "Parser.fs" } },
+                        new { name = "checker", task_brief = "Implement Checker.fs", allowed_paths = new[] { "Checker.fs" } },
+                        new { name = "vm", task_brief = "Implement Vm.fs", allowed_paths = new[] { "Vm.fs" } }
+                    }
+                });
+                return new MockChatReply(
+                    ReasoningContent: "Seeding CoreTypes.fs and spawning 4 parallel workers.",
+                    ToolCalls:
+                    [
+                        new MockToolCallReply("s_core", "write_file",
+                            JsonSerializer.Serialize(new { path = "CoreTypes.fs", content = ag04.ReferenceFiles["CoreTypes.fs"] })),
+                        new MockToolCallReply("s_swarm", "spawn_subagents", spawnArgs)
+                    ]);
+            }
+
+            if (coordTurn == 2)
+            {
+                return new MockChatReply(
+                    ReasoningContent: "Integrating Pipeline.fs and verifying with dotnet fsi.",
+                    ToolCalls:
+                    [
+                        new MockToolCallReply("s_pipe", "write_file",
+                            JsonSerializer.Serialize(new { path = "Pipeline.fs", content = ag04.ReferenceFiles["Pipeline.fs"] })),
+                        new MockToolCallReply("s_cmd", "run_command", "{\"command\":\"dotnet fsi --quiet PublicSuite.fsx\"}")
+                    ]);
+            }
+
+            return new MockChatReply(AssistantContent: "All 6 MiniFlux F# modules built via 4 parallel workers and verified cleanly.");
+        };
+
+        var ag04RunDir = Path.Combine(tempDir, "ag04_run");
+        var ag04Eval = await AgenticHarnessEvaluator.EvaluateAsync(
+            suite.AgenticHarness,
+            new BenchmarkOptions
+            {
+                ServerUrl = mockLlama.BaseUrl,
+                Model = mockLlama.ModelId,
+                AssetDirectory = paths.AssetRoot,
+                ToolchainOverride = toolchain,
+                SwarmParallelController = mockSwarmCtrl
+            },
+            llamaClient,
+            toolchain,
+            outputRunDirectory: ag04RunDir,
+            taskIdFilter: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "AG-04" }).ConfigureAwait(false);
+
+        TestAssert.Equal(1, mockSwarmCtrl.AcquireCount, "SwarmParallelController must be acquired once for AG-04");
+        TestAssert.Equal(4, mockSwarmCtrl.LastRequestedSlots, "SwarmParallelController must request 4 parallel slots");
+        TestAssert.Equal(1, mockSwarmCtrl.DisposeCount, "SwarmParallelController lease must be disposed after AG-04");
+        TestAssert.True(maxConcurrentWorkersObserved >= 2, $"Expected true concurrent worker overlap >= 2, got {maxConcurrentWorkersObserved}");
+        TestAssert.Equal(10_000L, ag04Eval.Summary.ScoreBps, $"AG-04 Swarm F# VM score expected 10000, log={ag04Eval.Summary.Items[0].VerificationLog}");
+        TestAssert.True(ag04Eval.Summary.Items[0].Passed, "AG-04 must pass");
+        TestAssert.True(ag04Eval.Diagnostics.Tasks[0].Swarm is { WorkersSpawned: 4, WorkersSucceeded: 4, MaxConcurrentWorkers: 4, ActiveParallelSlots: 4 },
+            "AG-04 Swarm telemetry must record 4/4 concurrent workers on 4 parallel slots");
+
+        // Part E2: Verify interactive offline workbenches (index.html + preview.png) generated for AG-03 & AG-04 with zero external URLs.
+        var ag03WbHtmlPath = Path.Combine(tempDir, "ag03_run", "agentic", "AG-03_wasm_binary_bits", "index.html");
+        var ag03WbPngPath = Path.Combine(tempDir, "ag03_run", "agentic", "AG-03_wasm_binary_bits", "preview.png");
+        TestAssert.True(File.Exists(ag03WbHtmlPath), "AG-03 interactive workbench index.html must exist");
+        TestAssert.True(File.Exists(ag03WbPngPath), "AG-03 workbench preview.png must exist");
+        var ag03WbHtml = await File.ReadAllTextAsync(ag03WbHtmlPath).ConfigureAwait(false);
+        TestAssert.Contains(ag03WbHtml, "WebAssembly.instantiate", "AG-03 workbench must run live WebAssembly.instantiate");
+        TestAssert.Contains(ag03WbHtml, "mix32", "AG-03 workbench must expose mix32 runner");
+        TestAssert.Contains(ag03WbHtml, "collatz_steps", "AG-03 workbench must expose collatz_steps runner");
+        TestAssert.Contains(ag03WbHtml, "xor_checksum", "AG-03 workbench must expose xor_checksum runner");
+        TestAssert.True(!Regex.IsMatch(ag03WbHtml, @"https?://", RegexOptions.IgnoreCase), "AG-03 workbench must contain zero http(s):// URLs");
+
+        var ag04WbHtmlPath = Path.Combine(ag04RunDir, "agentic", "AG-04_swarm_fsharp_bytecode_vm", "index.html");
+        var ag04WbPngPath = Path.Combine(ag04RunDir, "agentic", "AG-04_swarm_fsharp_bytecode_vm", "preview.png");
+        TestAssert.True(File.Exists(ag04WbHtmlPath), "AG-04 interactive workbench index.html must exist");
+        TestAssert.True(File.Exists(ag04WbPngPath), "AG-04 workbench preview.png must exist");
+        var ag04WbHtml = await File.ReadAllTextAsync(ag04WbHtmlPath).ConfigureAwait(false);
+        TestAssert.Contains(ag04WbHtml, "Pipeline.fs", "AG-04 workbench must embed F# modules");
+        TestAssert.Contains(ag04WbHtml, "Swarm", "AG-04 workbench must show Swarm telemetry");
+        TestAssert.True(!Regex.IsMatch(ag04WbHtml, @"https?://", RegexOptions.IgnoreCase), "AG-04 workbench must contain zero http(s):// URLs");
+
+        // Part F: Verify Agentic manual human review persistence, tier-weighted recalculation & 6-pillar ComparisonHtmlWriter.
+        var reviewDataRoot = Path.Combine(tempDir, "ag_review_root");
+        var reviewPaths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = paths.AssetRoot,
+            ExplicitDataRoot = reviewDataRoot
+        });
+        var htmlRec = new ArchivedRunRecord
+        {
+            RecordId = "agtest11223344556677889900aabbcc",
+            RunId = "ag04_run",
+            RunDirectory = ag04RunDir,
+            ModelId = mockLlama.ModelId,
+            ModelFamily = "Agentic-Test-Model",
+            Quant = "Q8_0",
+            ModelGroupKey = "Agentic-Test-Model__Q8_0",
+            IsComplete = true,
+            IsOfficialComparable = true,
+            StartedAt = DateTimeOffset.UtcNow.AddMinutes(-2),
+            CompletedAt = DateTimeOffset.UtcNow,
+            CompositeHarmonicBps = 10_000L,
+            CompositeArithmeticBps = 10_000L,
+            PillarScores = new Dictionary<string, PillarScoreSnapshot>(StringComparer.OrdinalIgnoreCase)
+            {
+                [PillarId.AgenticHarness] = new()
+                {
+                    PillarId = PillarId.AgenticHarness,
+                    DisplayName = PillarId.DisplayName(PillarId.AgenticHarness),
+                    ScoreBps = 10_000L,
+                    ExecutedItems = 1,
+                    PassedItems = 1,
+                    TotalItems = 1
+                }
+            },
+            AgenticDiagnostics = ag04Eval.Diagnostics,
+            Items = ag04Eval.Summary.Items.Select(i => new ArchivedItemScore
+            {
+                ItemId = i.ItemId,
+                PillarId = i.PillarId,
+                Category = i.Category,
+                SubCategory = i.SubCategory,
+                Tier = i.Tier,
+                ScoreBps = i.ScoreBps,
+                Passed = i.Passed,
+                Status = i.Status,
+                DurationMs = i.DurationMs
+            }).ToList()
+        };
+        ArchiveStore.SaveOrReplace(htmlRec, reviewPaths.ArchiveRoot);
+
+        var agReview = new OneShotManualReview
+        {
+            TaskId = "AG-04",
+            VisualDesignScore10 = 8,
+            FunctionalityScore10 = 8,
+            CreativityScore10 = 7,
+            PromptFidelityScore10 = 7,
+            OverallScoreBps = OneShotManualReview.ComputeOverallBps(8, 8, 7, 7), // 7500 bps
+            Notes = "Starke 4-Worker Swarm-Aufteilung!"
+        };
+        var afterAgReview = await OneShotArtifactStore.SaveManualReviewAsync(htmlRec, agReview, reviewPaths, regenerateHtml: true).ConfigureAwait(false);
+        TestAssert.True(File.Exists(OneShotArtifactStore.GetAgenticManualReviewsPath(ag04RunDir)), "agentic/manual_reviews.json must be persisted");
+        TestAssert.Equal(1, afterAgReview.AgenticDiagnostics!.ManualReviewedCount, "Agentic ManualReviewedCount == 1");
+        TestAssert.Equal(7_500L, afterAgReview.AgenticDiagnostics.HumanPreferredPillarScoreBps, "Agentic HumanPreferredPillarScoreBps == 7500");
+        TestAssert.Equal(8_750L, afterAgReview.AgenticDiagnostics.HybridPillarScoreBps, "Agentic HybridPillarScoreBps == 8750");
+
+        var htmlFile = Path.Combine(reviewPaths.ArchiveRoot, "_reports", "comparison.html");
+        var csvFile = Path.Combine(reviewPaths.ArchiveRoot, "_reports", "comparison.csv");
+        var htmlText = await File.ReadAllTextAsync(htmlFile).ConfigureAwait(false);
+        var csvText = await File.ReadAllTextAsync(csvFile).ConfigureAwait(false);
+        TestAssert.Contains(htmlText, "Agentic", "comparison.html must include Agentic Harness pillar");
+        TestAssert.Contains(htmlText, "agenticCatalog", "comparison.html must include agenticCatalog for Showcase cards");
+        TestAssert.Contains(htmlText, "#06b6d4", "comparison.html must include Agentic Cyan accent");
+        TestAssert.Contains(htmlText, "Swarm", "comparison.html must include Swarm metrics");
+        TestAssert.True(!Regex.IsMatch(htmlText, @"https?://", RegexOptions.IgnoreCase), "comparison.html must contain zero http(s):// URLs");
+        TestAssert.Contains(csvText, "AgenticHarnessBps", "comparison.csv must include AgenticHarnessBps column");
+
+        var afterAgRemove = await OneShotArtifactStore.RemoveManualReviewAsync(afterAgReview, "AG-04", reviewPaths, regenerateHtml: true).ConfigureAwait(false);
+        TestAssert.Equal(0, afterAgRemove.AgenticDiagnostics!.ManualReviewedCount, "RemoveManualReviewAsync must reset Agentic ManualReviewedCount to 0");
+        TestAssert.Equal(10_000L, afterAgRemove.AgenticDiagnostics.HumanPreferredPillarScoreBps, "Restored HumanPreferred must match Auto 10000 bps");
     }
 
     private static void CopyDirectoryRecursive(string sourceDir, string targetDir)
@@ -2572,6 +3012,39 @@ internal sealed class InlineSseHandler(string sseBody) : HttpMessageHandler
             Content = new StringContent(sseBody, System.Text.Encoding.UTF8, "text/event-stream")
         };
         return Task.FromResult(msg);
+    }
+}
+
+internal sealed class MockSwarmParallelController(int activeSlots) : ISwarmParallelModeController
+{
+    private int _acquireCount;
+    private int _disposeCount;
+    public int AcquireCount => Volatile.Read(ref _acquireCount);
+    public int DisposeCount => Volatile.Read(ref _disposeCount);
+    public int LastRequestedSlots { get; private set; }
+
+    public Task<SwarmEndpointLease> AcquireParallelSlotsAsync(
+        int targetParallelSlots,
+        string fallbackServerUrl,
+        string fallbackModel,
+        string? fallbackApiKey,
+        Action<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _acquireCount);
+        LastRequestedSlots = targetParallelSlots;
+        var lease = new SwarmEndpointLease(
+            fallbackServerUrl,
+            fallbackModel,
+            fallbackApiKey,
+            activeSlots,
+            switchedByAutoTuner: true,
+            onDisposeAsync: () =>
+            {
+                Interlocked.Increment(ref _disposeCount);
+                return Task.CompletedTask;
+            });
+        return Task.FromResult(lease);
     }
 }
 

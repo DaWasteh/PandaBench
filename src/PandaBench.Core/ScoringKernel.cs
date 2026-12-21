@@ -4,6 +4,13 @@ namespace PandaBench.Core;
 
 public readonly record struct QuartetOutcome(int Tier, bool FwdPass, bool InvPass, bool CfPass, bool IsoPass);
 
+public readonly record struct AgenticTaskOutcome(
+    int Tier,
+    bool Compiled,
+    bool SelfVerified,
+    bool NegativeConstraintViolated,
+    long ChecksBps);
+
 public sealed record CodeAttemptOutcome(bool PassedAttempt1, bool PassedAttempt2)
 {
     public static CodeAttemptOutcome OfAttemptSolved(int attemptSolved) =>
@@ -480,6 +487,62 @@ public static class ScoringKernel
 
         var c = FixedPointStats.Clamp01Bps(weightedChecksBps);
         return negativeConstraintViolated ? Math.Min(c, 2_500L) : c;
+    }
+
+    /// <summary>
+    /// Agentic coding harness task score in <c>[0, 10000]</c> bps:
+    /// non-compilation gates strictly to <c>0</c>; unverified final edits (<c>!selfVerified</c>)
+    /// are scaled by <c>85/100</c> via banker's rounding (max <c>8500</c> bps);
+    /// negative constraint violations cap at <c>2500</c> bps.
+    /// </summary>
+    public static long ScoreAgenticItem(bool compiled, bool selfVerified, bool negativeConstraintViolated, long checksBps)
+    {
+        if (!compiled)
+        {
+            return 0L;
+        }
+
+        var c = FixedPointStats.Clamp01Bps(checksBps);
+        var verified = selfVerified ? c : FixedPointStats.RoundDivToEven(85L * c, 100L);
+        return negativeConstraintViolated ? Math.Min(verified, 2_500L) : verified;
+    }
+
+    /// <summary>Tier-weighted composite <c>agentic_harness</c> pillar score in <c>[0, 10000]</c> bps.</summary>
+    public static long ScoreAgenticPillar(IReadOnlyList<AgenticTaskOutcome>? outcomes)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var items = new List<(int Tier, long ItemBps)>(outcomes.Count);
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            var o = outcomes[i];
+            items.Add((o.Tier, ScoreAgenticItem(o.Compiled, o.SelfVerified, o.NegativeConstraintViolated, o.ChecksBps)));
+        }
+
+        return ScoreCodePillar(items);
+    }
+
+    /// <summary>Rate of compiled &amp; self-verified agentic tasks in <c>[0, 10000]</c> bps.</summary>
+    public static long SelfVerifiedRateBps(IReadOnlyList<AgenticTaskOutcome>? outcomes)
+    {
+        if (outcomes is null || outcomes.Count == 0)
+        {
+            return 0L;
+        }
+
+        var hits = 0;
+        for (var i = 0; i < outcomes.Count; i++)
+        {
+            if (outcomes[i].Compiled && outcomes[i].SelfVerified)
+            {
+                hits++;
+            }
+        }
+
+        return FixedPointStats.RoundDivToEven(10_000L * hits, outcomes.Count);
     }
 
     /// <summary>Arithmetic mean composite across clamped <c>[0, 10000]</c> pillar scores (<c>0</c> if empty).</summary>

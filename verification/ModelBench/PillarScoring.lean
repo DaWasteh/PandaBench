@@ -764,4 +764,114 @@ theorem groundedInvariance_le_canonicalForward (outcomes : List QuartetOutcome) 
       (fun _ h => by simp_all)
     exact Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
 
+/-! ### Pillar 6: Agentic Coding Harness (`agentic_harness`) -/
+
+/-- Outcome of a single multi-turn agentic coding harness task. -/
+structure AgenticTaskOutcome where
+  tier : Nat
+  compiled : Bool
+  selfVerified : Bool
+  negativeConstraintViolated : Bool
+  checksBps : Int
+  deriving DecidableEq, Repr
+
+/--
+Agentic harness task score in `[0, 10000]` bps:
+- Non-compilation / build failure gates strictly to `0`.
+- Unverified final code (`selfVerified == false`) is scaled by `85 / 100` via `roundDivToEven` (max `8500` bps).
+- Violating negative constraints (forbidden libraries, `sorry`/`axiom` in Lean 4, sandbox violation)
+  hard-caps the score at `2500` bps.
+-/
+def scoreAgenticItem (compiled selfVerified negativeConstraintViolated : Bool) (checksBps : Int) : Int :=
+  if !compiled then 0
+  else
+    let c := clamp01Bps checksBps
+    let verified := if selfVerified then c else roundDivToEven (85 * c) 100
+    if negativeConstraintViolated then min verified 2500 else verified
+
+/-- Tier-weighted composite `agentic_harness` pillar score in `[0, 10000]` bps. -/
+def scoreAgenticPillar (outcomes : List AgenticTaskOutcome) : Int :=
+  scoreCodePillar (outcomes.map fun o =>
+    (o.tier, scoreAgenticItem o.compiled o.selfVerified o.negativeConstraintViolated o.checksBps))
+
+/-- Rate of compiled & self-verified agentic tasks in `[0, 10000]` bps. -/
+def selfVerifiedRateBps (outcomes : List AgenticTaskOutcome) : Int :=
+  if outcomes.isEmpty then 0
+  else
+    let hits := outcomes.countP (fun o => o.compiled && o.selfVerified)
+    roundDivToEven (10000 * (hits : Int)) outcomes.length
+
+theorem agentic_compile_gate (selfVerified negativeConstraintViolated : Bool) (checksBps : Int) :
+    scoreAgenticItem false selfVerified negativeConstraintViolated checksBps = 0 := by
+  simp [scoreAgenticItem]
+
+theorem agentic_neg_constraint_cap (compiled selfVerified : Bool) (checksBps : Int) :
+    scoreAgenticItem compiled selfVerified true checksBps ≤ 2500 := by
+  unfold scoreAgenticItem
+  dsimp only
+  split
+  · omega
+  · simp only [↓reduceIte]
+    omega
+
+theorem agentic_unverified_cap (compiled negativeConstraintViolated : Bool) (checksBps : Int) :
+    scoreAgenticItem compiled false negativeConstraintViolated checksBps ≤ 8500 := by
+  unfold scoreAgenticItem
+  dsimp only
+  split
+  · omega
+  · have hc := clamp01Bps_bounds checksBps
+    have h85 : roundDivToEven (85 * clamp01Bps checksBps) 100 ≤ 8500 :=
+      roundDivToEven_le_bound (85 * clamp01Bps checksBps) 100 8500 (by omega) (by omega) (by omega)
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> omega
+
+theorem agentic_self_verify_monotone (compiled negativeConstraintViolated : Bool) (checksBps : Int) :
+    scoreAgenticItem compiled false negativeConstraintViolated checksBps ≤
+    scoreAgenticItem compiled true negativeConstraintViolated checksBps := by
+  unfold scoreAgenticItem
+  dsimp only
+  split
+  · omega
+  · have hc := clamp01Bps_bounds checksBps
+    have hle : roundDivToEven (85 * clamp01Bps checksBps) 100 ≤ ((clamp01Bps checksBps).natAbs : Int) :=
+      roundDivToEven_le_bound (85 * clamp01Bps checksBps) 100 (clamp01Bps checksBps).natAbs (by omega) (by omega) (by omega)
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> omega
+
+theorem agentic_bounds (compiled selfVerified negativeConstraintViolated : Bool) (checksBps : Int) :
+    0 ≤ scoreAgenticItem compiled selfVerified negativeConstraintViolated checksBps ∧
+    scoreAgenticItem compiled selfVerified negativeConstraintViolated checksBps ≤ 10000 := by
+  unfold scoreAgenticItem
+  dsimp only
+  split
+  · omega
+  · have hc := clamp01Bps_bounds checksBps
+    have h85_nonneg : 0 ≤ roundDivToEven (85 * clamp01Bps checksBps) 100 :=
+      roundDivToEven_nonneg _ _ (by omega)
+    have h85_le : roundDivToEven (85 * clamp01Bps checksBps) 100 ≤ 10000 :=
+      roundDivToEven_le_bound _ 100 10000 (by omega) (by omega) (by omega)
+    cases selfVerified <;> cases negativeConstraintViolated <;> simp <;> omega
+
+theorem scoreAgenticPillar_bounds (outcomes : List AgenticTaskOutcome) :
+    0 ≤ scoreAgenticPillar outcomes ∧ scoreAgenticPillar outcomes ≤ 10000 :=
+  scoreCodePillar_bounds _
+
+theorem selfVerifiedRateBps_bounds (outcomes : List AgenticTaskOutcome) :
+    0 ≤ selfVerifiedRateBps outcomes ∧ selfVerifiedRateBps outcomes ≤ 10000 := by
+  unfold selfVerifiedRateBps
+  split
+  · omega
+  · rename_i hne
+    have hpos : 0 < outcomes.length := by
+      cases outcomes with
+      | nil => simp at hne
+      | cons _ _ => simp
+    have hle := countP_le_length (fun o => o.compiled && o.selfVerified) outcomes
+    constructor
+    · exact roundDivToEven_nonneg _ _ (by omega)
+    · apply roundDivToEven_le_bound _ outcomes.length 10000 hpos (by omega)
+      rw [Int.natCast_mul]
+      exact Int.mul_le_mul_of_nonneg_left (by omega) (by omega)
+
 end ModelBench

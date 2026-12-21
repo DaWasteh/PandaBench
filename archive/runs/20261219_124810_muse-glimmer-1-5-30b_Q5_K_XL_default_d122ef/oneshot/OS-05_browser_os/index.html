@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NOVA OS — Spatial Desktop</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--accent:#8b7cff;--accent2:#22d3ee;--glass:rgba(18,18,32,.72);--glass2:rgba(255,255,255,.08);--text:#f4f4ff;--muted:#aab0c8;--border:rgba(255,255,255,.14);--win-bg:rgba(22,22,38,.88);--win-header:rgba(255,255,255,.06);--dock:rgba(16,16,28,.72);--top:rgba(12,12,22,.55);--radius:16px;--shadow:0 24px 60px rgba(0,0,0,.5)}
+body.light{--glass:rgba(255,255,255,.75);--glass2:rgba(0,0,0,.06);--text:#17172a;--muted:#5a6076;--border:rgba(0,0,0,.1);--win-bg:rgba(255,255,255,.92);--win-header:rgba(0,0,0,.05);--dock:rgba(255,255,255,.75);--top:rgba(255,255,255,.6);--shadow:0 24px 50px rgba(60,60,120,.25)}
+html,body{height:100%;overflow:hidden;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#070714;color:var(--text);user-select:none}
+button,input,textarea,select{font-family:inherit}
+#wallpaper{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+/* BOOT */
+#boot{position:fixed;inset:0;z-index:9999;background:#070714;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .35s ease}
+#boot.hide{opacity:0;pointer-events:none}
+.boot-logo{width:86px;height:86px;border-radius:26px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:900;color:white;box-shadow:0 0 60px var(--accent);animation:pulse 1s ease infinite alternate}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.06)}}
+.boot-bar{width:220px;height:4px;background:rgba(255,255,255,.15);border-radius:99px;overflow:hidden}.boot-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));animation:load .75s ease forwards}
+@keyframes load{to{width:100%}}
+/* TOPBAR */
+#topbar{position:fixed;top:0;left:0;right:0;height:46px;z-index:500;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--top);backdrop-filter:blur(18px) saturate(1.4);border-bottom:1px solid var(--border)}
+#logoBtn{display:flex;align-items:center;gap:9px;background:none;border:0;color:var(--text);cursor:pointer;font-weight:800;letter-spacing:.4px}
+#logoBtn .mark{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:15px;color:#fff}
+#topSearch{flex:1;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--glass2);border:1px solid var(--border);border-radius:99px;padding:7px 12px;cursor:pointer;color:var(--muted);font-size:13px}
+#topSearch b{color:var(--text);font-weight:600}
+kbd{background:rgba(255,255,255,.12);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:1px 6px;font-size:11px}
+#tray{display:flex;align-items:center;gap:12px;font-size:13px}
+.tray-icon{cursor:pointer;opacity:.9}.tray-icon:hover{opacity:1}
+#clockBox{text-align:right;line-height:1.1;cursor:pointer}#clockBox b{font-size:14px}#clockBox span{display:block;font-size:11px;color:var(--muted)}
+/* DESKTOP */
+#desktop{position:fixed;inset:46px 0 0 0;z-index:1;overflow:hidden}
+#desktopIcons{position:absolute;left:16px;top:16px;display:grid;grid-template-columns:1fr;gap:10px;z-index:2}
+.dicon{width:92px;padding:10px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:7px;border-radius:14px;cursor:pointer;border:1px solid transparent;background:transparent;color:var(--text);text-align:center}
+.dicon:hover{background:var(--glass2);border-color:var(--border);backdrop-filter:blur(10px)}
+.dicon.sel{background:var(--glass2);border-color:var(--accent)}
+.dicon .ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:24px;background:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.04));border:1px solid var(--border);box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.dicon span{font-size:12px;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+/* WIDGETS */
+#widgets{position:absolute;right:16px;top:16px;width:278px;display:flex;flex-direction:column;gap:12px;z-index:2}
+.widget{background:var(--glass);backdrop-filter:blur(18px);border:1px solid var(--border);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+.widget h4{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.widget .big{font-size:34px;font-weight:800;margin-top:6px}
+.widget p{font-size:13px;color:var(--muted);line-height:1.5}
+.meter{height:8px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:30%}
+.wbtn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer}
+/* WINDOWS */
+#windowsLayer{position:absolute;inset:0;z-index:10;pointer-events:none}
+.window{position:absolute;pointer-events:auto;display:flex;flex-direction:column;background:var(--win-bg);backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;min-width:320px;min-height:220px;animation:winIn .18s ease}
+@keyframes winIn{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+.window.focused{border-color:color-mix(in srgb,var(--accent) 55%, transparent);box-shadow:0 0 0 1px var(--accent),var(--shadow)}
+.win-header{height:42px;flex:0 0 42px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;background:var(--win-header);cursor:grab;touch-action:none;border-bottom:1px solid var(--border)}
+.win-header:active{cursor:grabbing}
+.win-title{font-size:13px;font-weight:700;letter-spacing:.02em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-title span{color:var(--muted);font-weight:500}
+.win-controls{display:flex;gap:6px}
+.wbtn-ctl{width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--text);cursor:pointer;font-size:14px;display:grid;place-items:center}
+.wbtn-ctl:hover{background:var(--accent);color:#fff}.wbtn-ctl.close:hover{background:#ff4d6d}
+.win-body{flex:1;overflow:auto;position:relative;display:flex;flex-direction:column}
+.resize-handle{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;z-index:5}
+.resize-handle::after{content:"";position:absolute;right:5px;bottom:5px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);opacity:.6}
+/* generic app */
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap;background:var(--glass2)}
+.btn{background:var(--accent);color:#fff;border:0;padding:7px 12px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--glass2);color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:#ff4d6d}.btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=search],textarea,select{background:var(--glass2);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:8px 10px;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+/* Files */
+.files-layout{display:flex;flex:1;min-height:0}
+.files-side{width:160px;flex:0 0 160px;border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:4px;background:var(--glass2)}
+.files-side button{text-align:left;background:none;border:0;color:var(--text);padding:8px 10px;border-radius:9px;cursor:pointer;font-size:13px}
+.files-side button:hover,.files-side button.act{background:var(--accent);color:#fff}
+.files-main{flex:1;display:flex;flex-direction:column;min-width:0}
+.crumbs{padding:10px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.crumbs b{cursor:pointer;padding:4px 7px;border-radius:7px}.crumbs b:hover{background:var(--glass2)}
+.file-grid{padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;overflow:auto;flex:1;align-content:start}
+.file-item{padding:12px 6px;border:1px solid transparent;border-radius:12px;text-align:center;cursor:pointer}
+.file-item:hover{background:var(--glass2)}.file-item.sel{border-color:var(--accent);background:var(--glass2)}
+.file-item .fi{font-size:30px}.file-item p{font-size:12px;font-weight:600;word-break:break-all;margin-top:6px;line-height:1.3}
+.file-item small{color:var(--muted)}
+/* Terminal */
+.term-wrap{flex:1;display:flex;flex-direction:column;background:#07070f;color:#d6ffea;font-family:ui-monospace,Menlo,Consolas,monospace;padding:12px;overflow:auto}
+body.light .term-wrap{background:#101022;color:#e8fff3}
+.term-out{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.55;flex:1}
+.term-out .cmd{color:#7ef0c1}.term-out .err{color:#ff7b93}.term-out .dim{color:#8aa}
+.term-line{display:flex;gap:8px;align-items:center;margin-top:8px}
+.term-line input{flex:1;background:transparent;border:0;color:#fff;font-family:inherit;font-size:13px;padding:4px 0}
+.term-line input:focus{border:0}
+/* Editor */
+.editor-top{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+#edArea{flex:1;border:0;background:transparent;resize:none;padding:16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.65;outline:none;min-height:260px;color:var(--text)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#2ee59d;display:inline-block}.status-dot.dirty{background:#ffb020}
+/* Settings */
+.set-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+.set-card{background:var(--glass2);border:1px solid var(--border);border-radius:14px;padding:14px}
+.set-card h3{font-size:13px;margin-bottom:10px}.set-card p{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}.sw{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}.sw.act{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+.wp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wp{height:52px;border-radius:10px;border:2px solid transparent;cursor:pointer;position:relative;overflow:hidden}.wp.act{border-color:#fff}
+.wp span{position:absolute;left:8px;bottom:6px;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 6px #000}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:13px}.switch{width:44px;height:24px;border-radius:99px;background:rgba(255,255,255,.18);border:1px solid var(--border);cursor:pointer;position:relative;flex:0 0 44px}.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}.switch.on{background:var(--accent)}.switch.on::after{left:22px}
+/* Paint / Synth / others */
+.paint-wrap{padding:12px;display:flex;flex-direction:column;gap:10px}
+#paintCanvas{width:100%;height:330px;background:#fff;border-radius:12px;border:1px solid var(--border);cursor:crosshair;touch-action:none}
+.color-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.piano{display:flex;gap:4px;padding:16px;flex-wrap:wrap;justify-content:center}
+.key{width:52px;height:120px;border-radius:0 0 10px 10px;border:1px solid #ccc;background:#fff;color:#111;font-weight:700;cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.2)}
+.key.black{background:#15151f;color:#fff;width:38px;height:78px;margin:0 -12px;z-index:2}
+.key:active{transform:translateY(3px)}
+.calc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:14px}
+.calc button{padding:16px;border-radius:12px;border:1px solid var(--border);background:var(--glass2);color:var(--text);font-size:16px;font-weight:700;cursor:pointer}.calc button.op{background:var(--accent);color:#fff}.calc button:hover{filter:brightness(1.15)}
+#calcDisplay{margin:14px 14px 0;padding:16px;background:#07070f;color:#7ef0c1;border-radius:12px;font-size:28px;font-weight:700;text-align:right;min-height:62px;font-family:ui-monospace,monospace}
+.monitor-grid{padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mon-card{background:var(--glass2);border:1px solid var(--border);border-radius:12px;padding:12px}.mon-card h4{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+#snakeCanvas{display:block;margin:12px auto;background:#08130c;border:1px solid #1f5;border-radius:12px;max-width:92%}
+.game-ctrl{display:flex;gap:8px;justify-content:center;padding-bottom:14px}
+/* DOCK */
+#dock{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:600;display:flex;gap:6px;padding:8px;background:var(--dock);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:22px;box-shadow:var(--shadow)}
+.dock-btn{width:52px;height:52px;border-radius:15px;border:1px solid transparent;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;color:var(--text);position:relative}
+.dock-btn:hover{background:var(--glass2);transform:translateY(-3px)}.dock-btn:active{transform:scale(.94)}
+.dock-btn .dot{position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:var(--accent2);opacity:0}.dock-btn.running .dot{opacity:1}
+.dock-btn .tip{position:absolute;bottom:62px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:5px 9px;border-radius:8px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none}.dock-btn:hover .tip{opacity:1}
+.dock-sep{width:1px;background:var(--border);margin:6px 2px}
+/* START MENU */
+#startMenu{position:fixed;left:50%;transform:translateX(-50%) translateY(16px);bottom:82px;z-index:700;width:min(560px,92vw);background:var(--glass);backdrop-filter:blur(24px);border:1px solid var(--border);border-radius:22px;box-shadow:var(--shadow);padding:18px;opacity:0;pointer-events:none;transition:.2s}
+#startMenu.open{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+#startMenu h2{font-size:20px}#startMenu p{color:var(--muted);font-size:13px;margin:4px 0 14px}
+.app-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.app-tile{padding:14px 6px;border-radius:14px;background:var(--glass2);border:1px solid var(--border);cursor:pointer;text-align:center;color:var(--text)}.app-tile:hover{border-color:var(--accent)}.app-tile .ic{font-size:26px}.app-tile p{font-size:12px;font-weight:600;margin:6px 0 0;color:var(--text)}
+.start-foot{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+/* PALETTE */
+#paletteOverlay{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;padding-top:12vh}
+#paletteOverlay.open{display:flex}
+#palette{width:min(620px,92vw);background:var(--win-bg);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;animation:winIn .15s ease}
+#palette input{width:100%;border:0;background:transparent;padding:18px;font-size:17px;border-bottom:1px solid var(--border);border-radius:0}
+#palList{max-height:340px;overflow:auto;padding:8px}
+.pal-item{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:11px;cursor:pointer;font-size:14px}.pal-item.sel{background:var(--accent);color:#fff}.pal-item small{color:var(--muted);margin-left:auto}.pal-item.sel small{color:rgba(255,255,255,.8)}
+/* TOASTS & DIALOG */
+#toasts{position:fixed;right:16px;bottom:88px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--win-bg);border:1px solid var(--accent);border-left:4px solid var(--accent);padding:11px 14px;border-radius:12px;box-shadow:var(--shadow);font-size:13px;animation:winIn .2s ease;max-width:320px}
+.inline-dialog{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.dlg{background:var(--win-bg);border:1px solid var(--border);border-radius:16px;padding:18px;width:min(360px,100%);box-shadow:var(--shadow)}
+.dlg h3{margin-bottom:8px}.dlg p{font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:12px}.dlg input{width:100%;margin-bottom:12px}.dlg .row{display:flex;gap:8px;justify-content:flex-end}
+.welcome{padding:18px;line-height:1.6}.welcome h2{font-size:22px;margin-bottom:8px}.welcome p{color:var(--muted);font-size:14px}.feat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.feat div{background:var(--glass2);border:1px solid var(--border);border-radius:12px;padding:12px;font-size:13px}
+@media(max-width:760px){#widgets{display:none}.files-side{display:none}.set-grid,.monitor-grid{grid-template-columns:1fr}.app-grid{grid-template-columns:repeat(3,1fr)}#topSearch span.txt{display:none}}
+</style>
+</head>
+<body>
+
+<canvas id="wallpaper"></canvas>
+
+<div id="boot">
+  <div class="boot-logo">✦</div>
+  <div style="font-size:26px;font-weight:800;letter-spacing:.12em">NOVA <span style="color:var(--accent2)">OS</span></div>
+  <div style="color:#aab0c8;font-size:13px">Spatial Desktop &nbsp;•&nbsp; v4.2 &nbsp;•&nbsp; Booting…</div>
+  <div class="boot-bar"><i></i></div>
+</div>
+
+<header id="topbar">
+  <button id="logoBtn" title="Open Launcher"><span class="mark">✦</span> NOVA</button>
+  <div id="topSearch" title="Command Palette — Ctrl+K">🔍 <span class="txt"><b>Search apps, files & actions…</b></span> <span style="margin-left:auto"><kbd>Ctrl</kbd> <kbd>K</kbd></span></div>
+  <div id="tray">
+    <span class="tray-icon" id="wifiIcon" title="Connected • NovaNet 5G">📶</span>
+    <span class="tray-icon" id="battIcon" title="Battery 92%">🔋 92%</span>
+    <span class="tray-icon" id="soundIcon" title="Toggle sound">🔔</span>
+    <span class="tray-icon" id="widgetBtn" title="Toggle widgets">▦</span>
+    <div id="clockBox"><b id="clockTime">--:--</b><span id="clockDate">—</span></div>
+  </div>
+</header>
+
+<div id="desktop">
+  <div id="desktopIcons"></div>
+  <div id="widgets">
+    <div class="widget">
+      <h4>🕐 Live Clock <span id="wDate"></span></h4>
+      <div class="big" id="wClock">--:--</div>
+      <p id="wGreet">Welcome to Nova.</p>
+      <div style="margin-top:8px"><button class="wbtn" id="quoteBtn">✦ New inspiration</button></div>
+      <p id="wQuote" style="margin-top:10px">“Design is intelligence made visible.”</p>
+    </div>
+    <div class="widget">
+      <h4>⚡ System Pulse</h4>
+      <p style="margin-top:6px">CPU <b id="wCpuVal" style="color:var(--text)">24%</b> &nbsp;•&nbsp; MEM <b id="wMemVal" style="color:var(--text)">41%</b></p>
+      <div class="meter"><i id="wCpuBar"></i></div>
+      <p style="margin-top:8px" id="wProc">Nova Kernel • 9 apps ready</p>
+    </div>
+    <div class="widget">
+      <h4>🌤️ Nova Weather</h4>
+      <div class="big">21° <span style="font-size:16px">Sunny</span></div>
+      <p>Neo Bay • Clear skies, perfect for creating. Wind 8 km/h.</p>
+    </div>
+  </div>
+  <div id="windowsLayer"></div>
+</div>
+
+<div id="startMenu">
+  <h2>✦ Nova Launcher</h2>
+  <p>Launch an app, open the Command Palette with <kbd>Ctrl</kbd>+<kbd>K</kbd>, or drag windows to screen edges to snap them.</p>
+  <div class="app-grid" id="appGrid"></div>
+  <div class="start-foot">
+    <button class="btn" id="smPalette">⌘ Command Palette</button>
+    <button class="btn ghost" id="smWelcome">About Nova</button>
+    <button class="btn ghost" id="smReset">Reset VFS</button>
+    <span style="margin-left:auto;font-size:12px;color:var(--muted);align-self:center">Tip: drag a window to ◀ ▶ edge to tile it.</span>
+  </div>
+</div>
+
+<nav id="dock"></nav>
+
+<div id="paletteOverlay">
+  <div id="palette">
+    <input id="palInput" type="text" placeholder="Type an app, file, or action…  (↑ ↓ Enter)" autocomplete="off">
+    <div id="palList"></div>
+    <div style="padding:9px 14px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)">↵ Open &nbsp;•&nbsp; ↑↓ Navigate &nbsp;•&nbsp; Esc Close &nbsp;•&nbsp; Try “wallpaper”, “neofetch”, “welcome.txt”</div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+/* ============ SETTINGS ============ */
+const DEF_SET={wallpaper:'aurora',accent:'#8b7cff',accent2:'#22d3ee',theme:'dark',sound:true,clock24:false,widgets:true};
+let settings={...DEF_SET};
+try{const s=JSON.parse(localStorage.getItem('nova_settings')); if(s) settings={...DEF_SET,...s};}catch(e){}
+function saveSettings(){try{localStorage.setItem('nova_settings',JSON.stringify(settings))}catch(e){}}
+function applySettings(){
+  document.documentElement.style.setProperty('--accent',settings.accent);
+  document.documentElement.style.setProperty('--accent2',settings.accent2);
+  document.body.classList.toggle('light',settings.theme==='light');
+  document.getElementById('widgets').style.display=settings.widgets?'flex':'none';
+  document.getElementById('soundIcon').textContent=settings.sound?'🔔':'🔕';
+  saveSettings(); updateClock();
+}
+
+/* ============ SOUND / TOAST ============ */
+let actx=null;
+function beep(freq=660,dur=.08,type='sine',vol=.05){
+  if(!settings.sound) return;
+  try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume();
+    const o=actx.createOscillator(),g=actx.createGain(); o.type=type;o.frequency.value=freq; g.gain.setValueAtTime(vol,actx.currentTime); g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+dur);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur);
+  }catch(e){}
+}
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.innerHTML=msg; document.getElementById('toasts').appendChild(t); setTimeout(()=>{t.style.opacity='0';t.style.transition='.3s'; setTimeout(()=>t.remove(),320)},3200); beep(880,.07); }
+
+/* ============ VFS ============ */
+function defaultVFS(){ return {type:'dir',children:{
+  home:{type:'dir',children:{ user:{type:'dir',children:{
+    'welcome.txt':{type:'file',content:'Welcome to NOVA OS ✦\n\nThis is your shared Virtual File System.\nEdit this file in the Editor, delete it in Terminal,\nand watch it disappear from Files instantly.\n\nTry:\n  • Terminal → help\n  • Ctrl+K → Command Palette\n  • Drag a window to the left / right edge to snap it\n\nHave fun creating!'},
+    'todo.txt':{type:'file',content:'[x] Boot Nova OS\n[ ] Try the Paint Studio\n[ ] Play a synth chord\n[ ] Beat Snake score 10\n[ ] Change wallpaper in Settings'},
+    projects:{type:'dir',children:{
+      'nebula-idea.md':{type:'file',content:'# Nebula Project\n\nA tiny starfield engine built with Canvas 2D.\n\n- Twinkle stars\n- Parallax layers\n- Aurora gradients'},
+      'launch-plan.txt':{type:'file',content:'LAUNCH PLAN\n1. Polish desktop\n2. Ship Paint Studio\n3. Invite friends to Nova Bay'}
+    }},
+    notes:{type:'dir',children:{ 'daily.txt':{type:'file',content:'Daily Note\n----------\nToday I explored a new OS entirely in the browser.\nNo installs. No servers. Just HTML, CSS & JS.'} }}
+  }}}},
+  documents:{type:'dir',children:{
+    'resume.txt':{type:'file',content:'ALEX NOVA — Creative Technologist\n\nSkills: UI Design • JavaScript • Canvas • Web Audio\n\nNova OS is my favourite playground.'},
+    'ideas.txt':{type:'file',content:'Ideas\n- A weather-synced wallpaper\n- A pixel-art trading card game\n- Voice-controlled windows'}
+  }},
+  pictures:{type:'dir',children:{ 'README.txt':{type:'file',content:'Pictures folder.\nPaint something in Paint Studio and Save it here!'} }},
+  music:{type:'dir',children:{ 'playlist.txt':{type:'file',content:'Nova Playlist\n1. Aurora Drift — Synthwave\n2. Glass Horizon — Ambient\n3. Pixel Rain — Chiptune'} }},
+  system:{type:'dir',children:{
+    'about.txt':{type:'file',content:'NOVA OS 4.2 — Spatial Desktop\nKernel: NovaKernel (in-memory)\nShell: GlassWM\nStorage: Virtual File System (localStorage)\n\n100% offline. Zero dependencies.'},
+    'motd.txt':{type:'file',content:'✦ Welcome to Nova Bay ✦\nPress Ctrl+K for the Command Palette.'}
+  }}
+}};}
+let VFS;
+try{ VFS=JSON.parse(localStorage.getItem('nova_vfs_v1')); if(!VFS||VFS.type!=='dir') throw 0; }catch(e){ VFS=defaultVFS(); }
+function persistVFS(){ try{localStorage.setItem('nova_vfs_v1',JSON.stringify(VFS))}catch(e){} }
+function normalize(p,cwd='/home/user'){
+  let parts = p.startsWith('/') ? [] : (cwd.split('/').filter(Boolean));
+  for(const seg of p.split('/')){ if(!seg||seg==='.') continue; if(seg==='..') parts.pop(); else parts.push(seg); }
+  return '/'+parts.join('/');
+}
+function parentOf(p){ const n=normalize(p); const i=n.lastIndexOf('/'); return i<=0?'/':n.slice(0,i); }
+function baseOf(p){ return normalize(p).split('/').pop()||'/'; }
+function getNode(path){ let n=VFS; const parts=normalize(path).split('/').filter(Boolean); for(const s of parts){ if(!n||n.type!=='dir'||!n.children[s]) return null; n=n.children[s]; } return n; }
+function vfsList(path){ const n=getNode(path); if(!n||n.type!=='dir') return null; return Object.keys(n.children).sort((a,b)=> (n.children[a].type===n.children[b].type? a.localeCompare(b): n.children[a].type==='dir'?-1:1)); }
+function vfsRead(path){ const n=getNode(path); return n&&n.type==='file'? n.content : null; }
+function vfsWrite(path,content,append=false){ const p=normalize(path); const par=getNode(parentOf(p)); if(!par||par.type!=='dir') return {ok:false,err:'No such directory'}; const name=baseOf(p); if(par.children[name]&&par.children[name].type==='dir') return {ok:false,err:'Is a directory'}; if(append&&par.children[name]) par.children[name].content+=content; else par.children[name]={type:'file',content}; persistVFS(); notifyVFS(); return {ok:true}; }
+function vfsMkdir(path){ const p=normalize(path); const par=getNode(parentOf(p)); if(!par||par.type!=='dir') return {ok:false,err:'Parent not found'}; const name=baseOf(p); if(par.children[name]) return {ok:false,err:'Already exists'}; par.children[name]={type:'dir',children:{}}; persistVFS(); notifyVFS(); return {ok:true}; }
+function vfsRm(path){ const p=normalize(path); if(p==='/') return {ok:false,err:'Cannot remove root'}; const par=getNode(parentOf(p)); if(!par||!par.children[baseOf(p)]) return {ok:false,err:'Not found'}; delete par.children[baseOf(p)]; persistVFS(); notifyVFS(); return {ok:true}; }
+function vfsRename(oldP,newName){ const p=normalize(oldP); const par=getNode(parentOf(p)); if(!par||!par.children[baseOf(p)]) return {ok:false,err:'Not found'}; if(!newName||newName.includes('/')) return {ok:false,err:'Invalid name'}; if(par.children[newName]) return {ok:false,err:'Name already exists'}; par.children[newName]=par.children[baseOf(p)]; delete par.children[baseOf(p)]; persistVFS(); notifyVFS(); return {ok:true}; }
+function walkVFS(node,path,cb){ cb(path,node); if(node.type==='dir') for(const k of Object.keys(node.children)) walkVFS(node.children[k], path==='/'?'/'+k:path+'/'+k, cb); }
+function notifyVFS(){ document.querySelectorAll('.window[data-app="files"]').forEach(el=>{ const p=el.dataset.path||'/home/user'; renderFilesBody(el,p); }); }
+
+/* ============ WALLPAPER CANVAS ============ */
+const wpCanvas=document.getElementById('wallpaper'), wctx=wpCanvas.getContext('2d');
+let stars=Array.from({length:110},()=>({x:Math.random(),y:Math.random(),r:Math.random()*1.4+.3,ph:Math.random()*6.28}));
+function resizeWP(){ wpCanvas.width=innerWidth; wpCanvas.height=innerHeight; } resizeWP(); addEventListener('resize',resizeWP);
+function drawWP(t){
+  const W=wpCanvas.width,H=wpCanvas.height,mode=settings.wallpaper;
+  if(mode==='sunset'){
+    const g=wctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#2b1055'); g.addColorStop(.55,'#ff6a3d'); g.addColorStop(1,'#ffb347'); wctx.fillStyle=g; wctx.fillRect(0,0,W,H);
+    wctx.beginPath(); wctx.arc(W*.72,H*.52,90,0,6.28); wctx.fillStyle='#fff3b0'; wctx.shadowColor='#ffcf5a'; wctx.shadowBlur=60; wctx.fill(); wctx.shadowBlur=0;
+    wctx.fillStyle='#24103f'; wctx.beginPath(); wctx.moveTo(0,H*.78); for(let x=0;x<=W;x+=60) wctx.lineTo(x,H*.78+Math.sin(x*.01+2)*28); wctx.lineTo(W,H); wctx.lineTo(0,H); wctx.fill();
+    wctx.fillStyle='rgba(255,255,255,.85)'; stars.slice(0,35).forEach(s=>{ wctx.globalAlpha=.4+.4*Math.sin(t/900+s.ph); wctx.fillRect(s.x*W,s.y*H*.4,2,2);}); wctx.globalAlpha=1;
+  } else if(mode==='grid'){
+    wctx.fillStyle='#050510'; wctx.fillRect(0,0,W,H);
+    const g=wctx.createRadialGradient(W/2,H*.3,50,W/2,H*.3,600); g.addColorStop(0,settings.accent); g.addColorStop(1,'transparent'); wctx.globalAlpha=.35; wctx.fillStyle=g; wctx.fillRect(0,0,W,H); wctx.globalAlpha=1;
+    wctx.strokeStyle='rgba(120,200,255,.25)'; wctx.lineWidth=1;
+    for(let x=0;x<W;x+=52){ wctx.beginPath(); wctx.moveTo(x,H); wctx.lineTo(W/2+(x-W/2)*.25,H*.45); wctx.stroke(); }
+    for(let i=0;i<14;i++){ const y=H*.45+Math.pow(i/13,1.7)*H*.55; wctx.beginPath(); wctx.moveTo(0,y); wctx.lineTo(W,y); wctx.stroke(); }
+    wctx.fillStyle='#fff'; stars.slice(0,50).forEach(s=>{ wctx.globalAlpha=.3+.5*Math.abs(Math.sin(t/700+s.ph)); wctx.fillRect(s.x*W,s.y*H*.4,2,2);}); wctx.globalAlpha=1;
+  } else if(mode==='mono'){
+    const g=wctx.createLinearGradient(0,0,W,H); g.addColorStop(0,'#eef0f6'); g.addColorStop(1,'#c9cedd'); wctx.fillStyle=g; wctx.fillRect(0,0,W,H);
+    wctx.strokeStyle='rgba(30,30,60,.12)'; [0.25,0.5,0.75].forEach(r=>{ wctx.beginPath(); wctx.arc(W*.78,H*.35, r*260,0,6.28); wctx.stroke(); });
+    wctx.fillStyle=settings.accent; wctx.globalAlpha=.85; wctx.beginPath(); wctx.arc(W*.78,H*.35,52,0,6.28); wctx.fill(); wctx.globalAlpha=1;
+  } else { // aurora
+    const g=wctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0a0a22'); g.addColorStop(.55,'#171238'); g.addColorStop(1,'#05050f'); wctx.fillStyle=g; wctx.fillRect(0,0,W,H);
+    const blobs=[{x:.22+Math.sin(t/3000)*.08,y:.32,r:340,c:settings.accent},{x:.78+Math.cos(t/3400)*.08,y:.28,r:320,c:settings.accent2},{x:.5,y:.72+Math.sin(t/4200)*.05,r:380,c:'#ff6ec7'}];
+    blobs.forEach(b=>{ const rg=wctx.createRadialGradient(b.x*W,b.y*H,10,b.x*W,b.y*H,b.r); rg.addColorStop(0,b.c+'cc'); rg.addColorStop(1,'transparent'); wctx.globalAlpha=.5; wctx.fillStyle=rg; wctx.beginPath(); wctx.arc(b.x*W,b.y*H,b.r,0,6.28); wctx.fill(); });
+    wctx.globalAlpha=1; wctx.fillStyle='#fff';
+    stars.forEach(s=>{ wctx.globalAlpha=.25+.6*Math.abs(Math.sin(t/800+s.ph)); wctx.beginPath(); wctx.arc(s.x*W,s.y*H,s.r,0,6.28); wctx.fill(); });
+    wctx.globalAlpha=1;
+  }
+  requestAnimationFrame(drawWP);
+} requestAnimationFrame(drawWP);
+
+/* ============ CLOCK / WIDGETS ============ */
+const QUOTES=['“Design is intelligence made visible.”','“Ship the playful version first.”','“The desktop is a stage — make it glow.”','“Small tools, big joy.”','“Every pixel is a promise.”'];
+let qi=0;
+function updateClock(){
+  const d=new Date(); const hh=settings.clock24? d.getHours() : ((d.getHours()+11)%12+1); const mm=String(d.getMinutes()).padStart(2,'0'); const ss=String(d.getSeconds()).padStart(2,'0');
+  const t=(settings.clock24? String(d.getHours()).padStart(2,'0'):hh)+':'+mm+(settings.clock24?'':' '+(d.getHours()>=12?'PM':'AM'));
+  document.getElementById('clockTime').textContent=t;
+  document.getElementById('clockDate').textContent=d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  const w=document.getElementById('wClock'); if(w) w.textContent=t+' :'+ss;
+  const wd=document.getElementById('wDate'); if(wd) wd.textContent=d.toLocaleDateString(undefined,{weekday:'long'});
+  const h=d.getHours(); document.getElementById('wGreet').textContent = h<12?'Good morning — the aurora is bright today.':h<18?'Good afternoon — time to create something.':'Good evening — the city lights are on.';
+}
+setInterval(updateClock,1000); updateClock();
+document.getElementById('quoteBtn').onclick=()=>{ qi=(qi+1)%QUOTES.length; document.getElementById('wQuote').textContent=QUOTES[qi]; beep(760,.08); };
+setInterval(()=>{ const cpu=18+Math.round(Math.random()*38), mem=36+Math.round(Math.random()*18);
+  const b=document.getElementById('wCpuBar'); if(b) b.style.width=cpu+'%';
+  const cv=document.getElementById('wCpuVal'); if(cv) cv.textContent=cpu+'%';
+  const mv=document.getElementById('wMemVal'); if(mv) mv.textContent=mem+'%';
+},1800);
+
+/* ============ WINDOW MANAGER ============ */
+const layer=document.getElementById('windowsLayer');
+let zTop=10, winSeq=0; const winMap=new Map(); let focusedId=null;
+const ICONS={files:'📁',terminal:'⌨️',editor:'✎',settings:'⚙️',paint:'🎨',synth:'🎹',calc:'🧮',monitor:'📈',snake:'🐍',welcome:'✦',search:'🔍'};
+function makeDialog(winEl,title,bodyHTML,buttons){
+  const ov=document.createElement('div'); ov.className='inline-dialog';
+  ov.innerHTML=`<div class="dlg"><h3>${title}</h3><p>${bodyHTML}</p><div class="row"></div></div>`;
+  const row=ov.querySelector('.row');
+  buttons.forEach(b=>{ const btn=document.createElement('button'); btn.className='btn '+(b.kind||'ghost'); btn.textContent=b.label; btn.onclick=()=>{ if(b.onClick) b.onClick(ov); else ov.remove(); }; row.appendChild(btn); });
+  winEl.querySelector('.win-body').appendChild(ov); return ov;
+}
+function focusWindow(win){ if(!win||win.minimized) return; win.el.style.zIndex=++zTop; focusedId=win.id; document.querySelectorAll('.window').forEach(w=>w.classList.toggle('focused',w===win.el)); }
+function createWindow(appId,opts={}){
+  const def=APPS[appId]; if(!def) return null;
+  // single-instance apps
+  if(!opts.multiple){ for(const w of winMap.values()) if(w.appId===appId){ if(w.minimized) restoreWindow(w); focusWindow(w); return w; } }
+  const id=++winSeq; const el=document.createElement('div'); el.className='window'; el.dataset.app=appId; el.dataset.path=opts.path||'/home/user';
+  const w=Math.min(opts.width||def.width||680, innerWidth-24), h=Math.min(opts.height||def.height||480, innerHeight-110);
+  const x=opts.x!==undefined? opts.x : Math.max(10, (innerWidth-w)/2 + (winSeq%5-2)*28);
+  const y=opts.y!==undefined? opts.y : Math.max(10, (innerHeight-h)/2 - 20 + (winSeq%5)*18);
+  Object.assign(el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',zIndex:++zTop});
+  el.innerHTML=`<div class="win-header"><span style="font-size:16px">${ICONS[appId]||'◆'}</span><div class="win-title">${def.title} <span>${opts.subtitle||''}</span></div>
+    <div class="win-controls"><button class="wbtn-ctl min" title="Minimize">−</button><button class="wbtn-ctl max" title="Maximize / Restore">▢</button><button class="wbtn-ctl close" title="Close">×</button></div></div>
+    <div class="win-body"></div><div class="resize-handle"></div>`;
+  layer.appendChild(el);
+  const win={id,appId,el,minimized:false,maximized:false,prev:null,timers:[],opts};
+  winMap.set(id,win);
+  el.addEventListener('pointerdown',()=>focusWindow(win),true);
+  el.querySelector('.min').onclick=e=>{e.stopPropagation(); minimizeWindow(win);};
+  el.querySelector('.max').onclick=e=>{e.stopPropagation(); toggleMax(win);};
+  el.querySelector('.close').onclick=e=>{e.stopPropagation(); closeWindow(win);};
+  // drag
+  const header=el.querySelector('.win-header');
+  header.addEventListener('pointerdown',e=>{
+    if(e.target.closest('.win-controls')) return; if(win.maximized) return;
+    const sx=e.clientX-el.offsetLeft, sy=e.clientY-el.offsetTop; header.setPointerCapture(e.pointerId);
+    const move=ev=>{ el.style.left=Math.max(-el.offsetWidth+120,Math.min(innerWidth-80,ev.clientX-sx))+'px'; el.style.top=Math.max(0,Math.min(innerHeight-90,ev.clientY-sy))+'px'; };
+    const up=ev=>{ header.removeEventListener('pointermove',move); header.removeEventListener('pointerup',up);
+      // SNAP TILING — Special Feature
+      if(ev.clientY<58) toggleMax(win,true);
+      else if(ev.clientX<36) snapWin(win,'left');
+      else if(ev.clientX>innerWidth-36) snapWin(win,'right');
+    };
+    header.addEventListener('pointermove',move); header.addEventListener('pointerup',up);
+  });
+  // resize
+  const rh=el.querySelector('.resize-handle');
+  rh.addEventListener('pointerdown',e=>{ e.stopPropagation(); if(win.maximized) return; rh.setPointerCapture(e.pointerId);
+    const sx=e.clientX, sy=e.clientY, sw=el.offsetWidth, sh=el.offsetHeight;
+    const move=ev=>{ el.style.width=Math.max(320,sw+ev.clientX-sx)+'px'; el.style.height=Math.max(220,sh+ev.clientY-sy)+'px'; };
+    const up=()=>{ rh.removeEventListener('pointermove',move); rh.removeEventListener('pointerup',up); };
+    rh.addEventListener('pointermove',move); rh.addEventListener('pointerup',up);
+  });
+  def.render(el,win,opts);
+  updateDock(); focusWindow(win); beep(520,.06,'sine',.04);
+  return win;
+}
+function snapWin(win,side){ if(win.maximized) toggleMax(win); const W=innerWidth, H=innerHeight-46-80; win.el.style.left=(side==='left'?0:W/2)+'px'; win.el.style.top='0px'; win.el.style.width=(W/2)+'px'; win.el.style.height=H+'px'; toast('🪟 Snapped to '+(side==='left'?'left':'right')+' half — tiling enabled.'); beep(600,.06); focusWindow(win); }
+function minimizeWindow(win){ win.minimized=true; win.el.style.display='none'; updateDock(); }
+function restoreWindow(win){ win.minimized=false; win.el.style.display='flex'; focusWindow(win); updateDock(); }
+function toggleMax(win,force){ const el=win.el;
+  if(!win.maximized){ win.prev={left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height}; win.maximized=true;
+    el.style.left='0px'; el.style.top='0px'; el.style.width='100%'; el.style.height='100%';
+  } else if(!force){ win.maximized=false; if(win.prev) Object.assign(el.style,win.prev); }
+  focusWindow(win);
+}
+function closeWindow(win){ win.timers.forEach(t=>{clearInterval(t);clearTimeout(t);}); if(win.cleanup) try{win.cleanup()}catch(e){} win.el.remove(); winMap.delete(win.id); if(focusedId===win.id) focusedId=null; updateDock(); beep(340,.07,'sine',.04); }
+
+/* ============ APPS ============ */
+function renderFilesBody(el,path){
+  path=normalize(path); el.dataset.path=path; const body=el.querySelector('.win-body'); const node=getNode(path);
+  if(!node||node.type!=='dir'){ body.innerHTML='<div style="padding:20px">Folder not found.</div>'; return; }
+  const names=vfsList(path)||[]; const parts=path.split('/').filter(Boolean);
+  let crumbs='<b data-p="/">🏠 Root</b>'; let acc=''; parts.forEach(p=>{ acc+='/'+p; crumbs+=` <span style="color:var(--muted)">›</span> <b data-p="${acc}">${p}</b>`; });
+  body.innerHTML=`<div class="toolbar">
+      <button class="btn ghost" data-act="up">⬆ Up</button><button class="btn ghost" data-act="home">🏠 Home</button>
+      <button class="btn" data-act="newfile">+ New File</button><button class="btn ghost" data-act="newfolder">+ Folder</button>
+      <button class="btn ghost" data-act="rename">Rename</button><button class="btn danger" data-act="del">Delete</button>
+      <span style="margin-left:auto;font-size:12px;color:var(--muted)">${names.length} items • ${path}</span></div>
+    <div class="crumbs">${crumbs}</div>
+    <div class="files-layout" style="flex:1;min-height:0">
+      <div class="files-side"><button data-nav="/">🏠 Root</button><button data-nav="/home/user" class="${path==='/home/user'?'act':''}">👤 Home</button><button data-nav="/documents">📄 Documents</button><button data-nav="/pictures">🖼 Pictures</button><button data-nav="/music">🎵 Music</button><button data-nav="/system">⚙️ System</button></div>
+      <div class="files-main"><div class="file-grid"></div></div></div>`;
+  const grid=body.querySelector('.file-grid'); let selected=null;
+  names.forEach(name=>{ const child=node.children[name]; const d=document.createElement('div'); d.className='file-item'; d.dataset.name=name;
+    d.innerHTML=`<div class="fi">${child.type==='dir'?'📁':'📄'}</div><p>${name}</p><small>${child.type==='dir'?'Folder':(child.content||'').length+' chars'}</small>`;
+    d.onclick=()=>{ grid.querySelectorAll('.file-item').forEach(x=>x.classList.remove('sel')); d.classList.add('sel'); selected=name; };
+    d.ondblclick=()=>{ if(child.type==='dir') renderFilesBody(el,path+'/'+name); else if(/\.png$/i.test(name)) toast('🖼 Image file — open <b>Paint Studio</b> to create new art.'); else openEditor(path+'/'+name); };
+    grid.appendChild(d); });
+  if(!names.length) grid.innerHTML='<p style="grid-column:1/-1;color:var(--muted);text-align:center;padding:30px">Empty folder — create a file or folder above.</p>';
+  body.querySelectorAll('.crumbs b').forEach(b=>b.onclick=()=>renderFilesBody(el,b.dataset.p));
+  body.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>renderFilesBody(el,b.dataset.nav));
+  const act=a=>{
+    if(a==='up'&&path!=='/') renderFilesBody(el,parentOf(path));
+    if(a==='home') renderFilesBody(el,'/home/user');
+    if(a==='newfile'){ const ov=makeDialog(el,'New File','Create a text file in <b>'+path+'</b>.',[{label:'Cancel'},{label:'Create',kind:'',onClick:o=>{ const v=o.querySelector('input').value.trim(); if(!v) return; const r=vfsWrite(path+'/'+v,'Hello from Nova OS!\n'); if(r.ok){toast('✅ Created <b>'+v+'</b>');} else toast('⚠️ '+r.err); o.remove(); }}]); ov.querySelector('.dlg').insertAdjacentHTML('beforeend',''); const inp=document.createElement('input'); inp.type='text'; inp.placeholder='my-note.txt'; inp.style.width='100%'; ov.querySelector('.dlg').insertBefore(inp,ov.querySelector('.row')); inp.focus(); }
+    if(a==='newfolder'){ const ov=makeDialog(el,'New Folder','Create a folder in <b>'+path+'</b>.',[{label:'Cancel'},{label:'Create',kind:'',onClick:o=>{ const v=o.querySelector('input').value.trim(); if(!v) return; const r=vfsMkdir(path+'/'+v); if(r.ok) toast('📁 Folder <b>'+v+'</b> created'); else toast('⚠️ '+r.err); o.remove(); }}]); const inp=document.createElement('input'); inp.type='text'; inp.placeholder='new-folder'; inp.style.width='100%'; ov.querySelector('.dlg').insertBefore(inp,ov.querySelector('.row')); inp.focus(); }
+    if(a==='rename'||a==='del'){ if(!selected){ toast('Select an item first.'); return; }
+      if(a==='del'){ const ov=makeDialog(el,'Delete “'+selected+'”?','This removes it from the shared VFS immediately. Terminal & Files will both update.',[{label:'Cancel'},{label:'Delete',kind:'danger',onClick:o=>{ const r=vfsRm(path+'/'+selected); if(r.ok) toast('🗑 Deleted <b>'+selected+'</b>'); o.remove(); }}]); }
+      else { const ov=makeDialog(el,'Rename “'+selected+'”','Enter a new name.',[{label:'Cancel'},{label:'Rename',kind:'',onClick:o=>{ const v=o.querySelector('input').value.trim(); const r=vfsRename(path+'/'+selected,v); if(r.ok) toast('✏️ Renamed to <b>'+v+'</b>'); else toast('⚠️ '+r.err); o.remove(); }}]); const inp=document.createElement('input'); inp.type='text'; inp.value=selected; inp.style.width='100%'; ov.querySelector('.dlg').insertBefore(inp,ov.querySelector('.row')); inp.focus(); inp.select(); }
+    }
+  };
+  body.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act));
+}
+function openEditor(filePath){
+  const content=filePath? vfsRead(filePath):'';
+  const win=createWindow('editor',{multiple:true,path:filePath||'',subtitle:filePath?filePath:'Untitled',width:720,height:520});
+  if(win&&filePath) setTimeout(()=>{ const ta=win.el.querySelector('#edArea'); if(ta) ta.value=content||''; },0);
+  return win;
+}
+const APPS={
+  files:{title:'Files',width:760,height:500,render(el,win,opts){ renderFilesBody(el,opts.path||'/home/user'); }},
+  terminal:{title:'Terminal',width:760,height:480,render(el,win){
+    let cwd='/home/user', hist=[], hi=0;
+    el.querySelector('.win-body').innerHTML=`<div class="term-wrap"><div class="term-out"></div>
+      <div class="term-line"><span class="prompt" style="color:#7ef0c1">nova@nova: ${cwd} $</span><input type="text" autocomplete="off" spellcheck="false" placeholder="type help"></div></div>`;
+    const out=el.querySelector('.term-out'), inp=el.querySelector('input');
+    const print=(txt,cls='')=>{ const d=document.createElement('div'); if(cls) d.className=cls; d.textContent=txt; out.appendChild(d); out.parentElement.scrollTop=out.parentElement.scrollHeight; };
+    print('NovaShell 4.2 — type "help" to begin.','dim'); print('✦ Welcome, traveller. This terminal edits the live VFS.','dim');
+    const setPrompt=()=>el.querySelector('.prompt').textContent=`nova@nova: ${cwd} $`;
+    function run(raw){
+      const line=raw.trim(); if(!line) return; print(`nova@nova: ${cwd} $ ${line}`,'cmd'); const parts=line.split(/\s+/); const cmd=parts[0].toLowerCase(); const args=parts.slice(1);
+      const helpTxt=['','Available commands:','  help            this list','  ls [path]       list directory','  cd <path>       change directory','  pwd             print working directory','  cat <file>      show file contents','  echo <text> > file   write file  ( >> appends)','  touch <file>    create empty file','  mkdir <dir>     create folder','  rm <path>       remove file / folder','  edit <file>     open in Editor','  open <app>      launch app (files, paint, synth, snake…)','  tree            show VFS tree','  date / whoami','  wallpaper <aurora|sunset|grid|mono>','  neofetch / sysinfo','  clear           clear screen',''].join('\n');
+      if(cmd==='help') print(helpTxt);
+      else if(cmd==='clear') out.innerHTML='';
+      else if(cmd==='pwd') print(cwd);
+      else if(cmd==='ls'||cmd==='dir'){ const p=args[0]?normalize(args[0],cwd):cwd; const list=vfsList(p); if(list===null) print('ls: no such directory: '+p,'err'); else print(list.length? list.map(n=>{const nd=getNode(p+'/'+n); return nd.type==='dir'? n+'/':n;}).join('   '):'(empty)'); }
+      else if(cmd==='cd'){ const p=args[0]?normalize(args[0],cwd):'/home/user'; const n=getNode(p); if(!n) print('cd: no such directory','err'); else if(n.type!=='dir') print('cd: not a directory','err'); else {cwd=p; setPrompt();} }
+      else if(cmd==='cat'){ if(!args[0]) print('cat: missing file','err'); else { const c=vfsRead(normalize(args[0],cwd)); if(c===null) print('cat: no such file','err'); else print(c); } }
+      else if(cmd==='echo'){ const gt=line.indexOf('>'); if(gt===-1){ print(parts.slice(1).join(' ')); } else { const isAppend=line[gt+1]==='>'; const text=line.slice(5,gt).trim().replace(/^["']|["']$/g,''); const target=line.slice(gt+(isAppend?2:1)).trim(); if(!target) print('echo: missing target','err'); else { const r=vfsWrite(normalize(target,cwd),text+'\n',isAppend); if(r.ok) print('written → '+normalize(target,cwd)); else print('echo: '+r.err,'err'); } } }
+      else if(cmd==='touch'){ if(!args[0]) print('touch: missing file','err'); else { const p=normalize(args[0],cwd); if(!getNode(p)) vfsWrite(p,''); else print('exists: '+p,'dim'); } }
+      else if(cmd==='mkdir'){ if(!args[0]) print('mkdir: missing dir','err'); else { const r=vfsMkdir(normalize(args[0],cwd)); if(r.ok) print('created '+normalize(args[0],cwd)); else print('mkdir: '+r.err,'err'); } }
+      else if(cmd==='rm'){ if(!args[0]) print('rm: missing path','err'); else { const r=vfsRm(normalize(args[0],cwd)); if(r.ok) print('removed '+normalize(args[0],cwd)); else print('rm: '+r.err,'err'); } }
+      else if(cmd==='edit'){ if(!args[0]) print('edit: missing file','err'); else openEditor(normalize(args[0],cwd)); }
+      else if(cmd==='open'){ const a=(args[0]||'').toLowerCase(); if(APPS[a]) createWindow(a); else print('open: unknown app. Try: files, terminal, editor, paint, synth, calc, monitor, snake, settings','err'); }
+      else if(cmd==='tree'){ const lines=[]; walkVFS(VFS,'/',(p,n)=>lines.push('  '.repeat(p.split('/').filter(Boolean).length-1)+(p==='/'?'📁 /':(n.type==='dir'?'📁 ':'📄 ')+baseOf(p)))); print(lines.join('\n')); }
+      else if(cmd==='date') print(new Date().toString());
+      else if(cmd==='whoami') print('nova (guest of Nova Bay)');
+      else if(cmd==='wallpaper'){ const m=(args[0]||'').toLowerCase(); if(['aurora','sunset','grid','mono'].includes(m)){ settings.wallpaper=m; saveSettings(); print('wallpaper → '+m); } else print('usage: wallpaper <aurora|sunset|grid|mono>','err'); }
+      else if(cmd==='neofetch'||cmd==='sysinfo'||cmd==='uname'){ print(['','  ✦✦✦✦    nova@nova','  ✦  ✦     ─────────────','  ✦✦✦✦    OS: Nova OS 4.2','  ✦  ✦     Kernel: NovaKernel (in-memory)','  ✦✦✦✦    Shell: NovaShell','           DE: GlassWM • Aurora','           CPU: Quantum-9 @ 3.8 GHz','           Memory: 16 GB Unified','           Storage: VFS (localStorage)','           Theme: '+settings.theme+' • Accent: '+settings.accent,''].join('\n')); }
+      else print(`nova: command not found: ${cmd} — try "help"`,'err');
+    }
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ hist.unshift(inp.value); hi=0; run(inp.value); inp.value=''; } else if(e.key==='ArrowUp'){ if(hi<hist.length) inp.value=hist[hi++]; e.preventDefault(); } else if(e.key==='ArrowDown'){ hi=Math.max(0,hi-1); inp.value=hist[hi]||''; e.preventDefault(); } });
+    el.querySelector('.term-wrap').addEventListener('click',()=>inp.focus()); setTimeout(()=>inp.focus(),50);
+  }},
+  editor:{title:'Editor',width:720,height:520,render(el,win,opts){
+    let filePath=opts.path||'', dirty=false;
+    el.querySelector('.win-body').innerHTML=`<div class="editor-top">
+      <span class="status-dot" id="edDot"></span><b id="edName">${filePath?baseOf(filePath):'Untitled'}</b><span style="color:var(--muted);font-size:12px" id="edPath">${filePath||'Not saved yet'}</span>
+      <span style="margin-left:auto"></span><input type="text" id="edFileName" placeholder="filename.txt" style="width:150px;display:${filePath?'none':'block'}">
+      <button class="btn ghost" id="edNew">+ New</button><button class="btn" id="edSave">💾 Save</button></div>
+      <textarea id="edArea" spellcheck="false" placeholder="Start writing…"></textarea>
+      <div style="padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);display:flex;gap:12px"><span id="edCount">0 characters</span><span id="edMsg">Ready — changes save back to the shared VFS.</span></div>`;
+    const ta=el.querySelector('#edArea'); if(filePath) ta.value=vfsRead(filePath)||'';
+    const upd=()=>{ dirty=true; el.querySelector('#edDot').classList.add('dirty'); el.querySelector('#edCount').textContent=ta.value.length+' characters • '+ta.value.split('\n').length+' lines'; el.querySelector('#edMsg').textContent='● Unsaved changes'; };
+    ta.addEventListener('input',upd);
+    el.querySelector('#edNew').onclick=()=>{ filePath=''; dirty=true; ta.value=''; el.querySelector('#edName').textContent='Untitled'; el.querySelector('#edPath').textContent='Not saved yet'; el.querySelector('#edFileName').style.display='block'; el.querySelector('#edMsg').textContent='New document — choose a filename, then Save.'; ta.focus(); };
+    el.querySelector('#edSave').onclick=()=>{
+      let target=filePath;
+      if(!target){ const v=el.querySelector('#edFileName').value.trim(); if(!v){ toast('⚠️ Enter a filename first.'); el.querySelector('#edFileName').focus(); return; } target='/home/user/'+v; }
+      const r=vfsWrite(target,ta.value); if(r.ok){ filePath=target; dirty=false; el.querySelector('#edDot').classList.remove('dirty'); el.querySelector('#edName').textContent=baseOf(target); el.querySelector('#edPath').textContent=target; el.querySelector('#edFileName').style.display='none'; el.querySelector('#edMsg').textContent='✓ Saved to VFS at '+new Date().toLocaleTimeString(); el.querySelector('.win-title').innerHTML='Editor <span>'+target+'</span>'; toast('💾 Saved <b>'+baseOf(target)+'</b> — visible in Files now.'); }
+      else toast('⚠️ '+r.err);
+    };
+    ta.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key==='s'){ e.preventDefault(); el.querySelector('#edSave').click(); } });
+  }},
+  settings:{title:'Settings & Personalization',width:760,height:540,render(el,win){
+    const walls=[['aurora','linear-gradient(135deg,#171238,#8b7cff,#22d3ee)','Aurora'],['sunset','linear-gradient(135deg,#2b1055,#ff6a3d,#ffb347)','Sunset'],['grid','linear-gradient(135deg,#050510,#123,#22d3ee)','Neo Grid'],['mono','linear-gradient(135deg,#eef0f6,#c9cedd)','Mono Light']];
+    const accents=[['#8b7cff','#22d3ee'],['#ff6ec7','#ffb020'],['#22c55e','#22d3ee'],['#ff6a3d','#ffb020'],['#f43f5e','#8b5cf6'],['#0ea5e9','#a3e635']];
+    el.querySelector('.win-body').innerHTML=`<div style="padding:14px 16px 0"><h2 style="font-size:19px">✦ Personalize Nova</h2><p style="color:var(--muted);font-size:13px;margin-top:4px">Every change applies live — no restart needed.</p></div>
+    <div class="set-grid">
+      <div class="set-card"><h3>🖼 Wallpaper</h3><div class="wp-grid">${walls.map(w=>`<div class="wp ${settings.wallpaper===w[0]?'act':''}" data-wp="${w[0]}" style="background:${w[1]}"><span>${w[2]}</span></div>`).join('')}</div></div>
+      <div class="set-card"><h3>🎨 Accent Colour</h3><p>Updates buttons, highlights & the aurora.</p><div class="swatches">${accents.map(a=>`<div class="sw ${settings.accent===a[0]?'act':''}" data-a="${a[0]}" data-a2="${a[1]}" style="background:linear-gradient(135deg,${a[0]},${a[1]})"></div>`).join('')}</div></div>
+      <div class="set-card"><h3>🌗 Appearance</h3><div class="toggle"><span>Light theme</span><div class="switch ${settings.theme==='light'?'on':''}" id="swTheme"></div></div>
+      <div class="toggle"><span>24-hour clock</span><div class="switch ${settings.clock24?'on':''}" id="swClock"></div></div>
+      <div class="toggle"><span>System sounds</span><div class="switch ${settings.sound?'on':''}" id="swSound"></div></div>
+      <div class="toggle"><span>Desktop widgets</span><div class="switch ${settings.widgets?'on':''}" id="swWidgets"></div></div></div>
+      <div class="set-card"><h3>💾 Storage & About</h3><p>VFS persists in localStorage. Reset restores the sample files.</p>
+      <button class="btn danger" id="resetVfs">Reset Virtual File System</button>
+      <p style="margin-top:12px">Nova OS 4.2 • GlassWM • NovaKernel<br>100% offline • 0 dependencies</p>
+      <button class="btn ghost" id="openAbout">Open welcome.txt</button></div>
+    </div>`;
+    el.querySelectorAll('[data-wp]').forEach(d=>d.onclick=()=>{ settings.wallpaper=d.dataset.wp; applySettings(); el.querySelectorAll('.wp').forEach(x=>x.classList.toggle('act',x===d)); toast('🖼 Wallpaper → <b>'+d.dataset.wp+'</b>'); });
+    el.querySelectorAll('[data-a]').forEach(d=>d.onclick=()=>{ settings.accent=d.dataset.a; settings.accent2=d.dataset.a2; applySettings(); el.querySelectorAll('.sw').forEach(x=>x.classList.toggle('act',x===d)); beep(700,.08); });
+    const bind=(id,fn)=>{ const s=el.querySelector(id); s.onclick=()=>{ s.classList.toggle('on'); fn(s.classList.contains('on')); }; };
+    bind('#swTheme',on=>{ settings.theme=on?'light':'dark'; applySettings(); });
+    bind('#swClock',on=>{ settings.clock24=on; applySettings(); });
+    bind('#swSound',on=>{ settings.sound=on; applySettings(); if(on) beep(880,.09); });
+    bind('#swWidgets',on=>{ settings.widgets=on; applySettings(); });
+    let arm=false; el.querySelector('#resetVfs').onclick=e=>{ if(!arm){ arm=true; e.target.textContent='Click again to confirm reset'; setTimeout(()=>{arm=false; e.target.textContent='Reset Virtual File System';},3000); } else { VFS=defaultVFS(); persistVFS(); notifyVFS(); toast('♻️ VFS reset to factory sample files.'); } };
+    el.querySelector('#openAbout').onclick=()=>openEditor('/home/user/welcome.txt');
+  }},
+  paint:{title:'Paint Studio',width:760,height:560,render(el,win){
+    let color='#8b7cff', size=6, drawing=false, last=null;
+    el.querySelector('.win-body').innerHTML=`<div class="paint-wrap">
+      <div class="color-row"><span style="font-size:13px;font-weight:700">Colour</span>
+      ${['#111111','#ff4d6d','#ff8c42','#ffb020','#22c55e','#22d3ee','#8b7cff','#ff6ec7','#ffffff'].map(c=>`<button data-c="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};border:2px solid var(--border);cursor:pointer"></button>`).join('')}
+      <label style="font-size:13px">Size <input type="range" id="pSize" min="2" max="28" value="6" style="vertical-align:middle"> <b id="pSizeV">6</b></label>
+      <button class="btn ghost" id="pErase">🧽 Eraser</button><button class="btn ghost" id="pClear">Clear</button><button class="btn" id="pSave">💾 Save to /pictures</button></div>
+      <canvas id="paintCanvas" width="680" height="330"></canvas>
+      <p style="font-size:12px;color:var(--muted)">Draw with mouse or touch. Saved paintings appear in Files → Pictures as .png files.</p></div>`;
+    const cv=el.querySelector('#paintCanvas'), ctx=cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
+    el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ color=b.dataset.c; });
+    el.querySelector('#pSize').oninput=e=>{ size=+e.target.value; el.querySelector('#pSizeV').textContent=size; };
+    el.querySelector('#pErase').onclick=()=>color='#ffffff';
+    el.querySelector('#pClear').onclick=()=>{ ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height); beep(400,.06); };
+    el.querySelector('#pSave').onclick=()=>{ const name='painting-'+Date.now().toString().slice(-6)+'.png'; const r=vfsWrite('/pictures/'+name, cv.toDataURL('image/png')); if(r.ok) toast('🎨 Saved <b>'+name+'</b> to Pictures.'); };
+    const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*cv.width/r.width, y:(e.clientY-r.top)*cv.height/r.height}; };
+    cv.addEventListener('pointerdown',e=>{ drawing=true; last=pos(e); cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove',e=>{ if(!drawing) return; const p=pos(e); ctx.strokeStyle=color; ctx.lineWidth=size; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; });
+    ['pointerup','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
+  }},
+  synth:{title:'Nova Synth — Web Audio',width:680,height:470,render(el,win){
+    let wave='sawtooth', vol=.18, preset='Glass';
+    el.querySelector('.win-body').innerHTML=`<div style="padding:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <b>Waveform</b>${['sine','triangle','sawtooth','square'].map(w=>`<button class="btn ghost ${w===wave?'':''}" data-w="${w}">${w}</button>`).join('')}
+      <label style="margin-left:auto;font-size:13px">Volume <input type="range" id="synVol" min="5" max="40" value="18"></label></div>
+      <div style="padding:0 14px 10px;display:flex;gap:8px;flex-wrap:wrap"><span style="font-size:13px;color:var(--muted);align-self:center">Presets:</span>
+      <button class="btn ghost" data-preset="Glass">✨ Glass Chord</button><button class="btn ghost" data-preset="Sunset">🌅 Sunset Arpeggio</button><button class="btn ghost" data-preset="Nova">🚀 Nova Bass</button></div>
+      <div class="piano"></div>
+      <p style="text-align:center;color:var(--muted);font-size:12px;padding-bottom:12px">Click keys or press A S D F G H J K • Current: <b style="color:var(--text)">${preset}</b></p>`;
+    const notes=[['C4',261.63,'A'],['D4',293.66,'S'],['E4',329.63,'D'],['F4',349.23,'F'],['G4',392,'G'],['A4',440,'H'],['B4',493.88,'J'],['C5',523.25,'K']];
+    const piano=el.querySelector('.piano');
+    notes.forEach(([n,f,k])=>{ const b=document.createElement('button'); b.className='key'; b.textContent=n+'\n'+k; b.style.whiteSpace='pre'; b.onclick=()=>playNote(f,1.1); piano.appendChild(b); });
+    function playNote(freq,dur=1){
+      if(!settings.sound && !actx) {}
+      try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume();
+        const o=actx.createOscillator(), g=actx.createGain(); o.type=wave; o.frequency.value=freq;
+        g.gain.setValueAtTime(vol,actx.currentTime); g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+dur);
+        o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+dur);
+      }catch(e){}
+    }
+    el.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{ wave=b.dataset.w; toast('🎹 Waveform → <b>'+wave+'</b>'); });
+    el.querySelector('#synVol').oninput=e=>vol=e.target.value/100;
+    el.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+      preset=b.dataset.preset;
+      if(preset==='Glass'){ [523.25,659.25,783.99,1046.5].forEach((f,i)=>setTimeout(()=>playNote(f,1.6),i*130)); }
+      if(preset==='Sunset'){ [440,523.25,659.25,587.33,493.88].forEach((f,i)=>setTimeout(()=>playNote(f,1.2),i*170)); }
+      if(preset==='Nova'){ [130.81,130.81,196,164.81].forEach((f,i)=>setTimeout(()=>playNote(f,1),i*180)); }
+      beep(700,.06);
+    });
+    const keyH=e=>{ const hit=notes.find(n=>n[2].toLowerCase()===e.key.toLowerCase()); if(hit && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA') playNote(hit[1],1); };
+    document.addEventListener('keydown',keyH); win.cleanup=()=>document.removeEventListener('keydown',keyH);
+  }},
+  calc:{title:'Calculator',width:360,height:500,render(el,win){
+    let expr='';
+    el.querySelector('.win-body').innerHTML=`<div id="calcDisplay">0</div><div class="calc"></div>`;
+    const disp=el.querySelector('#calcDisplay'), grid=el.querySelector('.calc');
+    const keys=['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','±','0','.','='];
+    keys.forEach(k=>{ const b=document.createElement('button'); b.textContent=k; if(['÷','×','−','+','=','C'].includes(k)) b.className='op'; b.onclick=()=>{
+      if(k==='C') expr=''; else if(k==='⌫') expr=expr.slice(0,-1);
+      else if(k==='='){ try{ const safe=expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-'); if(!/^[0-9+\-*/.()% ]*$/.test(safe)) throw 0; const v=Function('return ('+safe+')')(); expr=String(Math.round(v*1e10)/1e10); }catch(e){ expr='Error'; } }
+      else if(k==='±') expr=expr.startsWith('-')?expr.slice(1):'-'+expr;
+      else expr+=k;
+      disp.textContent=expr||'0'; beep(600,.04,'sine',.03);
+    }; grid.appendChild(b); });
+  }},
+  monitor:{title:'System Monitor',width:720,height:500,render(el,win){
+    el.querySelector('.win-body').innerHTML=`<div class="monitor-grid">
+      <div class="mon-card"><h4>CPU — live</h4><canvas id="cpuGraph" width="300" height="110" style="width:100%;margin-top:8px"></canvas><p style="font-size:20px;font-weight:800;margin-top:6px"><span id="cpuVal">24%</span> <small style="color:var(--muted);font-size:12px">Quantum-9</small></p></div>
+      <div class="mon-card"><h4>Memory — live</h4><canvas id="memGraph" width="300" height="110" style="width:100%;margin-top:8px"></canvas><p style="font-size:20px;font-weight:800;margin-top:6px"><span id="memVal">6.5 GB</span> <small style="color:var(--muted);font-size:12px">of 16 GB</small></p></div>
+      <div class="mon-card" style="grid-column:1/-1"><h4>Processes</h4><div id="procList" style="font-family:ui-monospace,monospace;font-size:13px;line-height:1.9;margin-top:8px"></div></div>
+    </div>`;
+    const cpuH=Array(36).fill(24), memH=Array(36).fill(42);
+    const draw=(id,data,color)=>{ const c=el.querySelector(id); if(!c) return; const x=c.getContext('2d'); x.clearRect(0,0,300,110); x.strokeStyle=color; x.lineWidth=2.5; x.beginPath(); data.forEach((v,i)=>{ const px=i/(data.length-1)*300, py=110-(v/100)*100-5; i?x.lineTo(px,py):x.moveTo(px,py); }); x.stroke(); x.lineTo(300,110); x.lineTo(0,110); x.closePath(); x.globalAlpha=.18; x.fillStyle=color; x.fill(); x.globalAlpha=1; };
+    const procs=[['novakernel','8%','512 MB'],['glasswm','6%','240 MB'],['aurorawallpaper','4%','98 MB'],['novashell','2%','41 MB'],['synthd','3%','36 MB'],['filesd','2%','58 MB']];
+    const tick=()=>{ const cpu=Math.max(6,Math.min(92, cpuH[cpuH.length-1]+Math.round((Math.random()-.45)*14))); const mem=Math.max(30,Math.min(72, memH[memH.length-1]+Math.round((Math.random()-.5)*6)));
+      cpuH.push(cpu); cpuH.shift(); memH.push(mem); memH.shift(); draw('#cpuGraph',cpuH,'#8b7cff'); draw('#memGraph',memH,'#22d3ee');
+      const cv=el.querySelector('#cpuVal'), mv=el.querySelector('#memVal'); if(cv) cv.textContent=cpu+'%'; if(mv) mv.textContent=(mem/100*16).toFixed(1)+' GB';
+      const pl=el.querySelector('#procList'); if(pl) pl.innerHTML=procs.map(p=>`<div style="display:flex;gap:14px"><span style="flex:1">▸ ${p[0]}</span><span>${p[1]}</span><span style="color:var(--muted)">${p[2]}</span></div>`).join('')+`<div style="color:var(--muted);margin-top:6px">● Live — updates every 600 ms</div>`; };
+    tick(); const t=setInterval(tick,600); win.timers.push(t);
+  }},
+  snake:{title:'Snake — Nova Arcade',width:520,height:600,render(el,win){
+    let snake=[{x:8,y:8}], dir={x:1,y:0}, food={x:13,y:10}, score=0, over=false;
+    el.querySelector('.win-body').innerHTML=`<div style="padding:12px 14px 0;display:flex;gap:10px;align-items:center"><b>🐍 Score: <span id="snScore">0</span></b><span style="color:var(--muted);font-size:12px">Use arrow keys or WASD / buttons below. Best: <span id="snBest">${localStorage.getItem('nova_snake_best')||0}</span></span><button class="btn" id="snRestart" style="margin-left:auto">↻ Restart</button></div>
+    <canvas id="snakeCanvas" width="320" height="320"></canvas>
+    <div class="game-ctrl"><button class="btn ghost" data-d="up">▲</button><button class="btn ghost" data-d="left">◀</button><button class="btn ghost" data-d="down">▼</button><button class="btn ghost" data-d="right">▶</button></div>`;
+    const cv=el.querySelector('#snakeCanvas'), ctx=cv.getContext('2d'); const CELL=16;
+    const placeFood=()=>{ food={x:Math.floor(Math.random()*20), y:Math.floor(Math.random()*20)}; };
+    const draw=()=>{ ctx.fillStyle='#08130c'; ctx.fillRect(0,0,320,320); ctx.fillStyle='#ff4d6d'; ctx.beginPath(); ctx.arc(food.x*CELL+8,food.y*CELL+8,6,0,6.28); ctx.fill();
+      snake.forEach((s,i)=>{ ctx.fillStyle=i===0?'#7ef0c1':'#22c55e'; ctx.fillRect(s.x*CELL+1,s.y*CELL+1,14,14); }); };
+    const step=()=>{ if(over) return; const head={x:snake[0].x+dir.x, y:snake[0].y+dir.y};
+      if(head.x<0||head.x>=20||head.y<0||head.y>=20||snake.some(s=>s.x===head.x&&s.y===head.y)){ over=true; toast('🐍 Game over! Score <b>'+score+'</b>'); return; }
+      snake.unshift(head); if(head.x===food.x&&head.y===food.y){ score++; el.querySelector('#snScore').textContent=score; const best=Math.max(score,+(localStorage.getItem('nova_snake_best')||0)); localStorage.setItem('nova_snake_best',best); el.querySelector('#snBest').textContent=best; placeFood(); beep(900,.08); } else snake.pop(); draw(); };
+    const restart=()=>{ snake=[{x:8,y:8}]; dir={x:1,y:0}; score=0; over=false; el.querySelector('#snScore').textContent='0'; placeFood(); draw(); };
+    const keyH=e=>{ const k=e.key.toLowerCase(); if(k==='arrowup'||k==='w'){dir={x:0,y:-1};e.preventDefault();} if(k==='arrowdown'||k==='s'){dir={x:0,y:1};e.preventDefault();} if(k==='arrowleft'||k==='a'){dir={x:-1,y:0};e.preventDefault();} if(k==='arrowright'||k==='d'){dir={x:1,y:0};e.preventDefault();} };
+    document.addEventListener('keydown',keyH); win.cleanup=()=>document.removeEventListener('keydown',keyH);
+    el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ const d=b.dataset.d; if(d==='up')dir={x:0,y:-1}; if(d==='down')dir={x:0,y:1}; if(d==='left')dir={x:-1,y:0}; if(d==='right')dir={x:1,y:0}; });
+    el.querySelector('#snRestart').onclick=restart; placeFood(); draw(); const t=setInterval(step,140); win.timers.push(t);
+  }},
+  welcome:{title:'Welcome to Nova OS',width:660,height:520,render(el,win){
+    el.querySelector('.win-body').innerHTML=`<div class="welcome">
+      <h2>✦ Welcome to <span style="background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent">Nova OS</span></h2>
+      <p>A complete spatial desktop in one offline HTML file. Drag windows, snap them to edges, edit the shared VFS, and play — everything is live.</p>
+      <div class="feat">
+        <div><b>⌘ Command Palette</b><br><span style="color:var(--muted)">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to jump to any app or file.</span></div>
+        <div><b>🪟 Snap Tiling</b><br><span style="color:var(--muted)">Drag a window to ◀ ▶ or ▲ to tile / maximize.</span></div>
+        <div><b>💾 Shared VFS</b><br><span style="color:var(--muted)">Terminal, Editor & Files all share one live filesystem.</span></div>
+        <div><b>🎨 Create</b><br><span style="color:var(--muted)">Paint, synthesize, monitor, and play Snake.</span></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="wTerm">Open Terminal</button><button class="btn ghost" id="wPal">Try Ctrl+K</button><button class="btn ghost" id="wFiles">Browse Files</button><button class="btn ghost" id="wSet">Personalize</button>
+      </div>
+      <p style="margin-top:14px;font-size:12px">Tip: the dock at the bottom restores minimized windows. Your files & settings persist via localStorage.</p>
+    </div>`;
+    el.querySelector('#wTerm').onclick=()=>createWindow('terminal');
+    el.querySelector('#wPal').onclick=()=>openPalette();
+    el.querySelector('#wFiles').onclick=()=>createWindow('files');
+    el.querySelector('#wSet').onclick=()=>createWindow('settings');
+  }}
+};
+
+/* ============ DOCK / DESKTOP / START ============ */
+const DOCK_APPS=['files','terminal','editor','paint','synth','calc','monitor','snake','settings'];
+function buildDock(){
+  const dock=document.getElementById('dock'); dock.innerHTML='';
+  DOCK_APPS.forEach(id=>{ const b=document.createElement('button'); b.className='dock-btn'; b.dataset.app=id; b.innerHTML=`${ICONS[id]}<span class="dot"></span><span class="tip">${APPS[id].title}</span>`;
+    b.onclick=()=>{ const existing=[...winMap.values()].find(w=>w.appId===id);
+      if(!existing) createWindow(id); else if(existing.minimized) restoreWindow(existing); else if(focusedId===existing.id) minimizeWindow(existing); else focusWindow(existing); };
+    dock.appendChild(b); });
+  const sep=document.createElement('div'); sep.className='dock-sep'; dock.appendChild(sep);
+  const srch=document.createElement('button'); srch.className='dock-btn'; srch.innerHTML='🔍<span class="tip">Command Palette (Ctrl+K)</span>'; srch.onclick=openPalette; dock.appendChild(srch);
+}
+function updateDock(){ document.querySelectorAll('.dock-btn[data-app]').forEach(b=>{ const running=[...winMap.values()].some(w=>w.appId===b.dataset.app&&!w.minimized); const any=[...winMap.values()].some(w=>w.appId===b.dataset.app); b.classList.toggle('running',any); b.style.opacity=any?'1':'.85'; }); }
+function buildDesktop(){
+  const wrap=document.getElementById('desktopIcons'); const list=[['files','Files'],['terminal','Terminal'],['editor','Editor'],['paint','Paint'],['synth','Synth'],['snake','Snake']];
+  list.forEach(([id,label])=>{ const b=document.createElement('button'); b.className='dicon'; b.innerHTML=`<span class="ic">${ICONS[id]}</span><span>${label}</span>`;
+    b.onclick=()=>{ wrap.querySelectorAll('.dicon').forEach(x=>x.classList.remove('sel')); b.classList.add('sel'); };
+    b.ondblclick=()=>createWindow(id); b.onkeydown=e=>{ if(e.key==='Enter') createWindow(id); }; wrap.appendChild(b); });
+}
+function buildStart(){
+  const g=document.getElementById('appGrid'); Object.keys(APPS).filter(a=>a!=='welcome').forEach(id=>{ const t=document.createElement('div'); t.className='app-tile'; t.innerHTML=`<div class="ic">${ICONS[id]}</div><p>${APPS[id].title}</p>`; t.onclick=()=>{ toggleStart(false); createWindow(id); }; g.appendChild(t); });
+}
+function toggleStart(force){ const m=document.getElementById('startMenu'); const open=force!==undefined?force:!m.classList.contains('open'); m.classList.toggle('open',open); }
+document.getElementById('logoBtn').onclick=()=>toggleStart();
+document.getElementById('topSearch').onclick=openPalette;
+document.getElementById('smPalette').onclick=()=>{ toggleStart(false); openPalette(); };
+document.getElementById('smWelcome').onclick=()=>{ toggleStart(false); createWindow('welcome'); };
+document.getElementById('smReset').onclick=()=>{ VFS=defaultVFS(); persistVFS(); notifyVFS(); toast('♻️ VFS reset.'); toggleStart(false); };
+document.getElementById('widgetBtn').onclick=()=>{ settings.widgets=!settings.widgets; applySettings(); toast(settings.widgets?'▦ Widgets shown':'▦ Widgets hidden'); };
+document.getElementById('soundIcon').onclick=()=>{ settings.sound=!settings.sound; applySettings(); if(settings.sound) beep(880,.09); };
+document.getElementById('wifiIcon').onclick=()=>toast('📶 Connected to <b>NovaNet 5G</b> • 240 Mbps');
+document.getElementById('battIcon').onclick=()=>toast('🔋 Battery <b>92%</b> — charging, 2h 10m remaining');
+document.getElementById('clockBox').onclick=()=>createWindow('settings');
+document.addEventListener('click',e=>{ if(!e.target.closest('#startMenu')&&!e.target.closest('#logoBtn')) toggleStart(false); });
+
+/* ============ COMMAND PALETTE (Special Feature 1) ============ */
+const palOverlay=document.getElementById('paletteOverlay'), palInput=document.getElementById('palInput'), palList=document.getElementById('palList');
+let palItems=[], palSel=0;
+function buildPalItems(query=''){
+  const q=query.toLowerCase().trim(); const items=[];
+  Object.keys(APPS).forEach(id=>items.push({label:APPS[id].title,sub:'App',icon:ICONS[id],run:()=>createWindow(id)}));
+  walkVFS(VFS,'/',(p,n)=>{ if(p!=='/') items.push({label:baseOf(p),sub:(n.type==='dir'?'Folder • ':'File • ')+p,icon:n.type==='dir'?'📁':'📄',run:()=>{ if(n.type==='dir') createWindow('files',{path:p}); else openEditor(p); }}); });
+  items.push({label:'Toggle Light / Dark Theme',sub:'Action',icon:'🌗',run:()=>{ settings.theme=settings.theme==='dark'?'light':'dark'; applySettings(); toast('Theme → '+settings.theme); }});
+  items.push({label:'Wallpaper: Aurora',sub:'Action',icon:'🌌',run:()=>{ settings.wallpaper='aurora'; applySettings(); }});
+  items.push({label:'Wallpaper: Sunset',sub:'Action',icon:'🌅',run:()=>{ settings.wallpaper='sunset'; applySettings(); }});
+  items.push({label:'Wallpaper: Neo Grid',sub:'Action',icon:'▦',run:()=>{ settings.wallpaper='grid'; applySettings(); }});
+  items.push({label:'Toggle Desktop Widgets',sub:'Action',icon:'▦',run:()=>{ settings.widgets=!settings.widgets; applySettings(); }});
+  items.push({label:'Reset Virtual File System',sub:'Action',icon:'♻️',run:()=>{ VFS=defaultVFS(); persistVFS(); notifyVFS(); toast('♻️ VFS reset.'); }});
+  items.push({label:'New Untitled Note',sub:'Action',icon:'✎',run:()=>openEditor()});
+  return items.filter(it=>!q || it.label.toLowerCase().includes(q) || it.sub.toLowerCase().includes(q)).slice(0,12);
+}
+function renderPal(){ palList.innerHTML=''; if(!palItems.length){ palList.innerHTML='<div style="padding:16px;color:var(--muted)">No results. Try “files”, “paint”, “wallpaper”…</div>'; return; }
+  palItems.forEach((it,i)=>{ const d=document.createElement('div'); d.className='pal-item'+(i===palSel?' sel':''); d.innerHTML=`<span>${it.icon}</span><span>${it.label}</span><small>${it.sub}</small>`; d.onclick=()=>{ closePalette(); it.run(); }; palList.appendChild(d); }); }
+function openPalette(){ palOverlay.classList.add('open'); palInput.value=''; palSel=0; palItems=buildPalItems(''); renderPal(); setTimeout(()=>palInput.focus(),30); beep(720,.06); }
+function closePalette(){ palOverlay.classList.remove('open'); }
+palInput.addEventListener('input',()=>{ palSel=0; palItems=buildPalItems(palInput.value); renderPal(); });
+palInput.addEventListener('keydown',e=>{ if(e.key==='ArrowDown'){ palSel=Math.min(palItems.length-1,palSel+1); renderPal(); e.preventDefault(); } else if(e.key==='ArrowUp'){ palSel=Math.max(0,palSel-1); renderPal(); e.preventDefault(); } else if(e.key==='Enter'){ const it=palItems[palSel]; if(it){ closePalette(); it.run(); } } });
+palOverlay.addEventListener('click',e=>{ if(e.target===palOverlay) closePalette(); });
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); palOverlay.classList.contains('open')?closePalette():openPalette(); } if(e.key==='Escape'){ closePalette(); toggleStart(false); } });
+
+/* ============ INIT ============ */
+applySettings(); buildDock(); buildDesktop(); buildStart();
+setTimeout(()=>{ document.getElementById('boot').classList.add('hide'); createWindow('welcome',{width:660,height:520}); setTimeout(()=>toast('✦ Welcome! Press <b>Ctrl+K</b> — or drag a window to an edge to snap it.'),350); },800);
+</script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+Create a complete, interactive, self-contained **Standalone Browser OS** in a single offline HTML file.
+
+1. COMPLETE CREATIVE & VISUAL DESIGN FREEDOM:
+- The visual identity, OS name/branding, color palette, typography, aesthetic era, wallpaper art, iconography, window chrome, sound effects, and micro-interactions are **100% open to your creativity**.
+- Feel free to invent any compelling desktop personality you want — futuristic spatial glassmorphism, crisp minimalist workstation, nostalgic retro desktop, warm studio OS, cyberpunk command deck, playful PandaOS, or anything original (dark, light, or switchable). Make it feel unmistakably alive, cohesive, and thoughtfully crafted.
+
+2. STRICT TECHNICAL CONSTRAINTS:
+- Output **ONLY** one complete, standalone HTML document starting with `<!DOCTYPE html>` and ending with `</html>`, with no explanatory prose before or after.
+- **100% offline, zero external dependencies**: do NOT load external JS/CSS frameworks, libraries, CDNs, Google Fonts, or remote image/audio URLs (use pure HTML5, CSS3, Vanilla JS, inline SVG, Canvas 2D, and/or Web Audio API).
+- Never use `window.alert()`, `window.prompt()`, or `window.confirm()` — use in-OS windows, dialogs, or toast notifications instead.
+- Zero `TODO`, `FIXME`, or truncated placeholder stubs; every visible app and control must actually work without console errors.
+
+3. DESKTOP SHELL & MULTI-WINDOW MANAGER:
+- **Boot & Desktop**: Open directly into the interactive desktop (if you include a boot splash animation, it must automatically finish in `<= 1.0` second without blocking behind a login/password prompt). Include a styled wallpaper/background, clickable desktop icons and/or an App Launcher / Start Menu, a taskbar or dock displaying active windows, and a live system clock / status tray.
+- **True Multi-Window Manager**: Support opening multiple floating application windows simultaneously with:
+  - Draggable titlebars, window resizing (corner/edge handle or CSS/JS resize), and click-to-focus (`z-index` layering).
+  - Working **Minimize** (to taskbar/dock and click to restore), **Maximize / Restore**, and **Close** window controls.
+  - Clean responsive viewport layout without broken page scrollbars.
+
+4. SHARED VIRTUAL FILE SYSTEM (VFS):
+- Implement a real hierarchical in-memory Virtual File System (e.g. `/home`, `/documents`, `/notes`, `/system`, or your own OS directory tree) pre-populated with creative sample folders and files (optionally persisted in `localStorage` with a reset option).
+- All file-aware apps must share the **exact same live VFS state**: creating, editing, or deleting a file in the Terminal or Editor must immediately appear in the File Manager and vice versa.
+
+5. REQUIRED INTERACTIVE BUILT-IN APPLICATIONS (AT LEAST 5):
+- **File Manager / Explorer**: Browse folders, navigate up/down directories, open text files directly in the Editor, create new files/folders, and rename or delete items in the shared VFS.
+- **Interactive Terminal / Shell**: Working command input supporting at least `help`, `ls` (or `dir`), `cd`, `cat`, `touch`/`echo`/`write`, `rm`, `clear`, and a system info command (`sysinfo`/`uname`/`neofetch`) operating live on the shared VFS.
+- **Text / Code / Notes Editor**: Open existing VFS files or create new ones, edit text cleanly, and save changes back to the VFS with visual confirmation.
+- **Settings / Personalization Panel**: Live OS customization (such as switching wallpapers, color accents, themes, clock/sound options, or desktop layout) that visibly updates the live desktop immediately.
+- **Your Own Signature Creative / Utility / Mini-Game App (1 or more)**: Invent at least one extra interactive app that fits your OS personality — for example a Canvas Paint/Pixel Studio, System Activity Monitor with live graphs, Web-Audio Synthesizer, Calculator/Spreadsheet, or a playable Desktop Mini-Game.
+
+6. TWO SELF-CHOSEN SPECIAL OS FEATURES:
+- Beyond the core desktop shell, shared VFS, and built-in apps above, invent and implement **2 distinct Special OS Features freely chosen by you** that elevate the operating system and make it memorable.
+- You have complete freedom over what these 2 special features are — for example: virtual workspaces / window snapping & tiling, a command palette / spotlight launcher (`Ctrl+K`), live desktop widgets, a procedural Web-Audio system soundscape / synth engine, an interactive Canvas/shader live wallpaper, a mini scripting/automation console, clipboard history, time-travel VFS snapshots, or two signature creative/system features of your own invention.
+- Make both special features genuinely interactive and easy to discover from the desktop, taskbar/dock, launcher, or a welcome/about card so anyone exploring your OS can try them immediately.

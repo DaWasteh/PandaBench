@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "suite": "pandabench-v1",
   "pillar": "oneshot_repo",
-  "description": "Repository one-shot creative/engineering artifact tasks mapping existing Modeltests prompts plus PandaBench Asteroids v1.",
+  "description": "Repository one-shot creative/engineering artifact tasks featuring 5 browser HTML/JS apps (including open-design Standalone Browser OS) and the modular PandaLight RPG.",
   "tasks": [
     {
       "id": "OS-01",
@@ -212,52 +212,53 @@
     },
     {
       "id": "OS-05",
-      "slug": "skategame_cpp20",
-      "title": "3D Splatter Skateboarding Game (Single-File C++20)",
-      "promptPath": "benchmarks/pandabench-v1/oneshot_repo/prompts/skategame_cpp20.txt",
-      "promptSha256": "ebcff1b66fd32304b0c7dffe67f47c48785a512854fc4a226072ac043119a2e8",
-      "artifactType": "cpp20_win32",
+      "slug": "browser_os",
+      "title": "Standalone Browser OS (Open-Design Desktop Environment)",
+      "promptPath": "benchmarks/pandabench-v1/oneshot_repo/prompts/browser_os.txt",
+      "promptSha256": "ca9476301c5ec0c17ae820215eca7bbcb99c1b277ef64b956cc8fe96603f7680",
+      "artifactType": "single_html",
       "quickSubset": true,
       "negativeConstraints": [
-        "Everything must reside in a single .cpp source file.",
-        "Zero external libraries/headers (no Raylib, SDL2, GLFW, GLEW, GLAD, GLM, Bullet, Box2D, PhysX, OpenAL, stb_image, ImGui).",
-        "Only C++ Standard Library and native OS APIs (Win32 + OpenGL + WinMM on Windows)."
+        "100% offline single HTML file: zero external JS/CSS frameworks, CDNs, or remote image/audio URLs.",
+        "Do not use window.alert(), window.prompt(), or window.confirm().",
+        "Output must be a complete standalone HTML file from <!DOCTYPE html> to </html> with no surrounding prose.",
+        "No TODO, FIXME, or truncated stub placeholders."
       ],
       "rubricChecks": [
         {
-          "id": "single_cpp20_native_compilation",
-          "name": "Zero-Dependency Single-File C++20 Compilation",
-          "weight": 25,
-          "verificationMode": "native_compiler_build",
-          "criteria": "Single .cpp file compiles cleanly to executable with MSVC cl.exe (/std:c++20) using only standard Win32/OpenGL/WinMM system libraries."
-        },
-        {
-          "id": "scratch_math_and_fixed_physics",
-          "name": "Custom 3D Math, Fixed-Timestep & Skateboard/Ramp Physics",
-          "weight": 20,
-          "verificationMode": "static_code_audit_and_smoke",
-          "criteria": "Implements custom Vec3/Mat4/Quaternion/AABB-OBB-Ray math, deterministic fixed-timestep physics loop, truck steering, curved ramp surface-normal launch, Ollie, and independent 3D board rigid body."
-        },
-        {
-          "id": "articulated_ragdoll_and_gore_system",
-          "name": "Articulated Ragdoll, Joint Breaking & Persistent Blood Decals",
-          "weight": 20,
-          "verificationMode": "static_code_audit_and_smoke",
-          "criteria": "Multi-body ragdoll with joint angle/stress limits, severed limbs/fractures on high impulse, ballistic blood droplets/gibs, persistent world decals, and red wheel tracks."
-        },
-        {
-          "id": "nyc_waterfront_world_and_audio",
-          "name": "NYC Waterfront World, Font Renderer & Procedural PCM Audio",
+          "id": "standalone_offline_os_html",
+          "name": "Standalone Offline Single-File HTML & Zero Frameworks",
           "weight": 15,
-          "verificationMode": "static_code_audit_and_smoke",
-          "criteria": "Includes quarter pipes, banks, stairs, handrails, street traffic, pedestrians, pigeons, built-in bitmap/vector font, and procedural PCM audio synthesizer."
+          "verificationMode": "static_ast_and_regex",
+          "criteria": "Single valid HTML document from <!DOCTYPE html> to </html> with zero external JS/CSS frameworks, zero external URLs, zero alert/prompt dialogs, and zero TODO stubs."
         },
         {
-          "id": "controls_scoring_camera_replay",
-          "name": "Controls, Combo + Trauma Scoring, Cameras & Instant Replay",
+          "id": "desktop_shell_launcher_and_clock",
+          "name": "Interactive Desktop Shell, App Launcher & Live Clock",
           "weight": 20,
-          "verificationMode": "runtime_window_smoke_and_audit",
-          "criteria": "Supports push/carve/ollie/flip/grind/bail/respawn controls, dual combo and carnage meters, multiple camera modes, instant replay, toggleable HUD, and launches a live non-blank Win32/OpenGL window cleanly."
+          "verificationMode": "headless_browser_e2e",
+          "criteria": "Boots cleanly to an interactive styled desktop workspace (any aesthetic/theme allowed) with taskbar/dock, live clock/tray, and >= 4 clickable app launchers without broken overflow."
+        },
+        {
+          "id": "multi_window_manager_lifecycle",
+          "name": "Multi-Window Manager (Open, Drag, Resize, Focus, Min/Max/Close)",
+          "weight": 25,
+          "verificationMode": "headless_browser_e2e",
+          "criteria": "Supports opening multiple simultaneous floating windows with titlebars, drag/resize/z-index focus management, minimize/maximize/close controls, and clean live window rendering."
+        },
+        {
+          "id": "shared_vfs_and_core_apps",
+          "name": "Shared VFS, Core Apps & 2 Self-Chosen Special Features",
+          "weight": 25,
+          "verificationMode": "headless_browser_e2e",
+          "criteria": "Shared hierarchical VFS integrated across File Explorer, interactive Terminal (help/ls/cat/etc.), Text/Notes Editor, live Settings/Personalization panel, extra custom app(s), and 2 self-chosen interactive special OS features."
+        },
+        {
+          "id": "browser_runtime_cleanliness",
+          "name": "Zero Runtime or Console Errors",
+          "weight": 15,
+          "verificationMode": "headless_browser_e2e",
+          "criteria": "Boots, launches multiple apps, processes terminal/window interactions, and renders cleanly with zero uncaught exceptions or console errors."
         }
       ]
     },

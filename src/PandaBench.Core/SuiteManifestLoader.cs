@@ -338,6 +338,38 @@ public sealed class BidiQuartetSpec
     [JsonPropertyName("expectedIso")] public string ExpectedIso { get; init; } = string.Empty;
 }
 
+public sealed class AgenticManifest
+{
+    [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
+    [JsonPropertyName("suite")] public string Suite { get; init; } = string.Empty;
+    [JsonPropertyName("pillar")] public string Pillar { get; init; } = string.Empty;
+    [JsonPropertyName("description")] public string Description { get; init; } = string.Empty;
+    [JsonPropertyName("tasks")] public List<AgenticTaskSpec> Tasks { get; init; } = [];
+}
+
+public sealed class AgenticTaskSpec
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = string.Empty;
+    [JsonPropertyName("slug")] public string Slug { get; init; } = string.Empty;
+    [JsonPropertyName("title")] public string Title { get; init; } = string.Empty;
+    [JsonPropertyName("tier")] public string Tier { get; init; } = "T3";
+    [JsonPropertyName("language")] public string Language { get; init; } = string.Empty;
+    [JsonPropertyName("mode")] public string Mode { get; init; } = "single_agent";
+    [JsonPropertyName("quickSubset")] public bool QuickSubset { get; init; } = true;
+    [JsonPropertyName("maxTurns")] public int MaxTurns { get; init; } = 16;
+    [JsonPropertyName("maxParallelWorkers")] public int MaxParallelWorkers { get; init; } = 1;
+    [JsonPropertyName("commandTimeoutMs")] public int CommandTimeoutMs { get; init; } = 30_000;
+    [JsonPropertyName("promptPath")] public string PromptPath { get; init; } = string.Empty;
+    [JsonPropertyName("promptSha256")] public string PromptSha256 { get; init; } = string.Empty;
+    [JsonPropertyName("starterFiles")] public Dictionary<string, string> StarterFiles { get; init; } = new(StringComparer.Ordinal);
+    [JsonPropertyName("hiddenFiles")] public Dictionary<string, string> HiddenFiles { get; init; } = new(StringComparer.Ordinal);
+    [JsonPropertyName("referenceFiles")] public Dictionary<string, string> ReferenceFiles { get; init; } = new(StringComparer.Ordinal);
+    [JsonPropertyName("negativeConstraints")] public List<string> NegativeConstraints { get; init; } = [];
+    [JsonPropertyName("rubricChecks")] public List<OneShotRubricCheck> RubricChecks { get; init; } = [];
+
+    [JsonIgnore] public string PromptText { get; init; } = string.Empty;
+}
+
 public sealed class LoadedSuite
 {
     public required string AssetRoot { get; init; }
@@ -348,21 +380,25 @@ public sealed class LoadedSuite
     public required BfclScenariosSpec BfclTools { get; init; }
     public required OneShotManifest OneShotRepo { get; init; }
     public required BidiPerturbSpec BidiPerturb { get; init; }
+    public required AgenticManifest AgenticHarness { get; init; }
     public IReadOnlyDictionary<string, string> OneShotPromptTexts { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string, string> AgenticPromptTexts { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public int TotalFullTasks =>
         CodeHybrid.Tasks.Count
         + RulerCtx.TaskMatrix.Count
         + BfclTools.Scenarios.Count
         + OneShotRepo.Tasks.Count
-        + BidiPerturb.Quartets.Count;
+        + BidiPerturb.Quartets.Count
+        + AgenticHarness.Tasks.Count;
 
     public int TotalQuickTasks =>
         CodeHybrid.Tasks.Count(t => t.QuickSubset)
         + RulerCtx.TaskMatrix.Count(t => t.QuickSubset)
         + BfclTools.Scenarios.Count(s => s.QuickSubset)
         + OneShotRepo.Tasks.Count(t => t.QuickSubset)
-        + BidiPerturb.Quartets.Count(q => q.QuickSubset);
+        + BidiPerturb.Quartets.Count(q => q.QuickSubset)
+        + AgenticHarness.Tasks.Count(t => t.QuickSubset);
 }
 
 public sealed class SuiteValidationResult
@@ -449,7 +485,9 @@ public static class SuiteManifestLoader
         BfclScenariosSpec? bfclTools = null;
         OneShotManifest? oneShotRepo = null;
         BidiPerturbSpec? bidiPerturb = null;
+        AgenticManifest? agenticHarness = null;
         var promptTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var agenticPromptTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var entry in manifest.Pillars)
         {
@@ -611,6 +649,69 @@ public static class SuiteManifestLoader
                         }
                         break;
 
+                    case PillarId.AgenticHarness:
+                        agenticHarness = JsonSerializer.Deserialize<AgenticManifest>(specBytes, JsonOptions);
+                        if (agenticHarness is null)
+                        {
+                            errors.Add($"Deserialized null for '{entry.SpecPath}'.");
+                        }
+                        else
+                        {
+                            VerifyCounts(entry, agenticHarness.Tasks.Count, agenticHarness.Tasks.Count(t => t.QuickSubset), errors);
+                            var enrichedAgenticTasks = new List<AgenticTaskSpec>(agenticHarness.Tasks.Count);
+                            foreach (var task in agenticHarness.Tasks)
+                            {
+                                var promptPath = ResolveRelativeAssetPath(root, task.PromptPath);
+                                if (promptPath is null || !File.Exists(promptPath))
+                                {
+                                    errors.Add($"Missing AgenticHarness prompt file for '{task.Id}': '{task.PromptPath}'.");
+                                    enrichedAgenticTasks.Add(task);
+                                    continue;
+                                }
+
+                                var promptBytes = File.ReadAllBytes(promptPath);
+                                var promptSha = ComputeSha256Hex(promptBytes);
+                                if (!string.Equals(promptSha, task.PromptSha256, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    errors.Add($"SHA-256 mismatch for prompt '{task.PromptPath}': expected {task.PromptSha256}, actual {promptSha}.");
+                                }
+
+                                var promptText = Encoding.UTF8.GetString(promptBytes);
+                                agenticPromptTexts[task.Id] = promptText;
+                                enrichedAgenticTasks.Add(new AgenticTaskSpec
+                                {
+                                    Id = task.Id,
+                                    Slug = task.Slug,
+                                    Title = task.Title,
+                                    Tier = task.Tier,
+                                    Language = task.Language,
+                                    Mode = task.Mode,
+                                    QuickSubset = task.QuickSubset,
+                                    MaxTurns = task.MaxTurns,
+                                    MaxParallelWorkers = task.MaxParallelWorkers,
+                                    CommandTimeoutMs = task.CommandTimeoutMs,
+                                    PromptPath = task.PromptPath,
+                                    PromptSha256 = task.PromptSha256,
+                                    StarterFiles = task.StarterFiles,
+                                    HiddenFiles = task.HiddenFiles,
+                                    ReferenceFiles = task.ReferenceFiles,
+                                    NegativeConstraints = task.NegativeConstraints,
+                                    RubricChecks = task.RubricChecks,
+                                    PromptText = promptText
+                                });
+                            }
+
+                            agenticHarness = new AgenticManifest
+                            {
+                                SchemaVersion = agenticHarness.SchemaVersion,
+                                Suite = agenticHarness.Suite,
+                                Pillar = agenticHarness.Pillar,
+                                Description = agenticHarness.Description,
+                                Tasks = enrichedAgenticTasks
+                            };
+                        }
+                        break;
+
                     default:
                         errors.Add($"Unknown pillar id '{entry.Id}' in suite_manifest.json.");
                         break;
@@ -627,9 +728,10 @@ public static class SuiteManifestLoader
         if (bfclTools is null) errors.Add("Missing or unloaded 'bfcl_tools' pillar spec.");
         if (oneShotRepo is null) errors.Add("Missing or unloaded 'oneshot_repo' pillar spec.");
         if (bidiPerturb is null) errors.Add("Missing or unloaded 'bidi_perturb' pillar spec.");
+        if (agenticHarness is null) errors.Add("Missing or unloaded 'agentic_harness' pillar spec.");
 
         LoadedSuite? loadedSuite = null;
-        if (codeHybrid is not null && rulerCtx is not null && bfclTools is not null && oneShotRepo is not null && bidiPerturb is not null)
+        if (codeHybrid is not null && rulerCtx is not null && bfclTools is not null && oneShotRepo is not null && bidiPerturb is not null && agenticHarness is not null)
         {
             loadedSuite = new LoadedSuite
             {
@@ -641,7 +743,9 @@ public static class SuiteManifestLoader
                 BfclTools = bfclTools,
                 OneShotRepo = oneShotRepo,
                 BidiPerturb = bidiPerturb,
-                OneShotPromptTexts = promptTexts
+                AgenticHarness = agenticHarness,
+                OneShotPromptTexts = promptTexts,
+                AgenticPromptTexts = agenticPromptTexts
             };
 
             if (loadedSuite.TotalFullTasks != manifest.Counts.FullTasks)

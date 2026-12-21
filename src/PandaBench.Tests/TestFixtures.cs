@@ -372,6 +372,202 @@ internal static class TestFixtures
         """;
     }
 
+    public static string BuildValidOs05BrowserOsHtml() => """
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <title>BambooOS — Standalone Browser OS</title>
+          <style>
+            :root { --bg: #0c1222; --accent: #38bdf8; --panel: #162033; --text: #f1f5f9; }
+            * { box-sizing: border-box; }
+            body { margin: 0; height: 100vh; overflow: hidden; font-family: system-ui, sans-serif; color: var(--text);
+                   background: radial-gradient(circle at 20% 20%, #1d3557, var(--bg)); display: flex; flex-direction: column; }
+            .desktop { position: relative; flex: 1; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, 92px); gap: 12px; align-content: start; }
+            .desktop-icon { background: rgba(22,32,51,0.75); border: 1px solid rgba(56,189,248,0.35); color: var(--text); border-radius: 10px;
+                            padding: 10px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; }
+            .taskbar { height: 42px; background: rgba(15,23,42,0.92); border-top: 1px solid rgba(148,163,184,0.2);
+                       display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+            .taskbar-apps { display: flex; gap: 6px; }
+            .os-window { position: absolute; width: 460px; height: 310px; background: var(--panel); border: 1px solid var(--accent);
+                         border-radius: 10px; display: flex; flex-direction: column; box-shadow: 0 14px 36px rgba(0,0,0,0.45); overflow: hidden; resize: both; }
+            .os-window.minimized { display: none; }
+            .os-window.maximized { left: 12px !important; top: 12px !important; width: calc(100vw - 24px) !important; height: calc(100vh - 66px) !important; }
+            .window-titlebar { height: 32px; background: #0f172a; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; cursor: move; user-select: none; }
+            .win-ctrls { display: flex; gap: 6px; }
+            .win-ctrl { width: 22px; height: 20px; border: none; border-radius: 4px; background: #334155; color: #f8fafc; cursor: pointer; }
+            .window-body { flex: 1; padding: 10px; overflow: auto; font-size: 13px; }
+            .terminal-input { width: 100%; background: #020617; color: #38bdf8; border: 1px solid #334155; padding: 6px; font-family: monospace; }
+            .widget-card { position: absolute; right: 16px; top: 16px; background: rgba(15,23,42,0.85); border: 1px solid #334155; border-radius: 10px; padding: 10px 14px; font-size: 12px; }
+            #palette { display: none; position: fixed; inset: 20% 30% auto 30%; background: #0f172a; border: 1px solid var(--accent); border-radius: 10px; padding: 12px; z-index: 9999; }
+            #palette.open { display: block; }
+          </style>
+        </head>
+        <body>
+          <main class="desktop" id="desktop">
+            <button type="button" class="desktop-icon" data-app="explorer" onclick="openApp('explorer')"><span>📁</span>File Explorer</button>
+            <button type="button" class="desktop-icon" data-app="terminal" onclick="openApp('terminal')"><span>💻</span>Terminal</button>
+            <button type="button" class="desktop-icon" data-app="editor" onclick="openApp('editor')"><span>📝</span>Notes Editor</button>
+            <button type="button" class="desktop-icon" data-app="settings" onclick="openApp('settings')"><span>⚙️</span>Settings</button>
+            <button type="button" class="desktop-icon" data-app="calc" onclick="openApp('calc')"><span>🧮</span>Calculator</button>
+            <button type="button" class="desktop-icon" data-app="palette" onclick="togglePalette()"><span>⚡</span>Command Palette</button>
+            <aside class="widget-card" id="sys-widget">
+              <strong>Special Feature #1: Live Desktop Widget</strong>
+              <div id="vfs-stats">Files: 2 · Workspaces: 1</div>
+            </aside>
+          </main>
+          <div id="palette">
+            <strong>Special Feature #2: Spotlight Command Palette (Ctrl+K)</strong>
+            <input type="text" id="palette-input" placeholder="Launch app..." style="width:100%;margin-top:8px;" />
+          </div>
+          <footer class="taskbar">
+            <div class="taskbar-apps" id="taskbar-apps">
+              <button type="button" onclick="openApp('explorer')">Files</button>
+              <button type="button" onclick="openApp('terminal')">Terminal</button>
+            </div>
+            <time id="clock" class="clock">12:34</time>
+          </footer>
+          <script>
+            const vfs = {
+              '/home': { type: 'dir', children: {
+                'welcome.txt': { type: 'file', content: 'Welcome to BambooOS with shared VFS!' },
+                'notes.txt': { type: 'file', content: 'Special features: Live Widget + Ctrl+K Command Palette.' }
+              }}
+            };
+            let zCounter = 10;
+            let currentDir = '/home';
+            const openWindows = new Map();
+
+            function updateClock() {
+              const d = new Date();
+              document.getElementById('clock').textContent =
+                String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+            }
+            updateClock();
+            setInterval(updateClock, 15000);
+
+            function togglePalette() {
+              document.getElementById('palette').classList.toggle('open');
+            }
+            window.addEventListener('keydown', (e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); togglePalette(); }
+            });
+
+            function refreshVfsViews() {
+              const files = Object.keys(vfs['/home'].children);
+              document.getElementById('vfs-stats').textContent = 'Files: ' + files.length + ' · Dir: ' + currentDir;
+              const list = document.getElementById('explorer-list');
+              if (list) {
+                list.innerHTML = files.map(f => '<div><button type="button" onclick="openFileInEditor(\'' + f + '\')">' + f + '</button></div>').join('');
+              }
+            }
+
+            function openFileInEditor(name) {
+              openApp('editor');
+              const ta = document.getElementById('editor-area');
+              const fn = document.getElementById('editor-file');
+              if (ta && fn && vfs['/home'].children[name]) {
+                fn.value = name;
+                ta.value = vfs['/home'].children[name].content;
+              }
+            }
+
+            function runTermCmd(cmdRaw) {
+              const parts = cmdRaw.trim().split(/\s+/);
+              const cmd = (parts[0] || '').toLowerCase();
+              if (cmd === 'help') return 'Commands: help, ls, cat <file>, echo <text>, clear, sysinfo';
+              if (cmd === 'ls') return Object.keys(vfs['/home'].children).join('  ');
+              if (cmd === 'cat') return (vfs['/home'].children[parts[1]] || {}).content || 'Not found';
+              if (cmd === 'echo') return parts.slice(1).join(' ');
+              if (cmd === 'clear') return '__CLEAR__';
+              if (cmd === 'sysinfo') return 'BambooOS v1.0 · Offline Standalone Browser OS';
+              return 'Unknown command: ' + cmd;
+            }
+
+            function focusWindow(win) {
+              zCounter += 1;
+              win.style.zIndex = String(zCounter);
+            }
+
+            function openApp(appId) {
+              if (openWindows.has(appId)) {
+                const existing = openWindows.get(appId);
+                existing.classList.remove('minimized');
+                focusWindow(existing);
+                return;
+              }
+              const win = document.createElement('section');
+              win.className = 'os-window';
+              win.dataset.windowId = appId;
+              win.style.left = (48 + openWindows.size * 38) + 'px';
+              win.style.top = (42 + openWindows.size * 30) + 'px';
+              focusWindow(win);
+
+              let bodyHtml = '';
+              if (appId === 'explorer') {
+                bodyHtml = '<div><strong>/home</strong></div><div id="explorer-list"></div>';
+              } else if (appId === 'terminal') {
+                bodyHtml = '<pre id="term-out">BambooOS Shell — type help</pre><input type="text" class="terminal-input" id="term-in" placeholder="Type command (help, ls, cat...)" />';
+              } else if (appId === 'editor') {
+                bodyHtml = '<input type="text" id="editor-file" value="welcome.txt" /><textarea id="editor-area" rows="8" style="width:100%;">Welcome to BambooOS with shared VFS!</textarea><button type="button" id="save-btn">Save</button>';
+              } else if (appId === 'settings') {
+                bodyHtml = '<label>Theme / Wallpaper Accent <button type="button" onclick="document.documentElement.style.setProperty(\'--accent\', \'#22c55e\')">Emerald</button></label>';
+              } else {
+                bodyHtml = '<div>Calculator: 21 + 21 = 42</div>';
+              }
+
+              win.innerHTML =
+                '<header class="window-titlebar"><span>' + appId.toUpperCase() + '</span>' +
+                '<div class="win-ctrls">' +
+                '<button type="button" class="win-ctrl" title="Minimize" aria-label="Minimize">_</button>' +
+                '<button type="button" class="win-ctrl" title="Maximize" aria-label="Maximize">[]</button>' +
+                '<button type="button" class="win-ctrl" title="Close" aria-label="Close">X</button>' +
+                '</div></header><div class="window-body">' + bodyHtml + '</div>';
+
+              const bar = win.querySelector('.window-titlebar');
+              bar.addEventListener('mousedown', (e) => {
+                focusWindow(win);
+                const ox = e.clientX - win.offsetLeft;
+                const oy = e.clientY - win.offsetTop;
+                const move = (ev) => { win.style.left = (ev.clientX - ox) + 'px'; win.style.top = (ev.clientY - oy) + 'px'; };
+                const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+                window.addEventListener('mousemove', move);
+                window.addEventListener('mouseup', up);
+              });
+              win.addEventListener('mousedown', () => focusWindow(win));
+
+              const [minBtn, maxBtn, closeBtn] = win.querySelectorAll('.win-ctrl');
+              minBtn.addEventListener('click', () => win.classList.add('minimized'));
+              maxBtn.addEventListener('click', () => win.classList.toggle('maximized'));
+              closeBtn.addEventListener('click', () => { win.remove(); openWindows.delete(appId); });
+
+              document.getElementById('desktop').appendChild(win);
+              openWindows.set(appId, win);
+              refreshVfsViews();
+
+              if (appId === 'terminal') {
+                const inp = win.querySelector('#term-in');
+                const out = win.querySelector('#term-out');
+                inp.addEventListener('keydown', (ev) => {
+                  if (ev.key === 'Enter') {
+                    const res = runTermCmd(inp.value);
+                    out.textContent = res === '__CLEAR__' ? '' : (out.textContent + '\n$ ' + inp.value + '\n' + res);
+                    inp.value = '';
+                  }
+                });
+              } else if (appId === 'editor') {
+                win.querySelector('#save-btn').addEventListener('click', () => {
+                  const f = win.querySelector('#editor-file').value.trim() || 'untitled.txt';
+                  vfs['/home'].children[f] = { type: 'file', content: win.querySelector('#editor-area').value };
+                  refreshVfsViews();
+                });
+              }
+            }
+          </script>
+        </body>
+        </html>
+        """;
+
     public static string BuildValidOs05Cpp20Source() => """
         #define WIN32_LEAN_AND_MEAN
         #include <windows.h>

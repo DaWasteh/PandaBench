@@ -1,18 +1,19 @@
 {
   "schemaVersion": 1,
   "version": "pandabench-v1",
-  "description": "PandaBench v1 scientific multi-pillar LLM benchmark suite.",
+  "description": "PandaBench v0.2.0 scientific 6-pillar LLM benchmark suite (Code, RULER 32k-1M, BFCL, One-Shot, Bidi/Perturb, Agentic Harness + Swarm).",
   "scoringWeights": {
-    "code_hybrid": 0.2,
-    "ruler_ctx": 0.2,
-    "bfcl_tools": 0.2,
-    "oneshot_repo": 0.2,
-    "bidi_perturb": 0.2
+    "code_hybrid": 0.166667,
+    "ruler_ctx": 0.166667,
+    "bfcl_tools": 0.166667,
+    "oneshot_repo": 0.166667,
+    "bidi_perturb": 0.166667,
+    "agentic_harness": 0.166667
   },
-  "weightRatio": "1:1:1:1:1",
+  "weightRatio": "1:1:1:1:1:1",
   "counts": {
-    "fullTasks": 94,
-    "quickTasks": 40,
+    "fullTasks": 98,
+    "quickTasks": 44,
     "byPillar": {
       "code_hybrid": {
         "full": 16,
@@ -34,13 +35,17 @@
       "bidi_perturb": {
         "full": 16,
         "quick": 8
+      },
+      "agentic_harness": {
+        "full": 4,
+        "quick": 4
       }
     }
   },
   "pillars": [
     {
       "id": "code_hybrid",
-      "weight": 0.2,
+      "weight": 0.166667,
       "specPath": "benchmarks/pandabench-v1/code_hybrid/tasks.json",
       "sha256": "8cd8c8dd47a8cd33a10ffa5b59fe39cc444f791e5939a14b9cac9f223b9c7f12",
       "fullCount": 16,
@@ -48,7 +53,7 @@
     },
     {
       "id": "ruler_ctx",
-      "weight": 0.2,
+      "weight": 0.166667,
       "specPath": "benchmarks/pandabench-v1/ruler_ctx/ruler_spec.json",
       "sha256": "755076e92bb9e1fd0b12d7f64dd1c8a56d19e528d76fa324d9ba0ab05a5be9c0",
       "fullCount": 32,
@@ -57,7 +62,7 @@
     },
     {
       "id": "bfcl_tools",
-      "weight": 0.2,
+      "weight": 0.166667,
       "specPath": "benchmarks/pandabench-v1/bfcl_tools/scenarios.json",
       "sha256": "fbde758c32c7ac524e005cd95c60a8f971f8c85b6548ab2860a92e8c2b13d1f9",
       "fullCount": 24,
@@ -65,19 +70,27 @@
     },
     {
       "id": "oneshot_repo",
-      "weight": 0.2,
+      "weight": 0.166667,
       "specPath": "benchmarks/pandabench-v1/oneshot_repo/oneshot_manifest.json",
-      "sha256": "d528991f9a14e73a78907fff375162a26a890713b9d6417e2566ef94bd2a4dfe",
+      "sha256": "978851bf880a284a07ee90ec74c103b09c33fa32493480f880697035b06b3986",
       "fullCount": 6,
       "quickCount": 6
     },
     {
       "id": "bidi_perturb",
-      "weight": 0.2,
+      "weight": 0.166667,
       "specPath": "benchmarks/pandabench-v1/bidi_perturb/quartets.json",
       "sha256": "ca247c17b2071beee44014dec3640b31d67a45e2d019645a20a937c6b2bbabf9",
       "fullCount": 16,
       "quickCount": 8
+    },
+    {
+      "id": "agentic_harness",
+      "weight": 0.166667,
+      "specPath": "benchmarks/pandabench-v1/agentic_harness/agentic_manifest.json",
+      "sha256": "5a9491640e4a5ccede89ab84a6dc006614e71044c47612b0e142bdcfc5cf65e5",
+      "fullCount": 4,
+      "quickCount": 4
     }
   ]
 }

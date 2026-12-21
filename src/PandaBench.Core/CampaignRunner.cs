@@ -532,6 +532,14 @@ public static class CampaignRunner
                         ? status.Launch.EffectiveCtxPerSlot
                         : (patchCtx ?? autoTunerCtx);
 
+                    var swarmParallelController = new AutoTunerSwarmParallelController(
+                        client,
+                        item.ModelId,
+                        runtimeIdParam,
+                        appliedSwitchSettings,
+                        plan.SwitchTimeout,
+                        restoreRunningBaselineOnDispose: true);
+
                     var runOptions = plan.BaseOptions with
                     {
                         ServerUrl = backendUrl,
@@ -545,6 +553,7 @@ public static class CampaignRunner
                         RequestedContextSize = reportedEffectiveCtx,
                         PresetRuntime = presetRuntime,
                         ServerCrashRecoveryHandler = crashRecoveryHandler,
+                        SwarmParallelController = swarmParallelController,
                         ToolchainOverride = sharedToolchain,
                         HttpMessageHandler = plan.LlamaHttpHandler ?? plan.BaseOptions.HttpMessageHandler,
                         OutputDirectory = itemOutputDir,
@@ -622,6 +631,7 @@ public static class CampaignRunner
                                 BfclDiagnostics = currentPartial.BfclDiagnostics,
                                 OneShotDiagnostics = currentPartial.OneShotDiagnostics,
                                 BidiPerturbDiagnostics = currentPartial.BidiPerturbDiagnostics,
+                                AgenticDiagnostics = currentPartial.AgenticDiagnostics,
                                 RunDirectory = currentPartial.RunDirectory,
                                 EffectiveReasoningLevel = currentPartial.EffectiveReasoningLevel,
                                 ReasoningAnalytics = currentPartial.ReasoningAnalytics

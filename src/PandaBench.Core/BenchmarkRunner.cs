@@ -121,6 +121,7 @@ public static class BenchmarkRunner
         BfclDiagnosticsSummary? bfclDiagnostics = null;
         OneShotDiagnosticsSummary? oneShotDiagnostics = null;
         BidiPerturbDiagnosticsSummary? bidiPerturbDiagnostics = null;
+        AgenticDiagnosticsSummary? agenticDiagnostics = null;
         var runNotes = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(reasoningSource))
@@ -188,6 +189,7 @@ public static class BenchmarkRunner
                 bfclDiagnostics,
                 snapshotOneShotDiag,
                 bidiPerturbDiagnostics,
+                agenticDiagnostics,
                 runDirectory,
                 runNotes.ToList(),
                 crashWrapper?.CrashCount ?? 0,
@@ -305,6 +307,24 @@ public static class BenchmarkRunner
                             bidiPerturbDiagnostics = res.Diagnostics;
                             break;
                         }
+
+                    case PillarId.AgenticHarness:
+                        {
+                            var res = await AgenticHarnessEvaluator.EvaluateAsync(
+                                suite.AgenticHarness,
+                                evalOptions,
+                                client,
+                                toolchain,
+                                progress,
+                                streamProgress,
+                                cancellationToken,
+                                manualAbortToken,
+                                OnTaskCompleted,
+                                outputRunDirectory: runDirectory).ConfigureAwait(false);
+                            pillars[PillarId.AgenticHarness] = res.Summary;
+                            agenticDiagnostics = res.Diagnostics;
+                            break;
+                        }
                 }
 
                 if (pillars.Count > 0 && pillars.Count < enabledPillars.Count)
@@ -330,6 +350,7 @@ public static class BenchmarkRunner
                         bfclDiagnostics,
                         oneShotDiagnostics,
                         bidiPerturbDiagnostics,
+                        agenticDiagnostics,
                         runDirectory,
                         runNotes.ToList(),
                         crashWrapper?.CrashCount ?? 0,
@@ -417,6 +438,7 @@ public static class BenchmarkRunner
             bfclDiagnostics,
             oneShotDiagnostics,
             bidiPerturbDiagnostics,
+            agenticDiagnostics,
             runDirectory,
             runNotes,
             crashWrapper?.CrashCount ?? 0,
@@ -459,6 +481,7 @@ public static class BenchmarkRunner
         BfclDiagnosticsSummary? bfclDiagnostics,
         OneShotDiagnosticsSummary? oneShotDiagnostics,
         BidiPerturbDiagnosticsSummary? bidiPerturbDiagnostics,
+        AgenticDiagnosticsSummary? agenticDiagnostics,
         string runDirectory,
         List<string> runNotes,
         int serverCrashCount,
@@ -535,6 +558,7 @@ public static class BenchmarkRunner
             BfclDiagnostics = bfclDiagnostics,
             OneShotDiagnostics = oneShotDiagnostics,
             BidiPerturbDiagnostics = bidiPerturbDiagnostics,
+            AgenticDiagnostics = agenticDiagnostics,
             AllItemsSorted = allItemsSorted,
             RunDirectory = runDirectory,
             RunNotes = runNotes,
@@ -645,6 +669,11 @@ public static class BenchmarkRunner
             return true;
         }
 
+        if (string.Equals(pillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase) && pItems.Count < 4)
+        {
+            return true;
+        }
+
         return false;
     }
 
@@ -658,7 +687,8 @@ public static class BenchmarkRunner
             "bfcl" or "bfcl_tools" or "bfcltools" => PillarId.BfclTools,
             "oneshot" or "oneshot_repo" or "oneshotrepo" or "one-shot" => PillarId.OneShotRepo,
             "bidi" or "bidi_perturb" or "bidiperturb" or "perturb" => PillarId.BidiPerturb,
-            _ => throw new NotSupportedException($"Unsupported pillar '{pillarId}'. Expected code_hybrid, ruler_ctx, bfcl_tools, oneshot_repo, or bidi_perturb.")
+            "agentic" or "agentic_harness" or "agenticharness" or "harness" => PillarId.AgenticHarness,
+            _ => throw new NotSupportedException($"Unsupported pillar '{pillarId}'. Expected code_hybrid, ruler_ctx, bfcl_tools, oneshot_repo, bidi_perturb, or agentic_harness.")
         };
     }
 
@@ -760,6 +790,7 @@ public static class BenchmarkRunner
         RulerDiagnosticsSummary? newRulerDiag = null;
         BfclDiagnosticsSummary? newBfclDiag = null;
         BidiPerturbDiagnosticsSummary? newBidiDiag = null;
+        AgenticDiagnosticsSummary? newAgenticDiag = null;
 
         var priorPillarItems = SnapshotPriorPillarItems(existingRunOnDisk, existingRecord, canonicalPillarId);
         var priorAuditLog = SnapshotPriorRequeryAuditLog(existingRunOnDisk, existingRecord);
@@ -860,6 +891,40 @@ public static class BenchmarkRunner
                         OnAugmentTaskCompleted).ConfigureAwait(false);
                     evalSummary = res.Summary;
                     newBidiDiag = res.Diagnostics;
+                    break;
+                }
+
+            case PillarId.AgenticHarness:
+                {
+                    var toolchain = augOptions.ToolchainOverride
+                        ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var agenticRunDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths);
+                    if (string.IsNullOrWhiteSpace(agenticRunDir))
+                    {
+                        var folderName = !string.IsNullOrWhiteSpace(existingRecord.RunId) ? existingRecord.RunId : existingRecord.RecordId;
+                        agenticRunDir = Path.Combine(paths.RunsRoot, folderName);
+                    }
+                    Directory.CreateDirectory(agenticRunDir);
+                    var res = await AgenticHarnessEvaluator.EvaluateAsync(
+                        suite.AgenticHarness,
+                        augOptions,
+                        client,
+                        toolchain,
+                        progress,
+                        streamProgress,
+                        cancellationToken,
+                        manualAbortToken,
+                        OnAugmentTaskCompleted,
+                        outputRunDirectory: agenticRunDir).ConfigureAwait(false);
+                    evalSummary = res.Summary;
+                    var existingAgReviews = new Dictionary<string, OneShotManualReview>(
+                        existingRecord.AgenticDiagnostics?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+                        StringComparer.OrdinalIgnoreCase);
+                    foreach (var (rk, rv) in OneShotArtifactStore.LoadAgenticManualReviews(agenticRunDir))
+                    {
+                        existingAgReviews[rk] = rv;
+                    }
+                    newAgenticDiag = (res.Diagnostics with { ManualReviews = existingAgReviews }).WithRecalculatedScores();
                     break;
                 }
 
@@ -973,6 +1038,7 @@ public static class BenchmarkRunner
                 BfclDiagnostics = newBfclDiag ?? existingRun.BfclDiagnostics,
                 OneShotDiagnostics = existingRun.OneShotDiagnostics,
                 BidiPerturbDiagnostics = newBidiDiag ?? existingRun.BidiPerturbDiagnostics,
+                AgenticDiagnostics = newAgenticDiag ?? existingRun.AgenticDiagnostics,
                 AllItemsSorted = sortedItems,
                 RunDirectory = existingRun.RunDirectory,
                 RunNotes = notes,
@@ -1001,6 +1067,7 @@ public static class BenchmarkRunner
                 newRulerDiag,
                 newBfclDiag,
                 newBidiDiag,
+                newAgenticDiag,
                 evalRuntime,
                 expectedCounts,
                 suite.ManifestSha256,
@@ -1329,6 +1396,7 @@ public static class BenchmarkRunner
             BfclDiagnostics = existingRunOnDisk.BfclDiagnostics,
             OneShotDiagnostics = existingRunOnDisk.OneShotDiagnostics,
             BidiPerturbDiagnostics = existingRunOnDisk.BidiPerturbDiagnostics,
+            AgenticDiagnostics = existingRunOnDisk.AgenticDiagnostics,
             AllItemsSorted = sortedItems,
             RunDirectory = existingRunOnDisk.RunDirectory,
             RunNotes = notes,
@@ -1396,6 +1464,26 @@ public static class BenchmarkRunner
             runDir = Path.Combine(paths.RunsRoot, folderName);
         }
         Directory.CreateDirectory(runDir);
+
+        // Remove stale retired One-Shot task folders whose slug changed (e.g., OS-05_skategame_cpp20 -> OS-05_browser_os).
+        var oneShotRootDir = OneShotArtifactStore.GetOneShotRootPath(runDir);
+        if (Directory.Exists(oneShotRootDir))
+        {
+            foreach (var spec in suite.OneShotRepo.Tasks.Where(t => targetTaskIds.Contains(t.Id)))
+            {
+                var expectedFolderName = OneShotArtifactStore.GetTaskFolderName(spec.Id, spec.Slug);
+                var prefix = TextUtil.SafeFileNamePart(spec.Id) + "_";
+                foreach (var dir in Directory.EnumerateDirectories(oneShotRootDir))
+                {
+                    var name = Path.GetFileName(dir);
+                    if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(name, expectedFolderName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        CodeHybridEvaluator.DeleteDirectoryBestEffort(dir);
+                    }
+                }
+            }
+        }
 
         var toolchain = endpointOptions.ToolchainOverride
             ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -1677,6 +1765,7 @@ public static class BenchmarkRunner
                 BfclDiagnostics = existingRun.BfclDiagnostics,
                 OneShotDiagnostics = mergedDiag,
                 BidiPerturbDiagnostics = existingRun.BidiPerturbDiagnostics,
+                AgenticDiagnostics = existingRun.AgenticDiagnostics,
                 AllItemsSorted = sortedItems,
                 RunDirectory = runDir,
                 RunNotes = notes,
@@ -1705,6 +1794,385 @@ public static class BenchmarkRunner
             : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
         return updatedRecord;
+    }
+
+    /// <summary>
+    /// Re-evaluates already-saved One-Shot artifacts on disk offline (zero LLM calls) using the
+    /// current verifiers, preserving original generation telemetry and <see cref="PillarItemResult.RequeryCount"/>.
+    /// </summary>
+    public static async Task<ArchivedRunRecord> RescoreSavedOneShotTasksAsync(
+        ArchivedRunRecord existingRecord,
+        IReadOnlyCollection<string>? specificTaskIds,
+        BenchmarkPathSet paths,
+        Action<string>? progress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(existingRecord);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var validation = SuiteManifestLoader.LoadAndValidate(paths.AssetRoot);
+        if (!validation.IsValid || validation.LoadedSuite is null)
+        {
+            throw new InvalidOperationException("Suite manifest validation failed: " + string.Join("; ", validation.Errors));
+        }
+
+        var suite = validation.LoadedSuite;
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths);
+        if (string.IsNullOrWhiteSpace(runDir) || !Directory.Exists(runDir))
+        {
+            throw new DirectoryNotFoundException($"Could not locate run directory for record '{existingRecord.RecordId}'.");
+        }
+
+        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
+        if (!File.Exists(runResultJsonPath))
+        {
+            throw new FileNotFoundException($"Saved run_result.json not found at '{runResultJsonPath}'.", runResultJsonPath);
+        }
+
+        var rawJson = File.ReadAllText(runResultJsonPath, Encoding.UTF8);
+        var existingRun = JsonSerializer.Deserialize<BenchmarkRunResult>(rawJson, AugmentJsonOptions)
+            ?? throw new InvalidDataException($"Could not deserialize '{runResultJsonPath}'.");
+
+        var targetIds = specificTaskIds is { Count: > 0 }
+            ? specificTaskIds.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : suite.OneShotRepo.Tasks.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var mergedById = new Dictionary<string, PillarItemResult>(StringComparer.OrdinalIgnoreCase);
+        if (existingRun.Pillars.TryGetValue(PillarId.OneShotRepo, out var prevSummary))
+        {
+            foreach (var it in prevSummary.Items) mergedById[it.ItemId] = it;
+        }
+
+        var mergedArtifacts = new Dictionary<string, OneShotArtifactRecord>(
+            existingRun.OneShotDiagnostics?.Artifacts ?? new Dictionary<string, OneShotArtifactRecord>(),
+            StringComparer.OrdinalIgnoreCase);
+
+        var rescoredIds = new List<string>();
+        foreach (var spec in suite.OneShotRepo.Tasks.Where(t => targetIds.Contains(t.Id)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!mergedById.TryGetValue(spec.Id, out var prevItem))
+            {
+                continue;
+            }
+
+            var taskDir = OneShotArtifactStore.GetTaskFolderPath(runDir, spec.Id, spec.Slug);
+            string artifactInput;
+            if (string.Equals(spec.ArtifactType, "multifile_html", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!Directory.Exists(taskDir))
+                {
+                    throw new DirectoryNotFoundException($"Saved multi-file artifact directory missing: '{taskDir}'.");
+                }
+                artifactInput = taskDir;
+            }
+            else
+            {
+                var entryFile = string.Equals(spec.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase)
+                    ? Path.Combine(taskDir, "skategame.cpp")
+                    : Path.Combine(taskDir, "index.html");
+                if (!File.Exists(entryFile))
+                {
+                    throw new FileNotFoundException($"Saved artifact entry file missing: '{entryFile}'.", entryFile);
+                }
+                artifactInput = File.ReadAllText(entryFile, Encoding.UTF8);
+            }
+
+            progress?.Invoke($"Re-scoring saved {spec.Id} ({spec.Slug}) offline...");
+            var eval = await OneShotEvaluator.EvaluateExtractedArtifactAsync(
+                spec,
+                artifactInput,
+                toolchain,
+                artifactSaveDirectory: taskDir,
+                ct: cancellationToken).ConfigureAwait(false);
+
+            var status = eval.Passed
+                ? "Passed"
+                : eval.ScoreBps > 0
+                    ? "Partial"
+                    : "Failed";
+
+            var mergedMeta = new Dictionary<string, string>(prevItem.Metadata, StringComparer.OrdinalIgnoreCase);
+            foreach (var (mk, mv) in eval.Metadata)
+            {
+                mergedMeta[mk] = mv;
+            }
+            mergedMeta["offlineRescoredAtUtc"] = DateTimeOffset.UtcNow.ToString("O");
+
+            var updatedItem = prevItem with
+            {
+                Category = spec.ArtifactType,
+                SubCategory = spec.Slug,
+                ScoreBps = eval.ScoreBps,
+                Passed = eval.Passed,
+                Status = status,
+                Compiled = eval.Compiled,
+                PassedAssertions = eval.PassedChecks,
+                TotalAssertions = eval.TotalChecks,
+                NegativeConstraintViolated = eval.NegativeConstraintViolated,
+                VerificationLog = eval.VerificationLog,
+                Metadata = mergedMeta
+            };
+
+            mergedById[spec.Id] = updatedItem;
+            mergedArtifacts[spec.Id] = OneShotArtifactStore.BuildArtifactRecord(spec, runDir, taskDir, eval.CheckBreakdown);
+            rescoredIds.Add(spec.Id);
+            itemCompleted?.Invoke(updatedItem);
+        }
+
+        if (rescoredIds.Count == 0)
+        {
+            return existingRecord;
+        }
+
+        var taskOrder = suite.OneShotRepo.Tasks
+            .Select((t, idx) => (t.Id, idx))
+            .ToDictionary(x => x.Id, x => x.idx, StringComparer.OrdinalIgnoreCase);
+
+        var mergedItems = mergedById.Values
+            .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+            .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var cleanPassCount = mergedItems.Count(i => i.Passed);
+        var compiledCount = mergedItems.Count(i => i.Compiled);
+        var negViolCount = mergedItems.Count(i => i.NegativeConstraintViolated);
+        var pillarScoreBps = mergedItems.Count > 0
+            ? FixedPointStats.RoundDivToEven(mergedItems.Sum(i => i.ScoreBps), mergedItems.Count)
+            : 0L;
+        var (wLo, wHi) = FixedPointStats.Wilson95Bps(cleanPassCount, mergedItems.Count);
+
+        var mergedSummary = new PillarSummaryResult
+        {
+            PillarId = PillarId.OneShotRepo,
+            DisplayName = PillarId.DisplayName(PillarId.OneShotRepo),
+            ScoreBps = pillarScoreBps,
+            WilsonLowerBps = wLo,
+            WilsonUpperBps = wHi,
+            ExecutedItems = mergedItems.Count,
+            PassedItems = cleanPassCount,
+            SkippedItems = 0,
+            TotalItems = mergedItems.Count,
+            DurationMs = mergedItems.Sum(i => i.DurationMs),
+            Items = mergedItems
+        };
+
+        var diskReviews = OneShotArtifactStore.LoadManualReviews(runDir);
+        var mergedReviews = new Dictionary<string, OneShotManualReview>(
+            existingRun.OneShotDiagnostics?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in diskReviews)
+        {
+            mergedReviews[k] = v;
+        }
+
+        var mergedDiag = new OneShotDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScoreBps,
+            CompiledCount = compiledCount,
+            NegativeConstraintViolationCount = negViolCount,
+            CleanPassCount = cleanPassCount,
+            TotalItems = mergedItems.Count,
+            TaskScoresBps = mergedItems.ToDictionary(i => i.ItemId, i => i.ScoreBps, StringComparer.OrdinalIgnoreCase),
+            Artifacts = mergedArtifacts,
+            ManualReviews = mergedReviews
+        }.WithRecalculatedScores();
+
+        var updatedPillars = new Dictionary<string, PillarSummaryResult>(existingRun.Pillars, StringComparer.OrdinalIgnoreCase)
+        {
+            [PillarId.OneShotRepo] = mergedSummary
+        };
+        var compositeInputs = ResolveAugmentCompositeInputs(existingRun.SuiteProfile, updatedPillars);
+        var compositeArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+        var compositeHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+        var totalExec = updatedPillars.Values.Sum(p => p.ExecutedItems);
+        var totalPass = updatedPillars.Values.Sum(p => p.PassedItems);
+        var (cWilsonLo, cWilsonHi) = FixedPointStats.Wilson95Bps(totalPass, totalExec);
+
+        var sortedItems = new List<PillarItemResult>();
+        foreach (var pid in PillarId.All)
+        {
+            if (updatedPillars.TryGetValue(pid, out var pSum))
+            {
+                sortedItems.AddRange(pSum.Items);
+            }
+        }
+
+        var notes = existingRun.RunNotes.ToList();
+        notes.Add($"Rescored saved One-Shot artifact(s) [{string.Join(",", rescoredIds)}] offline (zero LLM calls, Score={pillarScoreBps} bps) on {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC.");
+
+        var updatedRun = new BenchmarkRunResult
+        {
+            RecordId = existingRun.RecordId,
+            RunId = existingRun.RunId,
+            ToolVersion = BenchmarkDefaults.ToolVersion,
+            SuiteId = existingRun.SuiteId,
+            SuiteManifestSha256 = suite.ManifestSha256,
+            SuiteProfile = existingRun.SuiteProfile,
+            IsComplete = existingRun.IsComplete,
+            IsOfficialComparable = existingRun.IsOfficialComparable,
+            StartedAt = existingRun.StartedAt,
+            CompletedAt = existingRun.CompletedAt,
+            ModelId = existingRun.ModelId,
+            ModelIdentity = existingRun.ModelIdentity,
+            ServerMetadata = existingRun.ServerMetadata,
+            Seed = existingRun.Seed,
+            OptionsSnapshot = existingRun.OptionsSnapshot,
+            Pillars = updatedPillars,
+            CompositeArithmeticBps = compositeArith,
+            CompositeHarmonicBps = compositeHarm,
+            CompositeWilsonLowerBps = cWilsonLo,
+            CompositeWilsonUpperBps = cWilsonHi,
+            RulerDiagnostics = existingRun.RulerDiagnostics,
+            CodeDiagnostics = existingRun.CodeDiagnostics,
+            BfclDiagnostics = existingRun.BfclDiagnostics,
+            OneShotDiagnostics = mergedDiag,
+            BidiPerturbDiagnostics = existingRun.BidiPerturbDiagnostics,
+            AgenticDiagnostics = existingRun.AgenticDiagnostics,
+            AllItemsSorted = sortedItems,
+            RunDirectory = runDir,
+            RunNotes = notes,
+            ServerCrashCount = existingRun.ServerCrashCount,
+            ServerCrashRetriesUsed = existingRun.ServerCrashRetriesUsed,
+            RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+            TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+            RequeryAuditLog = existingRun.RequeryAuditLog.ToList(),
+            EffectiveReasoningLevel = existingRun.EffectiveReasoningLevel
+        };
+
+        ReasoningAnalyticsCalculator.EnrichAndSummarize(updatedRun);
+        ReportWriter.WriteRunArtifacts(updatedRun, runDir);
+        var updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
+        ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
+        ComparisonHtmlWriter.WriteReports(ArchiveStore.LoadAll(paths), paths.ArchiveRoot);
+        return updatedRecord;
+    }
+
+    /// <summary>
+    /// Rebuilds the offline interactive HTML Workbenches (<c>index.html</c>) and headless <c>preview.png</c>
+    /// thumbnails for saved Agentic Harness tasks (<c>AG-01</c>.. <c>AG-04</c>) without re-querying any LLM
+    /// or altering scores.
+    /// </summary>
+    public static async Task<ArchivedRunRecord> RebuildSavedAgenticWorkbenchesAsync(
+        ArchivedRunRecord existingRecord,
+        IReadOnlyCollection<string>? specificTaskIds,
+        BenchmarkPathSet paths,
+        Action<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(existingRecord);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var validation = SuiteManifestLoader.LoadAndValidate(paths.AssetRoot);
+        if (!validation.IsValid || validation.LoadedSuite is null)
+        {
+            throw new InvalidOperationException("Suite manifest validation failed: " + string.Join("; ", validation.Errors));
+        }
+
+        var suite = validation.LoadedSuite;
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths);
+        if (string.IsNullOrWhiteSpace(runDir) || !Directory.Exists(runDir))
+        {
+            throw new DirectoryNotFoundException($"Could not locate run directory for record '{existingRecord.RecordId}'.");
+        }
+
+        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
+        if (!File.Exists(runResultJsonPath))
+        {
+            throw new FileNotFoundException($"Saved run_result.json not found at '{runResultJsonPath}'.", runResultJsonPath);
+        }
+
+        var rawJson = File.ReadAllText(runResultJsonPath, Encoding.UTF8);
+        var existingRun = JsonSerializer.Deserialize<BenchmarkRunResult>(rawJson, AugmentJsonOptions)
+            ?? throw new InvalidDataException($"Could not deserialize '{runResultJsonPath}'.");
+
+        var targetIds = specificTaskIds is { Count: > 0 }
+            ? specificTaskIds.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : suite.AgenticHarness.Tasks.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var toolchain = await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var itemsById = existingRun.Pillars.TryGetValue(PillarId.AgenticHarness, out var agSummary)
+            ? agSummary.Items.ToDictionary(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, PillarItemResult>(StringComparer.OrdinalIgnoreCase);
+
+        static int ParseIntMeta(IReadOnlyDictionary<string, string> meta, string key, int fallback = 0)
+            => meta.TryGetValue(key, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : fallback;
+        static bool ParseBoolMeta(IReadOnlyDictionary<string, string> meta, string key)
+            => meta.TryGetValue(key, out var v) && bool.TryParse(v, out var b) && b;
+
+        foreach (var spec in suite.AgenticHarness.Tasks.Where(t => targetIds.Contains(t.Id)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!itemsById.TryGetValue(spec.Id, out var prevItem))
+            {
+                continue;
+            }
+
+            var taskDir = OneShotArtifactStore.GetAgenticTaskFolderPath(runDir, spec.Id, spec.Slug);
+            var wsDir = Path.Combine(taskDir, "workspace");
+            if (!Directory.Exists(taskDir))
+            {
+                continue;
+            }
+
+            var meta = prevItem.Metadata;
+            var selfVerified = ParseBoolMeta(meta, "selfVerified");
+            var selfRepaired = ParseBoolMeta(meta, "selfRepaired");
+            var turnsUsed = ParseIntMeta(meta, "turnsUsed");
+            var toolCallsExecuted = ParseIntMeta(meta, "toolCalls", ParseIntMeta(meta, "toolCallsExecuted"));
+
+            string[] workerFiles = meta.TryGetValue("workerWrittenFiles", out var wfCsv) && !string.IsNullOrWhiteSpace(wfCsv)
+                ? wfCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : Array.Empty<string>();
+
+            AgenticSwarmSummary? swarmSummary = null;
+            if (string.Equals(spec.Mode, "swarm", StringComparison.OrdinalIgnoreCase))
+            {
+                var diag = existingRun.AgenticDiagnostics;
+                swarmSummary = new AgenticSwarmSummary
+                {
+                    RequestedParallelSlots = spec.MaxParallelWorkers,
+                    ActiveParallelSlots = diag?.SwarmActiveParallelSlots > 0 ? diag.SwarmActiveParallelSlots : ParseIntMeta(meta, "activeParallelSlots", spec.MaxParallelWorkers),
+                    WorkersSpawned = diag?.SwarmMaxWorkersSpawned > 0 ? diag.SwarmMaxWorkersSpawned : ParseIntMeta(meta, "workersSpawned"),
+                    WorkersSucceeded = ParseIntMeta(meta, "workersSucceeded", diag?.SwarmMaxWorkersSpawned ?? 0),
+                    MaxConcurrentWorkers = ParseIntMeta(meta, "maxConcurrentWorkers", diag?.SwarmMaxWorkersSpawned ?? 0),
+                    ConcurrencyFactor = diag?.SwarmConcurrencyFactor ?? 0,
+                    AggregateGenTokPerSec = diag?.SwarmAggregateGenTokPerSec
+                };
+            }
+
+            progress?.Invoke($"Rebuilding offline workbench for {spec.Id} ({spec.Slug})...");
+            var oracleStub = new AgenticOracleEvaluation(
+                prevItem.Compiled,
+                prevItem.NegativeConstraintViolated,
+                prevItem.ScoreBps,
+                prevItem.PassedAssertions,
+                prevItem.TotalAssertions,
+                CheckBreakdown: null!,
+                prevItem.VerificationLog,
+                meta);
+
+            await AgenticWorkbenchBuilder.BuildAndCapturePreviewAsync(
+                spec,
+                taskDir,
+                wsDir,
+                toolchain,
+                oracleStub,
+                prevItem.ScoreBps,
+                selfVerified,
+                selfRepaired,
+                turnsUsed,
+                toolCallsExecuted,
+                swarmSummary,
+                workerFiles,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        ComparisonHtmlWriter.WriteReports(ArchiveStore.LoadAll(paths), paths.ArchiveRoot);
+        return existingRecord;
     }
 
     private static ArchivedRunRecord BuildAugmentedOneShotArchiveRecordDirect(
@@ -1839,6 +2307,397 @@ public static class BenchmarkRunner
         };
     }
 
+    public static async Task<ArchivedRunRecord> AugmentArchivedRunWithAgenticAsync(
+        ArchivedRunRecord existingRecord,
+        IReadOnlyList<string>? specificTaskIds,
+        BenchmarkOptions endpointOptions,
+        BenchmarkPathSet paths,
+        Action<string>? progress = null,
+        IProgress<ChatStreamDelta>? streamProgress = null,
+        Action<PillarItemResult>? itemCompleted = null,
+        CancellationToken cancellationToken = default,
+        CancellationToken manualAbortToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(existingRecord);
+        ArgumentNullException.ThrowIfNull(endpointOptions);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var suite = SuiteManifestLoader.LoadOrThrow(paths.AssetRoot);
+        var existingAgIds = existingRecord.Items
+            .Where(i => string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(i.Status, "Error", StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.ItemId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var targetTaskIds = specificTaskIds is { Count: > 0 }
+            ? specificTaskIds.Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : suite.AgenticHarness.Tasks.Select(t => t.Id).Where(id => !existingAgIds.Contains(id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (targetTaskIds.Count == 0)
+        {
+            return existingRecord;
+        }
+
+        var runDir = OneShotArtifactStore.ResolveRunDirectory(existingRecord, paths);
+        if (string.IsNullOrWhiteSpace(runDir))
+        {
+            var folderName = !string.IsNullOrWhiteSpace(existingRecord.RunId) ? existingRecord.RunId : existingRecord.RecordId;
+            runDir = Path.Combine(paths.RunsRoot, folderName);
+        }
+        Directory.CreateDirectory(runDir);
+
+        var toolchain = endpointOptions.ToolchainOverride
+            ?? await ToolchainLocator.DiscoverAsync(validateVersions: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var normReason = ReasoningLevel.Normalize(existingRecord.EffectiveReasoningLevel);
+        var augOptions = endpointOptions with
+        {
+            Model = !string.IsNullOrWhiteSpace(endpointOptions.Model) ? endpointOptions.Model : existingRecord.ModelId,
+            SuiteProfile = existingRecord.SuiteProfile,
+            Seed = existingRecord.Seed,
+            ReasoningEffort = normReason,
+            DisableThinking = string.Equals(normReason, "off", StringComparison.Ordinal),
+            ReasoningBudgetTokens = existingRecord.ReasoningBudgetTokens ?? endpointOptions.ReasoningBudgetTokens
+        };
+
+        var requestTimeout = augOptions.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(augOptions.TimeoutSeconds)
+            : BenchmarkDefaults.OfficialRequestTimeout;
+        using var client = new LlamaCppClient(requestTimeout, augOptions.HttpMessageHandler, augOptions.ServerApiKey);
+
+        var evalRuntime = augOptions.PresetRuntime;
+        if (augOptions.ProbeRuntime)
+        {
+            try
+            {
+                using var probe = new ServerRuntimeProbe(handler: augOptions.HttpMessageHandler, apiKey: augOptions.ServerApiKey);
+                evalRuntime = await probe.ProbeAsync(
+                    augOptions.ServerUrl,
+                    augOptions.RuntimeOverride,
+                    augOptions.PresetRuntime,
+                    inspectLocalProcess: augOptions.HttpMessageHandler is null,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                evalRuntime ??= augOptions.PresetRuntime;
+            }
+        }
+        if (evalRuntime is not null)
+        {
+            evalRuntime = ApplyRuntimeFallbacks(evalRuntime, augOptions);
+        }
+
+        var runResultJsonPath = Path.Combine(runDir, "run_result.json");
+        BenchmarkRunResult? existingRun = null;
+        if (File.Exists(runResultJsonPath))
+        {
+            try
+            {
+                existingRun = JsonSerializer.Deserialize<BenchmarkRunResult>(File.ReadAllText(runResultJsonPath, Encoding.UTF8), AugmentJsonOptions);
+            }
+            catch
+            {
+                existingRun = null;
+            }
+        }
+
+        var priorAgItems = SnapshotPriorPillarItems(existingRun, existingRecord, PillarId.AgenticHarness);
+        var priorAuditLog = SnapshotPriorRequeryAuditLog(existingRun, existingRecord);
+        var liveAuditEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var liveAgItems = existingRun?.Pillars.TryGetValue(PillarId.AgenticHarness, out var initAg) == true
+            ? initAg.Items.ToList()
+            : [];
+        void OnAgTaskCompleted(PillarItemResult item)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorAgItems, evalRuntime, existingRecord, out var auditEntry);
+            if (!string.IsNullOrWhiteSpace(auditEntry))
+            {
+                liveAuditEntries[tracked.ItemId] = auditEntry;
+            }
+            UpsertItemById(liveAgItems, tracked);
+            if (existingRun is not null)
+            {
+                PersistAugmentTaskCheckpoint(
+                    existingRun,
+                    suite,
+                    PillarId.AgenticHarness,
+                    liveAgItems,
+                    evalRuntime,
+                    runDir,
+                    paths,
+                    paths.ArchiveRoot,
+                    endpointOptions.ArchiveDirectory,
+                    MergeAuditLog(priorAuditLog, liveAuditEntries.Values));
+            }
+            itemCompleted?.Invoke(tracked);
+        }
+
+        var evalResult = await AgenticHarnessEvaluator.EvaluateAsync(
+            suite.AgenticHarness,
+            augOptions,
+            client,
+            toolchain,
+            progress,
+            streamProgress,
+            cancellationToken,
+            manualAbortToken,
+            OnAgTaskCompleted,
+            outputRunDirectory: runDir,
+            taskIdFilter: targetTaskIds).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        manualAbortToken.ThrowIfCancellationRequested();
+
+        var trackedNewItems = new List<PillarItemResult>(evalResult.Summary.Items.Count);
+        var finalAuditEntries = new List<string>();
+        foreach (var item in evalResult.Summary.Items)
+        {
+            var tracked = ApplyRequeryProvenance(item, priorAgItems, evalRuntime, existingRecord, out var auditEntry);
+            trackedNewItems.Add(tracked);
+            if (!string.IsNullOrWhiteSpace(auditEntry)) finalAuditEntries.Add(auditEntry);
+        }
+        var mergedAuditLog = MergeAuditLog(priorAuditLog, finalAuditEntries);
+
+        var taskOrder = suite.AgenticHarness.Tasks
+            .Select((t, i) => (t.Id, i))
+            .ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
+        var diskReviews = OneShotArtifactStore.LoadAgenticManualReviews(runDir);
+
+        var mergedDetailsById = (existingRun?.AgenticDiagnostics?.Tasks ?? existingRecord.AgenticDiagnostics?.Tasks ?? Array.Empty<AgenticTaskDetail>())
+            .ToDictionary(d => d.TaskId, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in evalResult.Diagnostics.Tasks) mergedDetailsById[d.TaskId] = d;
+        var mergedDetails = mergedDetailsById.Values
+            .OrderBy(d => taskOrder.GetValueOrDefault(d.TaskId, int.MaxValue))
+            .ThenBy(d => d.TaskId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var mergedArtifacts = new Dictionary<string, AgenticArtifactRecord>(
+            existingRun?.AgenticDiagnostics?.Artifacts ?? existingRecord.AgenticDiagnostics?.Artifacts ?? new Dictionary<string, AgenticArtifactRecord>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in evalResult.Diagnostics.Artifacts) mergedArtifacts[k] = v;
+
+        var mergedReviews = new Dictionary<string, OneShotManualReview>(
+            existingRun?.AgenticDiagnostics?.ManualReviews ?? existingRecord.AgenticDiagnostics?.ManualReviews ?? new Dictionary<string, OneShotManualReview>(),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in diskReviews) mergedReviews[k] = v;
+
+        var mergedOutcomes = mergedDetails
+            .Select(d => new AgenticTaskOutcome(
+                BidiPerturbEvaluator.ParseTierNumber(d.Tier),
+                d.Compiled,
+                d.SelfVerified,
+                d.NegativeConstraintViolated,
+                d.ChecksBps))
+            .ToList();
+
+        ArchivedRunRecord updatedRecord;
+        if (existingRun is not null)
+        {
+            var mergedItemsById = existingRun.Pillars.TryGetValue(PillarId.AgenticHarness, out var prevAgPillar)
+                ? prevAgPillar.Items.ToDictionary(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, PillarItemResult>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in trackedNewItems) mergedItemsById[item.ItemId] = item;
+            var mergedItems = mergedItemsById.Values
+                .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+                .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var mergedTaskScores = mergedItems.ToDictionary(i => i.ItemId, i => i.ScoreBps, StringComparer.OrdinalIgnoreCase);
+            var rebuilt = AgenticHarnessEvaluator.BuildSummaryAndDiagnostics(
+                mergedItems,
+                mergedOutcomes,
+                mergedDetails,
+                mergedTaskScores,
+                mergedArtifacts,
+                mergedItems.Sum(i => i.DurationMs));
+            var mergedDiag = (rebuilt.Diagnostics with { ManualReviews = mergedReviews }).WithRecalculatedScores();
+
+            var updatedPillars = new Dictionary<string, PillarSummaryResult>(existingRun.Pillars, StringComparer.OrdinalIgnoreCase)
+            {
+                [PillarId.AgenticHarness] = rebuilt.Summary
+            };
+            var compositeInputs = ResolveAugmentCompositeInputs(existingRun.SuiteProfile, updatedPillars);
+            var compositeArith = ScoringKernel.ArithmeticCompositeBps(compositeInputs);
+            var compositeHarm = ScoringKernel.HarmonicCompositeBps(compositeInputs);
+
+            var totalExec = updatedPillars.Values.Sum(p => p.ExecutedItems);
+            var totalPass = updatedPillars.Values.Sum(p => p.PassedItems);
+            var (cWilsonLo, cWilsonHi) = FixedPointStats.Wilson95Bps(totalPass, totalExec);
+
+            var sortedItems = new List<PillarItemResult>();
+            foreach (var pid in PillarId.All)
+            {
+                if (updatedPillars.TryGetValue(pid, out var pSum)) sortedItems.AddRange(pSum.Items);
+            }
+
+            var notes = existingRun.RunNotes.ToList();
+            notes.Add($"Augmented Agentic tasks [{string.Join(",", targetTaskIds.OrderBy(x => x))}] on {DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss} UTC (Score={rebuilt.Summary.ScoreBps} bps).");
+
+            var expCounts = ComputeExpectedCounts(suite, augOptions);
+            var resolvedSnapOpts = existingRun.OptionsSnapshot ?? augOptions;
+            var targetPillars = ResolveEnabledPillars(resolvedSnapOpts with { SuiteProfile = existingRun.SuiteProfile });
+            if (targetPillars.Count == 0) targetPillars = PillarId.All.ToList();
+
+            var allTargetComplete = targetPillars.All(pid => IsPillarGenuineComplete(updatedPillars, expCounts, pid));
+            var allOfficialComplete = PillarId.All.All(pid => IsPillarGenuineComplete(updatedPillars, expCounts, pid));
+            var hasErrorOnly = PillarId.All.Any(pid => updatedPillars.ContainsKey(pid) && !IsPillarGenuineComplete(updatedPillars, expCounts, pid));
+            var updatedIsComplete = (allTargetComplete && !hasErrorOnly) || (existingRun.IsComplete && !hasErrorOnly);
+            var updatedOfficial = existingRun.SuiteProfile == SuiteProfileKind.OfficialFull && allOfficialComplete;
+
+            var updatedRun = new BenchmarkRunResult
+            {
+                RecordId = existingRun.RecordId,
+                RunId = existingRun.RunId,
+                ToolVersion = BenchmarkDefaults.ToolVersion,
+                SuiteId = existingRun.SuiteId,
+                SuiteManifestSha256 = suite.ManifestSha256,
+                SuiteProfile = existingRun.SuiteProfile,
+                IsComplete = updatedIsComplete,
+                IsOfficialComparable = updatedOfficial,
+                StartedAt = existingRun.StartedAt,
+                CompletedAt = updatedIsComplete && !existingRun.IsComplete ? DateTimeOffset.UtcNow : existingRun.CompletedAt,
+                ModelId = existingRun.ModelId,
+                ModelIdentity = existingRun.ModelIdentity,
+                ServerMetadata = existingRun.ServerMetadata,
+                Seed = existingRun.Seed,
+                OptionsSnapshot = resolvedSnapOpts,
+                Pillars = updatedPillars,
+                CompositeArithmeticBps = compositeArith,
+                CompositeHarmonicBps = compositeHarm,
+                CompositeWilsonLowerBps = cWilsonLo,
+                CompositeWilsonUpperBps = cWilsonHi,
+                RulerDiagnostics = existingRun.RulerDiagnostics,
+                CodeDiagnostics = existingRun.CodeDiagnostics,
+                BfclDiagnostics = existingRun.BfclDiagnostics,
+                OneShotDiagnostics = existingRun.OneShotDiagnostics,
+                BidiPerturbDiagnostics = existingRun.BidiPerturbDiagnostics,
+                AgenticDiagnostics = mergedDiag,
+                AllItemsSorted = sortedItems,
+                RunDirectory = runDir,
+                RunNotes = notes,
+                ServerCrashCount = existingRun.ServerCrashCount,
+                ServerCrashRetriesUsed = existingRun.ServerCrashRetriesUsed,
+                RequeriedTaskCount = sortedItems.Count(i => i.RequeryCount > 0),
+                TotalRequeryCount = sortedItems.Sum(i => i.RequeryCount),
+                RequeryAuditLog = mergedAuditLog,
+                EffectiveReasoningLevel = existingRun.EffectiveReasoningLevel
+            };
+
+            ReasoningAnalyticsCalculator.EnrichAndSummarize(updatedRun);
+            ReportWriter.WriteRunArtifacts(updatedRun, runDir);
+            updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
+        }
+        else
+        {
+            var mergedItemsById = existingRecord.Items
+                .Where(i => string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(i => i.ItemId, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in trackedNewItems)
+            {
+                mergedItemsById[item.ItemId] = new ArchivedItemScore
+                {
+                    ItemId = item.ItemId,
+                    PillarId = item.PillarId,
+                    Category = item.Category,
+                    SubCategory = item.SubCategory,
+                    Tier = item.Tier,
+                    ScoreBps = item.ScoreBps,
+                    Passed = item.Passed,
+                    Status = item.Status,
+                    DurationMs = item.DurationMs,
+                    PromptTokens = item.PromptTokens,
+                    CompletionTokens = item.CompletionTokens,
+                    ThinkingChars = item.ThinkingChars,
+                    EstimatedThinkingTokens = item.EstimatedThinkingTokens,
+                    EstimatedAnswerTokens = item.EstimatedAnswerTokens,
+                    ThinkingLoopDetected = item.ThinkingLoopDetected,
+                    TruncatedInThinking = item.TruncatedInThinking,
+                    GenTokPerSec = item.GenTokPerSec,
+                    PrefillTokPerSec = item.PrefillTokPerSec,
+                    RequeryCount = item.RequeryCount,
+                    RequeryNote = item.RequeryNote
+                };
+            }
+
+            var mergedAgItems = mergedItemsById.Values
+                .OrderBy(i => taskOrder.GetValueOrDefault(i.ItemId, int.MaxValue))
+                .ThenBy(i => i.ItemId, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var pillarScoreBps = ScoringKernel.ScoreAgenticPillar(mergedOutcomes);
+            var passedCount = mergedAgItems.Count(i => i.Passed);
+            var (wLo, wHi) = FixedPointStats.Wilson95Bps(passedCount, mergedAgItems.Count);
+            var snapshots = new Dictionary<string, PillarScoreSnapshot>(existingRecord.PillarScores, StringComparer.OrdinalIgnoreCase)
+            {
+                [PillarId.AgenticHarness] = new PillarScoreSnapshot
+                {
+                    PillarId = PillarId.AgenticHarness,
+                    DisplayName = PillarId.DisplayName(PillarId.AgenticHarness),
+                    ScoreBps = pillarScoreBps,
+                    WilsonLowerBps = wLo,
+                    WilsonUpperBps = wHi,
+                    ExecutedItems = mergedAgItems.Count,
+                    PassedItems = passedCount,
+                    SkippedItems = 0,
+                    TotalItems = mergedAgItems.Count,
+                    DurationMs = mergedAgItems.Sum(i => i.DurationMs)
+                }
+            };
+            var compositeInputs = (existingRecord.SuiteProfile == SuiteProfileKind.OfficialFull || PillarId.All.All(snapshots.ContainsKey))
+                ? PillarId.All.Select(pid => snapshots.TryGetValue(pid, out var p) ? p.ScoreBps : 0L).ToList()
+                : PillarId.All.Where(snapshots.ContainsKey).Select(pid => snapshots[pid].ScoreBps).ToList();
+
+            var allItems = existingRecord.Items
+                .Where(i => !string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            allItems.AddRange(mergedAgItems);
+            var exec = allItems.Where(i => !i.SkippedDueToContextLimit).ToList();
+            var (cWLo, cWHi) = FixedPointStats.Wilson95Bps(exec.Count(i => i.Passed), exec.Count);
+
+            var rebuilt = AgenticHarnessEvaluator.BuildSummaryAndDiagnostics(
+                trackedNewItems,
+                mergedOutcomes,
+                mergedDetails,
+                mergedAgItems.ToDictionary(i => i.ItemId, i => i.ScoreBps, StringComparer.OrdinalIgnoreCase),
+                mergedArtifacts,
+                mergedAgItems.Sum(i => i.DurationMs));
+            var mergedDiag = (rebuilt.Diagnostics with { ManualReviews = mergedReviews }).WithRecalculatedScores();
+
+            var expCounts = ComputeExpectedCounts(suite, augOptions);
+            var allGenComp = PillarId.All.All(pid => IsSnapshotGenuineComplete(snapshots, allItems, expCounts, pid));
+            var hasErrOnly = PillarId.All.Any(pid => snapshots.ContainsKey(pid) && !IsSnapshotGenuineComplete(snapshots, allItems, expCounts, pid));
+            var updatedIsComplete = allGenComp || (existingRecord.IsComplete && !hasErrOnly);
+            var updatedOfficial = existingRecord.SuiteProfile == SuiteProfileKind.OfficialFull && allGenComp;
+
+            updatedRecord = existingRecord with
+            {
+                SuiteManifestSha256 = suite.ManifestSha256,
+                RunDirectory = runDir,
+                IsComplete = updatedIsComplete,
+                IsOfficialComparable = updatedOfficial,
+                CompletedAt = updatedIsComplete && !existingRecord.IsComplete ? DateTimeOffset.UtcNow : existingRecord.CompletedAt,
+                CompositeArithmeticBps = ScoringKernel.ArithmeticCompositeBps(compositeInputs),
+                CompositeHarmonicBps = ScoringKernel.HarmonicCompositeBps(compositeInputs),
+                CompositeWilsonLowerBps = cWLo,
+                CompositeWilsonUpperBps = cWHi,
+                PillarScores = snapshots,
+                AgenticDiagnostics = mergedDiag,
+                RequeriedTaskCount = allItems.Count(i => i.RequeryCount > 0),
+                TotalRequeryCount = allItems.Sum(i => i.RequeryCount),
+                RequeryAuditLog = mergedAuditLog,
+                Items = allItems
+            };
+        }
+
+        ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
+        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+            ? ArchiveStore.LoadAll(paths)
+            : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
+        ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
+        return updatedRecord;
+    }
+
     internal static bool TryLoadRunResult(string? runDirectory, out BenchmarkRunResult? runResult)
     {
         runResult = null;
@@ -1923,6 +2782,7 @@ public static class BenchmarkRunner
         RulerDiagnosticsSummary? newRulerDiag,
         BfclDiagnosticsSummary? newBfclDiag,
         BidiPerturbDiagnosticsSummary? newBidiDiag,
+        AgenticDiagnosticsSummary? newAgenticDiag,
         ServerRuntimeInfo? evalRuntime,
         IReadOnlyDictionary<string, int> expectedCounts,
         string manifestSha,
@@ -2075,6 +2935,7 @@ public static class BenchmarkRunner
             BfclDiagnostics = newBfclDiag ?? existing.BfclDiagnostics,
             OneShotDiagnostics = existing.OneShotDiagnostics,
             BidiPerturbDiagnostics = newBidiDiag ?? existing.BidiPerturbDiagnostics,
+            AgenticDiagnostics = newAgenticDiag ?? existing.AgenticDiagnostics,
             ReasoningAnalytics = analytics,
             MeanPrefillTokPerSec = ppsVals.Count > 0 ? Math.Round(ppsVals.Average(), 2) : null,
             MeanGenTokPerSec = gpsVals.Count > 0 ? Math.Round(gpsVals.Average(), 2) : null,
@@ -2565,6 +3426,7 @@ public static class BenchmarkRunner
             BfclDiagnostics = baseRun.BfclDiagnostics,
             OneShotDiagnostics = oneShotDiag,
             BidiPerturbDiagnostics = baseRun.BidiPerturbDiagnostics,
+            AgenticDiagnostics = baseRun.AgenticDiagnostics,
             AllItemsSorted = sortedItems,
             RunDirectory = !string.IsNullOrWhiteSpace(runDirectory) ? runDirectory : baseRun.RunDirectory,
             RunNotes = baseRun.RunNotes.ToList(),
@@ -2633,7 +3495,8 @@ public static class BenchmarkRunner
         bool SkippedDueToContextLimit,
         long ScoreBps,
         int RequeryCount,
-        string? RequeryNote);
+        string? RequeryNote,
+        string SubCategory);
 
     private static Dictionary<string, PriorItemSnapshot> SnapshotPriorPillarItems(
         BenchmarkRunResult? runOnDisk,
@@ -2644,14 +3507,14 @@ public static class BenchmarkRunner
 
         foreach (var it in existingRecord.Items.Where(i => string.Equals(i.PillarId, pillarId, StringComparison.OrdinalIgnoreCase)))
         {
-            map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote);
+            map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote, it.SubCategory);
         }
 
         if (runOnDisk is not null && runOnDisk.Pillars.TryGetValue(pillarId, out var pillar))
         {
             foreach (var it in pillar.Items)
             {
-                map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote);
+                map[it.ItemId] = new PriorItemSnapshot(it.Status, it.SkippedDueToContextLimit, it.ScoreBps, it.RequeryCount, it.RequeryNote, it.SubCategory);
             }
         }
 
@@ -2707,6 +3570,15 @@ public static class BenchmarkRunner
     {
         auditEntry = null;
         if (!priorItems.TryGetValue(newItem.ItemId, out var prior))
+        {
+            return newItem;
+        }
+
+        // If the underlying task specification changed (e.g., retired OS-05 skategame_cpp20 -> browser_os),
+        // treat the replacement as a fresh first-time evaluation rather than a counted retry.
+        if (!string.IsNullOrWhiteSpace(prior.SubCategory)
+            && !string.IsNullOrWhiteSpace(newItem.SubCategory)
+            && !string.Equals(prior.SubCategory, newItem.SubCategory, StringComparison.OrdinalIgnoreCase))
         {
             return newItem;
         }
@@ -2770,6 +3642,8 @@ public static class BenchmarkRunner
                 return [PillarId.OneShotRepo];
             case SuiteProfileKind.BidiPerturbOnly:
                 return [PillarId.BidiPerturb];
+            case SuiteProfileKind.AgenticHarnessOnly:
+                return [PillarId.AgenticHarness];
             default:
                 var set = new HashSet<string>(options.EnabledPillars ?? PillarId.ExecutionOrder, StringComparer.OrdinalIgnoreCase);
                 return PillarId.ExecutionOrder.Where(p => set.Contains(p)).ToList();
@@ -2791,7 +3665,8 @@ public static class BenchmarkRunner
             [PillarId.RulerCtx] = rulerCount,
             [PillarId.BfclTools] = isQuick ? suite.BfclTools.Scenarios.Count(s => s.QuickSubset) : suite.BfclTools.Scenarios.Count,
             [PillarId.OneShotRepo] = isQuick ? suite.OneShotRepo.Tasks.Count(t => t.QuickSubset) : suite.OneShotRepo.Tasks.Count,
-            [PillarId.BidiPerturb] = isQuick ? suite.BidiPerturb.Quartets.Count(q => q.QuickSubset) : suite.BidiPerturb.Quartets.Count
+            [PillarId.BidiPerturb] = isQuick ? suite.BidiPerturb.Quartets.Count(q => q.QuickSubset) : suite.BidiPerturb.Quartets.Count,
+            [PillarId.AgenticHarness] = isQuick ? suite.AgenticHarness.Tasks.Count(t => t.QuickSubset) : suite.AgenticHarness.Tasks.Count
         };
     }
 

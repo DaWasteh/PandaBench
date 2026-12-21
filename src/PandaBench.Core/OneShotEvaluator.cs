@@ -47,12 +47,6 @@ public static partial class OneShotEvaluator
         "p5.js", "p5.min.js", "d3.v", "d3.min.js", "chart.js", "gsap"
     ];
 
-    private static readonly string[] ForbiddenCppHeaders =
-    [
-        "raylib.h", "SDL.h", "SDL2/", "GLFW/", "glfw3.h", "GL/glew.h", "glad/glad.h",
-        "glm/", "btBullet", "box2d/", "PxPhysicsAPI.h", "AL/al.h", "stb_image.h", "imgui.h"
-    ];
-
     private static readonly JsonSerializerOptions ArtifactJsonOptions = new()
     {
         WriteIndented = true,
@@ -379,7 +373,9 @@ public static partial class OneShotEvaluator
             "OS-02" => await EvaluateOs02RubeGoldbergAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
             "OS-03" => await EvaluateOs03PandaKeynoteAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
             "OS-04" => await EvaluateOs04AsteroidsAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
-            "OS-05" => await EvaluateOs05SkategameCppAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
+            "OS-05" => string.Equals(task.ArtifactType, "cpp20_win32", StringComparison.OrdinalIgnoreCase)
+                ? await EvaluateOs05SkategameCppAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false)
+                : await EvaluateOs05BrowserOsAsync(task, ReadContentIfFilePath(artifactContentOrDirectory), toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
             "OS-06" => await EvaluateOs06PandaLightAsync(task, artifactContentOrDirectory, toolchain, artifactSaveDirectory, ct).ConfigureAwait(false),
             _ => throw new InvalidDataException($"Unsupported OneShot task ID '{task.Id}'.")
         };
@@ -1322,6 +1318,291 @@ public static partial class OneShotEvaluator
         return eval;
     }
 
+    private static async Task<OneShotTaskEvaluation> EvaluateOs05BrowserOsAsync(
+        OneShotTaskSpec task,
+        string html,
+        ToolchainInventory toolchain,
+        string? artifactSaveDirectory,
+        CancellationToken ct)
+    {
+        var trimmed = html.Trim();
+        var hasHtmlBounds = TrySliceHtmlDocument(trimmed, out _);
+        var hasTodo = TodoStubRegex().IsMatch(trimmed);
+        var hasAlert = ContainsNativeBrowserDialogCall(trimmed);
+        var hasForbiddenFw = ContainsForbiddenFramework(trimmed);
+        var badExternalUrls = FindDisallowedExternalUrls(trimmed, allowGoogleFonts: false);
+
+        var hasCssVars = CssVariableRegex().IsMatch(trimmed);
+        var hasFlexOrGrid = Regex.IsMatch(trimmed, @"display\s*:\s*(?:flex|grid)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var hasWindowManagerCode = Regex.IsMatch(trimmed, @"zIndex|z-index", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"mousedown|pointerdown|drag", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"minimiz|maximiz|restore|close", RegexOptions.IgnoreCase);
+        var hasVfsCode = Regex.IsMatch(trimmed, @"vfs|filesystem|fileSystem|files|folders|directories|mkdir|touch", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"/home|/docs|/documents|/notes|/desktop|/system|children|content", RegexOptions.IgnoreCase);
+        var hasExplorerCode = Regex.IsMatch(trimmed, @"explorer|files|file\s*manager|datei|folder", RegexOptions.IgnoreCase);
+        var hasTerminalCode = Regex.IsMatch(trimmed, @"terminal|shell|console|cmd", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"\bhelp\b", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"\bls\b|\bdir\b", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(trimmed, @"\bcat\b|\becho\b|\bclear\b", RegexOptions.IgnoreCase);
+        var hasEditorCode = Regex.IsMatch(trimmed, @"editor|notepad|notes|textarea|save", RegexOptions.IgnoreCase);
+        var hasSettingsCode = Regex.IsMatch(trimmed, @"settings|preferences|einstellungen|wallpaper|theme|accent", RegexOptions.IgnoreCase);
+
+        var browserOk = false;
+        var hasStyledDesktop = false;
+        var noOverflow = false;
+        var launcherCount = 0;
+        var hasClockOrTray = false;
+        var openedWindowCount = 0;
+        var hasWindowControlsDom = false;
+        var terminalInteractive = false;
+        var runtimeErrors = new List<string>();
+        var unexpectedNetwork = new List<string>();
+        byte[]? previewPng = null;
+
+        if (hasHtmlBounds && !string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath))
+        {
+            try
+            {
+                await RunSingleHtmlInTempHttpBrowserAsync(trimmed, toolchain.EdgeOrChromePath, async (session, url) =>
+                {
+                    await session.AddInitScriptAsync(
+                        "window.__dialogCalled = false; window.alert = () => { window.__dialogCalled = true; }; window.prompt = () => { window.__dialogCalled = true; return null; }; window.confirm = () => { window.__dialogCalled = true; return false; };",
+                        ct).ConfigureAwait(false);
+                    await session.NavigateAsync(url, ct: ct).ConfigureAwait(false);
+                    await Task.Delay(1_350, ct).ConfigureAwait(false);
+
+                    // Dismiss optional boot/welcome button if present.
+                    await session.EvaluateJsonAsync(@"(() => {
+                        const bootBtn = [...document.querySelectorAll('button, [role=""button""]')].find(b => {
+                            const r = b.getBoundingClientRect();
+                            if (r.width === 0 || r.height === 0) return false;
+                            return /enter\s*desktop|unlock|boot|login|start\s*os|sign\s*in/i.test((b.textContent || '').trim());
+                        });
+                        if (bootBtn) bootBtn.click();
+                    })()", ct).ConfigureAwait(false);
+                    await Task.Delay(350, ct).ConfigureAwait(false);
+
+                    var desktopProbe = await session.EvaluateJsonAsync(@"(() => {
+                        const vw = window.innerWidth, vh = window.innerHeight;
+                        const noOverflow = document.documentElement.scrollWidth <= vw + 8;
+                        const bodyStyle = getComputedStyle(document.body);
+                        const bgImg = bodyStyle.backgroundImage || '';
+                        const bgCol = bodyStyle.backgroundColor || '';
+                        const hasCanvasOrSvg = document.querySelectorAll('canvas, svg').length > 0;
+                        const styledBg = hasCanvasOrSvg || (bgImg && bgImg !== 'none') || (bgCol !== '' && bgCol !== 'rgba(0, 0, 0, 0)' && bgCol !== 'rgb(255, 255, 255)');
+                        const bodyText = document.body ? (document.body.innerText || '') : '';
+                        const hasClock = /\b\d{1,2}:\d{2}\b/.test(bodyText) || Boolean(document.querySelector('[id*=""clock"" i], [class*=""clock"" i], [id*=""time"" i], [class*=""time"" i], time'));
+
+                        const clickableCandidates = [...document.querySelectorAll('button, [role=""button""], [data-app], [data-window], .desktop-icon, .app-icon, .dock-item, .taskbar-item, .icon, [ondblclick], [onclick]')]
+                            .filter(el => {
+                                const r = el.getBoundingClientRect();
+                                return r.width >= 16 && r.height >= 16 && getComputedStyle(el).visibility !== 'hidden';
+                            });
+
+                        // Also try opening a Start/Launcher menu if fewer than 4 visible desktop icons.
+                        if (clickableCandidates.length < 4) {
+                            const startBtn = clickableCandidates.find(el => /start|apps|launcher|menu|os/i.test((el.textContent || el.className || el.id || el.getAttribute('aria-label') || '')));
+                            if (startBtn) startBtn.click();
+                        }
+
+                        const launchers = [...document.querySelectorAll('button, [role=""button""], [data-app], [data-window], .desktop-icon, .app-icon, .dock-item, .launcher-item, .start-item, .icon')]
+                            .filter(el => {
+                                const r = el.getBoundingClientRect();
+                                return r.width >= 16 && r.height >= 16 && getComputedStyle(el).visibility !== 'hidden';
+                            });
+
+                        return {
+                            noOverflow,
+                            styledBg,
+                            hasClock,
+                            launcherCount: launchers.length,
+                            textLen: bodyText.trim().length
+                        };
+                    })()", ct).ConfigureAwait(false);
+
+                    noOverflow = desktopProbe.TryGetProperty("noOverflow", out var noEl) && noEl.GetBoolean();
+                    hasStyledDesktop = desktopProbe.TryGetProperty("styledBg", out var sbEl) && sbEl.GetBoolean();
+                    hasClockOrTray = desktopProbe.TryGetProperty("hasClock", out var ckEl) && ckEl.GetBoolean();
+                    launcherCount = desktopProbe.TryGetProperty("launcherCount", out var lcEl) ? lcEl.GetInt32() : 0;
+
+                    // Open up to 3 apps (preferring Terminal, File Explorer, Settings/Editor) via click & conditional dblclick.
+                    await session.EvaluateJsonAsync(@"(() => {
+                        const winSelector = '.window, .win, .os-window, .app-window, [data-window-id], [data-win-id], [role=""dialog""], [class*=""window"" i]';
+                        const isFloatingWin = el => {
+                            const id = String(el.id || '');
+                            const cls = String(el.className || '');
+                            if (/^(windows?Layer|winLayer|desktop|dock|taskbar|topbar|launcher|startMenu|paletteOverlay|toasts)$/i.test(id)) return false;
+                            if (/\b(layer|taskbar|topbar|dock|desktop-icons)\b/i.test(cls)) return false;
+                            return true;
+                        };
+                        const countWins = () => [...document.querySelectorAll(winSelector)].filter(isFloatingWin).length;
+
+                        const appKeywords = [/terminal|shell|console|cmd/i, /file|explorer|finder|datei/i, /note|editor|text|settings|paint|calc|monitor/i];
+                        const allTargets = [...document.querySelectorAll('[data-app], [data-window], .desktop-icon, .dicon, .app-icon, .dock-item, .dock-btn, .launcher-item, .start-item, .app-tile, .tb-pin, button, [role=""button""]')]
+                            .filter(el => {
+                                const r = el.getBoundingClientRect();
+                                return r.width >= 16 && r.height >= 16 && getComputedStyle(el).visibility !== 'hidden';
+                            });
+
+                        const sig = el => [el.getAttribute('data-app'), el.getAttribute('data-window'), el.textContent, el.getAttribute('title'), el.getAttribute('aria-label'), el.id, el.className].filter(Boolean).join(' ');
+                        const clicked = new Set();
+
+                        for (const rx of appKeywords) {
+                            const match = allTargets.find(el => !clicked.has(el) && rx.test(sig(el)) && !/close|minim|maxim|shutdown|power|reset/i.test(sig(el)));
+                            if (match) {
+                                clicked.add(match);
+                                const before = countWins();
+                                match.click();
+                                if (countWins() <= before) {
+                                    match.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+                                }
+                            }
+                        }
+
+                        if (clicked.size < 2) {
+                            for (const el of allTargets) {
+                                if (clicked.size >= 3) break;
+                                if (clicked.has(el) || /close|minim|maxim|shutdown|power|reset/i.test(sig(el))) continue;
+                                clicked.add(el);
+                                const before = countWins();
+                                el.click();
+                                if (countWins() <= before) {
+                                    el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+                                }
+                            }
+                        }
+
+                        return { clicked: clicked.size };
+                    })()", ct).ConfigureAwait(false);
+
+                    // Wait for window open animations/transitions (e.g. requestAnimationFrame .pre removal or CSS @keyframes) to settle.
+                    await Task.Delay(450, ct).ConfigureAwait(false);
+
+                    var wmProbe = await session.EvaluateJsonAsync(@"(() => {
+                        const winSelector = '.window, .win, .os-window, .app-window, [data-window-id], [data-win-id], [role=""dialog""], [class*=""window"" i]';
+                        const visibleWindows = [...document.querySelectorAll(winSelector)]
+                            .filter(el => {
+                                const id = String(el.id || '');
+                                const cls = String(el.className || '');
+                                if (/^(windows?Layer|winLayer|desktop|dock|taskbar|topbar|launcher|startMenu|paletteOverlay|toasts)$/i.test(id)) return false;
+                                if (/\b(layer|taskbar|topbar|dock|desktop-icons)\b/i.test(cls)) return false;
+                                const st = getComputedStyle(el);
+                                const r = el.getBoundingClientRect();
+                                const opacity = parseFloat(st.opacity || '1');
+                                return st.display !== 'none' && st.visibility !== 'hidden' && opacity > 0.1
+                                    && r.width >= 160 && r.height >= 110
+                                    && r.width <= window.innerWidth + 4;
+                            });
+
+                        const winControls = document.querySelectorAll('[class*=""titlebar"" i], [class*=""title-bar"" i], [class*=""win-head"" i], [class*=""window-header"" i], [class*=""win-ctrl"" i], .win-controls, .wbtn-ctl, .tb, .tb-btns, .tb-btn, [data-act=""close""], [data-act=""min""], [data-act=""max""], [aria-label*=""close"" i], [title*=""close"" i], [title*=""minimize"" i]').length;
+
+                        // Try interacting with terminal input if open.
+                        let termWorked = false;
+                        const termInput = [...document.querySelectorAll('input[type=""text""], input:not([type]), textarea')]
+                            .find(inp => {
+                                const r = inp.getBoundingClientRect();
+                                if (r.width < 40 || r.height < 12) return false;
+                                const ctx = (inp.placeholder || '') + ' ' + (inp.className || '') + ' ' + (inp.id || '') + ' ' + ((inp.closest('.window, .win, [class*=""window"" i], section, div') || {}).className || '');
+                                return /term|cmd|shell|command|prompt|cli/i.test(ctx) || inp.tagName === 'INPUT';
+                            });
+                        if (termInput) {
+                            termInput.focus();
+                            termInput.value = 'help';
+                            termInput.dispatchEvent(new Event('input', { bubbles: true }));
+                            termInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                            termInput.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+                            const form = termInput.closest('form');
+                            if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                            termWorked = true;
+                        }
+
+                        return {
+                            visibleWindowCount: visibleWindows.length,
+                            winControls,
+                            termWorked,
+                            dialogCalled: Boolean(window.__dialogCalled)
+                        };
+                    })()", ct).ConfigureAwait(false);
+
+                    await Task.Delay(300, ct).ConfigureAwait(false);
+
+                    openedWindowCount = wmProbe.TryGetProperty("visibleWindowCount", out var vwEl) ? vwEl.GetInt32() : 0;
+                    hasWindowControlsDom = wmProbe.TryGetProperty("winControls", out var wcEl) && wcEl.GetInt32() > 0;
+                    terminalInteractive = wmProbe.TryGetProperty("termWorked", out var twEl) && twEl.GetBoolean();
+                    if (wmProbe.TryGetProperty("dialogCalled", out var dcEl) && dcEl.GetBoolean())
+                    {
+                        hasAlert = true;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
+                    {
+                        previewPng = await session.TryCaptureScreenshotPngAsync(ct).ConfigureAwait(false);
+                    }
+
+                    runtimeErrors.AddRange(session.UncaughtExceptions);
+                    runtimeErrors.AddRange(session.ConsoleErrors);
+                    unexpectedNetwork.AddRange(FilterUnexpectedRuntimeRequests(session.ObservedRequests, allowGoogleFonts: false));
+                    browserOk = true;
+                }, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                runtimeErrors.Add($"Headless browser verification error: {ex.Message}");
+            }
+        }
+
+        var negViolated = hasForbiddenFw || hasAlert || hasTodo || badExternalUrls.Count > 0 || unexpectedNetwork.Count > 0;
+        var compiled = hasHtmlBounds && (browserOk || string.IsNullOrWhiteSpace(toolchain.EdgeOrChromePath));
+
+        var desktopScore = ScoreFraction(
+            10_000L,
+            (hasStyledDesktop ? 1 : 0)
+            + (noOverflow && (hasCssVars || hasFlexOrGrid) ? 1 : 0)
+            + (hasClockOrTray ? 1 : 0)
+            + (launcherCount >= 4 ? 1 : 0),
+            4);
+
+        var wmScore = ScoreFraction(
+            10_000L,
+            (hasWindowManagerCode ? 1 : 0)
+            + (openedWindowCount >= 2 ? 2 : (openedWindowCount == 1 ? 1 : 0))
+            + (hasWindowControlsDom ? 1 : 0),
+            4);
+
+        var appsScore = ScoreFraction(
+            10_000L,
+            (hasVfsCode ? 1 : 0)
+            + (hasExplorerCode ? 1 : 0)
+            + (hasTerminalCode ? 1 : 0)
+            + (hasEditorCode ? 1 : 0)
+            + (hasSettingsCode ? 1 : 0)
+            + (terminalInteractive || launcherCount >= 5 ? 1 : 0),
+            6);
+
+        var checks = new List<OneShotCheckResult>
+        {
+            MakeCheck(task, "standalone_offline_os_html",
+                hasHtmlBounds && !hasForbiddenFw && !hasAlert && !hasTodo && badExternalUrls.Count == 0 && unexpectedNetwork.Count == 0 ? 10_000L : 0L,
+                $"htmlBounds={hasHtmlBounds}, forbiddenFw={hasForbiddenFw}, alertOrPrompt={hasAlert}, todo={hasTodo}, badUrls={badExternalUrls.Count + unexpectedNetwork.Count}"),
+            MakeCheck(task, "desktop_shell_launcher_and_clock",
+                desktopScore,
+                $"styledDesktop={hasStyledDesktop}, noOverflow={noOverflow}, clock={hasClockOrTray}, launchers={launcherCount}"),
+            MakeCheck(task, "multi_window_manager_lifecycle",
+                wmScore,
+                $"wmLogic={hasWindowManagerCode}, openWindows={openedWindowCount}, winControlsDom={hasWindowControlsDom}"),
+            MakeCheck(task, "shared_vfs_and_core_apps",
+                appsScore,
+                $"vfs={hasVfsCode}, explorer={hasExplorerCode}, terminal={hasTerminalCode}(liveInput={terminalInteractive}), editor={hasEditorCode}, settings={hasSettingsCode}"),
+            MakeCheck(task, "browser_runtime_cleanliness",
+                browserOk && runtimeErrors.Count == 0 ? 10_000L : 0L,
+                $"browserOk={browserOk}, runtimeErrors={runtimeErrors.Count}")
+        };
+
+        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, runtimeErrors);
+        PersistSingleHtmlArtifact(artifactSaveDirectory, task, trimmed, previewPng, eval.CheckBreakdown);
+        return eval;
+    }
+
     private static async Task<OneShotTaskEvaluation> EvaluateOs05SkategameCppAsync(
         OneShotTaskSpec task,
         string cppSource,
@@ -1329,126 +1610,16 @@ public static partial class OneShotEvaluator
         string? artifactSaveDirectory,
         CancellationToken ct)
     {
-        var hasForbiddenHeader = ForbiddenCppHeaders.Any(h => cppSource.Contains(h, StringComparison.OrdinalIgnoreCase));
-        var hasTodo = TodoStubRegex().IsMatch(cppSource);
-        var codeNoComments = Regex.Replace(cppSource, @"//[^\r\n]*|/\*[\s\S]*?\*/", " ");
-        var has3dMath = codeNoComments.Contains("Vec3", StringComparison.Ordinal)
-            && codeNoComments.Contains("Mat4", StringComparison.Ordinal)
-            && codeNoComments.Contains("Quat", StringComparison.OrdinalIgnoreCase);
-        var hasFixedPhysics = Regex.IsMatch(codeNoComments, @"120|240|fixed", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"ollie", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"quarter|ramp", RegexOptions.IgnoreCase);
-        var hasRagdollGore = Regex.IsMatch(codeNoComments, @"ragdoll", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"blood|decal", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"sever|fracture|joint", RegexOptions.IgnoreCase);
-        var hasWorldAudio = Regex.IsMatch(codeNoComments, @"waveOut|PlaySound|PCM", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"rail|pigeon|taxi|truck|pedestrian", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"font", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"glClear|glBegin|SwapBuffers|wglCreateContext", RegexOptions.IgnoreCase);
-        var hasControlsScoringReplay = Regex.IsMatch(codeNoComments, @"replay", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"camera", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(codeNoComments, @"combo", RegexOptions.IgnoreCase);
-
-        var compiled = false;
-        var smokeAlive = false;
-        var compileLog = string.Empty;
-
-        if (!hasForbiddenHeader
-            && !string.IsNullOrWhiteSpace(cppSource)
-            && (!string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath) || !string.IsNullOrWhiteSpace(toolchain.ClExePath)))
-        {
-            var tempDir = Path.Combine(Path.GetTempPath(), "pandabench-oneshot-cpp-" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(tempDir);
-            try
-            {
-                var cppPath = Path.Combine(tempDir, "skategame.cpp");
-                var exeName = "skategame.exe";
-                var exePath = Path.Combine(tempDir, exeName);
-                await File.WriteAllTextAsync(cppPath, cppSource, Utf8NoBom, ct).ConfigureAwait(false);
-
-                var compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: false, ct).ConfigureAwait(false);
-                if (compileOutcome.ExitCode != 0
-                    && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("WinMain", StringComparison.OrdinalIgnoreCase)
-                    && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("main", StringComparison.OrdinalIgnoreCase))
-                {
-                    compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: true, ct).ConfigureAwait(false);
-                }
-
-                compileLog = $"{compileOutcome.Stdout}\n{compileOutcome.Stderr}".Trim();
-                compiled = !compileOutcome.TimedOut && compileOutcome.ExitCode == 0 && File.Exists(exePath);
-
-                if (compiled)
-                {
-                    if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
-                    {
-                        Directory.CreateDirectory(artifactSaveDirectory);
-                        File.Copy(exePath, Path.Combine(artifactSaveDirectory, exeName), overwrite: true);
-                    }
-
-                    // 1.2s sandboxed exe launch health check (non-crashing Win32/OpenGL startup).
-                    using var proc = Process.Start(new ProcessStartInfo
-                    {
-                        FileName = exePath,
-                        WorkingDirectory = tempDir,
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true
-                    });
-
-                    if (proc is not null)
-                    {
-                        try
-                        {
-                            await Task.Delay(1_200, ct).ConfigureAwait(false);
-                            smokeAlive = !proc.HasExited || proc.ExitCode == 0;
-                        }
-                        finally
-                        {
-                            CodeHybridEvaluator.KillProcessTreeBestEffort(proc);
-                            try { proc.WaitForExit(1500); } catch { /* ignore */ }
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                CodeHybridEvaluator.DeleteDirectoryBestEffort(tempDir);
-            }
-        }
-
-        var negViolated = hasForbiddenHeader || hasTodo;
-        var checks = new List<OneShotCheckResult>
-        {
-            MakeCheck(task, "single_cpp20_native_compilation",
-                compiled ? 10_000L : 0L,
-                compiled ? "MSVC cl.exe /std:c++20 compiled cleanly" : $"Compilation failed: {EvaluatorChatSupport.Truncate(compileLog, 400)}"),
-            MakeCheck(task, "scratch_math_and_fixed_physics",
-                ScoreFraction(10_000L, (has3dMath ? 1 : 0) + (hasFixedPhysics ? 1 : 0), 2),
-                $"math3d={has3dMath}, fixedPhysics={hasFixedPhysics}"),
-            MakeCheck(task, "articulated_ragdoll_and_gore_system",
-                hasRagdollGore ? 10_000L : 0L,
-                $"ragdollGore={hasRagdollGore}"),
-            MakeCheck(task, "nyc_waterfront_world_and_audio",
-                hasWorldAudio ? 10_000L : 0L,
-                $"worldAndPcmAudio={hasWorldAudio}"),
-            MakeCheck(task, "controls_scoring_camera_replay",
-                hasControlsScoringReplay && smokeAlive ? 10_000L : (smokeAlive ? 5_000L : 0L),
-                $"controlsScoringReplay={hasControlsScoringReplay}, smokeAlive1200ms={smokeAlive}")
-        };
-
-        var eval = FinalizeEvaluation(task, compiled, negViolated, checks, string.IsNullOrWhiteSpace(compileLog) ? [] : [compileLog]);
+        var verify = await SkateGameCppVerifier.VerifyAsync(
+            cppSource, task.RubricChecks, toolchain, artifactSaveDirectory, ct).ConfigureAwait(false);
+        var eval = FinalizeEvaluation(
+            task,
+            verify.Compiled,
+            verify.NegativeConstraintViolated,
+            verify.Checks.ToList(),
+            string.IsNullOrWhiteSpace(verify.CompileLog) ? [] : [verify.CompileLog]);
         if (!string.IsNullOrWhiteSpace(artifactSaveDirectory))
         {
-            Directory.CreateDirectory(artifactSaveDirectory);
-            if (!string.IsNullOrWhiteSpace(cppSource))
-            {
-                File.WriteAllText(Path.Combine(artifactSaveDirectory, "skategame.cpp"), cppSource, Utf8NoBom);
-            }
-            File.WriteAllText(Path.Combine(artifactSaveDirectory, "compile_log.txt"), compileLog ?? string.Empty, Utf8NoBom);
-            File.WriteAllText(Path.Combine(artifactSaveDirectory, "compile_and_run.bat"),
-                "@echo off\r\ncd /d \"%~dp0\"\r\nif not exist skategame.exe (\r\n  cl /nologo /std:c++20 /O2 /EHsc skategame.cpp opengl32.lib gdi32.lib user32.lib winmm.lib /Fe:skategame.exe || pause && exit /b 1\r\n)\r\nstart \"\" \"%~dp0skategame.exe\"\r\n",
-                Utf8NoBom);
             PersistAuxiliaryTaskFiles(artifactSaveDirectory, task, eval.CheckBreakdown);
         }
         return eval;
@@ -1746,83 +1917,11 @@ public static partial class OneShotEvaluator
         }
     }
 
-    private static async Task<CodeHybridEvaluator.ProcessRunOutcome> CompileWin32CppAsync(
-        ToolchainInventory toolchain,
-        string tempDir,
-        string sourceFile,
-        string exeFile,
-        bool isWindowsSubsystem,
-        CancellationToken ct)
-    {
-        var linkerTail = isWindowsSubsystem ? " /link /SUBSYSTEM:WINDOWS" : string.Empty;
-        var libs = "opengl32.lib gdi32.lib user32.lib winmm.lib";
-        if (!string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath))
-        {
-            var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["VSCMD_START_DIR"] = tempDir
-            };
-            var cmdArgs = $"/d /s /c \"cd /d \"{tempDir}\" && call \"{toolchain.MsvcVcvarsPath}\" >nul 2>&1 && cl /nologo /std:c++20 /O2 /EHsc \"{sourceFile}\" {libs} /Fe:\"{exeFile}\"{linkerTail}\"";
-            return await CodeHybridEvaluator.RunProcessWithRawArgumentsAsync("cmd.exe", cmdArgs, tempDir, 45_000, env, ct).ConfigureAwait(false);
-        }
-
-        var args = new List<string> { "/nologo", "/std:c++20", "/O2", "/EHsc", sourceFile, "opengl32.lib", "gdi32.lib", "user32.lib", "winmm.lib", $"/Fe:{exeFile}" };
-        if (isWindowsSubsystem)
-        {
-            args.Add("/link");
-            args.Add("/SUBSYSTEM:WINDOWS");
-        }
-
-        return await CodeHybridEvaluator.RunProcessAsync(toolchain.ClExePath!, args, tempDir, 45_000, null, ct).ConfigureAwait(false);
-    }
-
-    public static async Task<(bool Compiled, string CompileLog)> CompileCppDirectoryAsync(
+    public static Task<(bool Compiled, string CompileLog)> CompileCppDirectoryAsync(
         string taskFolder,
         ToolchainInventory toolchain,
         CancellationToken ct = default)
-    {
-        var cppPath = Path.Combine(taskFolder, "skategame.cpp");
-        if (!File.Exists(cppPath))
-        {
-            return (false, "skategame.cpp not found in task folder.");
-        }
-
-        if (string.IsNullOrWhiteSpace(toolchain.MsvcVcvarsPath) && string.IsNullOrWhiteSpace(toolchain.ClExePath))
-        {
-            return (false, "MSVC compiler (cl.exe / vcvarsall.bat) is not available on this machine.");
-        }
-
-        var tempDir = Path.Combine(Path.GetTempPath(), "pandabench-oneshot-recompile-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            const string exeName = "skategame.exe";
-            File.Copy(cppPath, Path.Combine(tempDir, "skategame.cpp"), overwrite: true);
-            var compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: false, ct).ConfigureAwait(false);
-            if (compileOutcome.ExitCode != 0
-                && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("WinMain", StringComparison.OrdinalIgnoreCase)
-                && (compileOutcome.Stdout + compileOutcome.Stderr).Contains("main", StringComparison.OrdinalIgnoreCase))
-            {
-                compileOutcome = await CompileWin32CppAsync(toolchain, tempDir, "skategame.cpp", exeName, isWindowsSubsystem: true, ct).ConfigureAwait(false);
-            }
-
-            var log = $"{compileOutcome.Stdout}\n{compileOutcome.Stderr}".Trim();
-            await File.WriteAllTextAsync(Path.Combine(taskFolder, "compile_log.txt"), log, Utf8NoBom, ct).ConfigureAwait(false);
-
-            var builtExe = Path.Combine(tempDir, exeName);
-            var ok = !compileOutcome.TimedOut && compileOutcome.ExitCode == 0 && File.Exists(builtExe);
-            if (ok)
-            {
-                File.Copy(builtExe, Path.Combine(taskFolder, exeName), overwrite: true);
-            }
-
-            return (ok, log);
-        }
-        finally
-        {
-            CodeHybridEvaluator.DeleteDirectoryBestEffort(tempDir);
-        }
-    }
+        => SkateGameCppVerifier.CompileDirectoryAsync(taskFolder, toolchain, ct);
 
     private static void PrepareCleanTaskDirectory(string taskFolder)
     {
@@ -2178,8 +2277,91 @@ public static partial class OneShotEvaluator
         return "Follow all requirements strictly and output ONLY the complete, self-contained HTML file from <!DOCTYPE html> to </html> with no surrounding prose or stubs.";
     }
 
-    [GeneratedRegex(@"\b(?:TODO|FIXME|PLACEHOLDER)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static bool ContainsNativeBrowserDialogCall(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return false;
+        }
+
+        foreach (Match m in NativeDialogCandidateRegex().Matches(source))
+        {
+            if (m.Groups["recv"].Success)
+            {
+                return true;
+            }
+
+            var prefixStart = Math.Max(0, m.Index - 24);
+            var prefix = source.Substring(prefixStart, m.Index - prefixStart);
+            if (Regex.IsMatch(prefix, @"\bfunction\s+$", RegexOptions.CultureInvariant))
+            {
+                continue;
+            }
+
+            // Skip ES6 object/class method definitions such as `confirm(o) { ... }`.
+            var openParen = m.Index + m.Length - 1;
+            var depth = 0;
+            var idx = openParen;
+            char quote = '\0';
+            while (idx < source.Length)
+            {
+                var ch = source[idx];
+                if (quote != '\0')
+                {
+                    if (ch == '\\')
+                    {
+                        idx += 2;
+                        continue;
+                    }
+                    if (ch == quote)
+                    {
+                        quote = '\0';
+                    }
+                }
+                else
+                {
+                    if (ch is '\'' or '"' or '`')
+                    {
+                        quote = ch;
+                    }
+                    else if (ch == '(')
+                    {
+                        depth++;
+                    }
+                    else if (ch == ')')
+                    {
+                        depth--;
+                        if (depth == 0)
+                        {
+                            idx++;
+                            break;
+                        }
+                    }
+                }
+                idx++;
+            }
+
+            while (idx < source.Length && char.IsWhiteSpace(source[idx]))
+            {
+                idx++;
+            }
+
+            if (idx < source.Length && source[idx] == '{')
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"(?:\/\/|\/\*+|<!--|#)\s*(?i:todo|fixme)\b|\b(?:TODO|FIXME)\b(?!\s*\.(?i:txt|md|json|html|css|js)\b)|(?<![.\w$'""-])PLACEHOLDER(?!\s*[=:]|[\w$'""-])", RegexOptions.CultureInvariant)]
     private static partial Regex TodoStubRegex();
+
+    [GeneratedRegex(@"(?:(?<recv>\b(?:window|self|globalThis)\s*\.\s*)|(?<!\.\s*))\b(?:alert|prompt|confirm)\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex NativeDialogCandidateRegex();
 
     [GeneratedRegex(@"\b(?:window\.)?alert\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex WindowAlertRegex();

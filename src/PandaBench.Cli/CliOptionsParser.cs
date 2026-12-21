@@ -174,7 +174,8 @@ internal sealed class ParsedCliArgs
             "bfcl" or "bfclonly" or "bfcl_tools" when allowPillarOnly => SuiteProfileKind.BfclOnly,
             "oneshot" or "oneshotonly" or "oneshot_repo" when allowPillarOnly => SuiteProfileKind.OneShotOnly,
             "bidi" or "bidionly" or "bidi_perturb" or "bidiperturb" or "perturb" when allowPillarOnly => SuiteProfileKind.BidiPerturbOnly,
-            _ => throw new CliUsageException($"Invalid '--profile' value '{raw}'. Expected: {(allowPillarOnly ? "full|quick|code|ruler|bfcl|oneshot|bidi" : "full|quick")}.")
+            "agentic" or "agenticonly" or "agentic_harness" or "agenticharness" or "harness" when allowPillarOnly => SuiteProfileKind.AgenticHarnessOnly,
+            _ => throw new CliUsageException($"Invalid '--profile' value '{raw}'. Expected: {(allowPillarOnly ? "full|quick|code|ruler|bfcl|oneshot|bidi|agentic" : "full|quick")}.")
         };
     }
 
@@ -183,7 +184,7 @@ internal sealed class ParsedCliArgs
         var tokens = csv.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (tokens.Length == 0)
         {
-            throw new CliUsageException("Option '--pillars' requires one or more pillars (e.g. code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb).");
+            throw new CliUsageException("Option '--pillars' requires one or more pillars (e.g. code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb,agentic_harness).");
         }
 
         var list = new List<string>(tokens.Length);
@@ -248,7 +249,7 @@ internal static class CliArgsParser
         ["archive-list"] = [],
         ["stats-compare"] = [],
         ["compare"] = ["no-materialize"],
-        ["augment-pillar"] = ["all-missing", "skipped-only", "stop-when-done", "force-stop", "overwrite"],
+        ["augment-pillar"] = ["all-missing", "skipped-only", "stop-when-done", "force-stop", "overwrite", "rescore-saved"],
         ["export-verification-suite"] = [],
         ["seed-demo-archive"] = []
     };

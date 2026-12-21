@@ -240,6 +240,10 @@ public sealed class VerificationPillarScoresCase
     [JsonPropertyName("bidiPerturb")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VerificationBidiPerturbSection? BidiPerturb { get; init; }
+
+    [JsonPropertyName("agenticHarness")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public VerificationAgenticHarnessSection? AgenticHarness { get; init; }
 }
 
 public sealed class VerificationCodeHybridSection
@@ -438,6 +442,39 @@ public sealed class VerificationBidiPerturbItem
 
     [JsonPropertyName("isoPass")]
     public bool IsoPass { get; init; }
+
+    [JsonPropertyName("expectedItemBps")]
+    public long ExpectedItemBps { get; init; }
+}
+
+public sealed class VerificationAgenticHarnessSection
+{
+    [JsonPropertyName("items")]
+    public List<VerificationAgenticHarnessItem> Items { get; init; } = [];
+
+    [JsonPropertyName("expectedPillarBps")]
+    public long ExpectedPillarBps { get; init; }
+
+    [JsonPropertyName("expectedSelfVerifiedRateBps")]
+    public long ExpectedSelfVerifiedRateBps { get; init; }
+}
+
+public sealed class VerificationAgenticHarnessItem
+{
+    [JsonPropertyName("tier")]
+    public string Tier { get; init; } = "T3";
+
+    [JsonPropertyName("compiled")]
+    public bool Compiled { get; init; }
+
+    [JsonPropertyName("selfVerified")]
+    public bool SelfVerified { get; init; }
+
+    [JsonPropertyName("negativeConstraintViolated")]
+    public bool NegativeConstraintViolated { get; init; }
+
+    [JsonPropertyName("checksBps")]
+    public long ChecksBps { get; init; }
 
     [JsonPropertyName("expectedItemBps")]
     public long ExpectedItemBps { get; init; }

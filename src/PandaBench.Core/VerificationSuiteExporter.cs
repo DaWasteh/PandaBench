@@ -82,12 +82,14 @@ public static class VerificationSuiteExporter
         cases.Add(BuildHolm("ties_unsorted_clamping", [12_000, 100, 100, 50, -25]));
         cases.Add(BuildHolm("stepdown_saturation", [100, 200, 300, 9000]));
 
-        // 7. composite (6 cases, incl. 4-pillar & 5-pillar profiles)
+        // 7. composite (8 cases, incl. 4-pillar, 5-pillar & 6-pillar profiles)
         cases.Add(BuildComposite("empty", []));
         cases.Add(BuildComposite("achilles_heel_zero_pillar", [10000, 10000, 10000, 0]));
         cases.Add(BuildComposite("achilles_heel_zero_pillar_5", [10000, 10000, 10000, 10000, 0]));
+        cases.Add(BuildComposite("achilles_heel_zero_pillar_6", [10000, 10000, 10000, 10000, 10000, 0]));
         cases.Add(BuildComposite("skewed_4_pillars", [9500, 9200, 9000, 1000]));
         cases.Add(BuildComposite("balanced_5_pillars", [8800, 9100, 8450, 7900, 8250]));
+        cases.Add(BuildComposite("balanced_6_pillars", [9322, 7875, 9792, 8100, 9893, 8650]));
         cases.Add(BuildComposite("clamped_equal_and_boundary", [12_000, -100, 8000, 8001]));
 
         // 8. ruler_ctx (5 cases)
@@ -232,6 +234,22 @@ public static class VerificationSuiteExporter
         cases.Add(new VerificationCaseEnvelope
         {
             CaseKind = "pillar_scores",
+            CaseId = "agentic_harness_gates_and_caps",
+            PillarScores = new VerificationPillarScoresCase
+            {
+                AgenticHarness = BuildAgenticHarnessSection([
+                    ("T3", true, true, false, 10_000),
+                    ("T4", true, false, false, 10_000),
+                    ("T3", true, true, true, 9_500),
+                    ("T4", true, false, true, 2_000),
+                    ("T4", false, true, false, 10_000),
+                    ("T3", true, false, false, 7_333)
+                ])
+            }
+        });
+        cases.Add(new VerificationCaseEnvelope
+        {
+            CaseKind = "pillar_scores",
             CaseId = "combined_all_pillars",
             PillarScores = new VerificationPillarScoresCase
             {
@@ -254,6 +272,12 @@ public static class VerificationSuiteExporter
                     ("T2", true, false, true, true),
                     ("T3", true, true, false, false),
                     ("T4", false, true, true, true)
+                ]),
+                AgenticHarness = BuildAgenticHarnessSection([
+                    ("T3", true, true, false, 9500),
+                    ("T4", true, true, false, 10000),
+                    ("T3", true, false, false, 8000),
+                    ("T4", true, true, true, 9000)
                 ]),
                 PipelineIsolation = BuildPipelineSection([
                     new SuiteRecord(false, true, "live-model-a", 8100),
@@ -560,6 +584,36 @@ public static class VerificationSuiteExporter
             ExpectedGroundedInvarianceBps = ScoringKernel.GroundedInvarianceBps(outcomes),
             ExpectedCondInvarianceBps = ScoringKernel.CondInvarianceBps(outcomes),
             ExpectedCondFalseFlipRateBps = ScoringKernel.CondFalseFlipRateBps(outcomes)
+        };
+    }
+
+    private static VerificationAgenticHarnessSection BuildAgenticHarnessSection(
+        IReadOnlyList<(string Tier, bool Compiled, bool SelfVerified, bool NegativeConstraintViolated, long ChecksBps)> items)
+    {
+        var dtoItems = new List<VerificationAgenticHarnessItem>(items.Count);
+        var outcomes = new List<AgenticTaskOutcome>(items.Count);
+
+        foreach (var item in items)
+        {
+            var tierNum = ParseTierNumber(item.Tier);
+            var itemBps = ScoringKernel.ScoreAgenticItem(item.Compiled, item.SelfVerified, item.NegativeConstraintViolated, item.ChecksBps);
+            dtoItems.Add(new VerificationAgenticHarnessItem
+            {
+                Tier = item.Tier,
+                Compiled = item.Compiled,
+                SelfVerified = item.SelfVerified,
+                NegativeConstraintViolated = item.NegativeConstraintViolated,
+                ChecksBps = item.ChecksBps,
+                ExpectedItemBps = itemBps
+            });
+            outcomes.Add(new AgenticTaskOutcome(tierNum, item.Compiled, item.SelfVerified, item.NegativeConstraintViolated, item.ChecksBps));
+        }
+
+        return new VerificationAgenticHarnessSection
+        {
+            Items = dtoItems,
+            ExpectedPillarBps = ScoringKernel.ScoreAgenticPillar(outcomes),
+            ExpectedSelfVerifiedRateBps = ScoringKernel.SelfVerifiedRateBps(outcomes)
         };
     }
 

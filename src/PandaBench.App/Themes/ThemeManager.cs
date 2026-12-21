@@ -42,6 +42,9 @@ public sealed class ThemePalette
     public required Color AccentRose { get; init; }
     public required Color AccentRoseSoft { get; init; }
     public required Color AccentRoseText { get; init; }
+    public required Color AccentCyan { get; init; }
+    public required Color AccentCyanSoft { get; init; }
+    public required Color AccentCyanText { get; init; }
     public required Color ChartGrid { get; init; }
     public required Color ChartThinkBar { get; init; }
 }
@@ -92,6 +95,9 @@ public static class ThemeManager
         AccentRose = ColorFromHex("#F43F5E"),
         AccentRoseSoft = ColorFromHex("#3B1525"),
         AccentRoseText = ColorFromHex("#FDA4AF"),
+        AccentCyan = ColorFromHex("#06B6D4"),
+        AccentCyanSoft = ColorFromHex("#0B2D38"),
+        AccentCyanText = ColorFromHex("#22D3EE"),
         ChartGrid = Color.FromArgb(46, 148, 163, 184),
         ChartThinkBar = Color.FromArgb(56, 129, 140, 248)
     };
@@ -133,6 +139,9 @@ public static class ThemeManager
         AccentRose = ColorFromHex("#E11D48"),
         AccentRoseSoft = ColorFromHex("#FFE4E6"),
         AccentRoseText = ColorFromHex("#9F1239"),
+        AccentCyan = ColorFromHex("#0891B2"),
+        AccentCyanSoft = ColorFromHex("#CFFAFE"),
+        AccentCyanText = ColorFromHex("#155E75"),
         ChartGrid = Color.FromArgb(46, 71, 85, 105),
         ChartThinkBar = Color.FromArgb(48, 79, 70, 229)
     };
@@ -190,6 +199,9 @@ public static class ThemeManager
             SetBrush(resources, "AccentRoseBrush", palette.AccentRose);
             SetBrush(resources, "AccentRoseSoftBrush", palette.AccentRoseSoft);
             SetBrush(resources, "AccentRoseTextBrush", palette.AccentRoseText);
+            SetBrush(resources, "AccentCyanBrush", palette.AccentCyan);
+            SetBrush(resources, "AccentCyanSoftBrush", palette.AccentCyanSoft);
+            SetBrush(resources, "AccentCyanTextBrush", palette.AccentCyanText);
         }
 
         ThemeChanged?.Invoke(null, EventArgs.Empty);

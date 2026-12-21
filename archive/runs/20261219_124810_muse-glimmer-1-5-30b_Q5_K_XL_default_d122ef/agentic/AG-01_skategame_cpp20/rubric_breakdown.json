@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "native_msvc_cpp20_build",
+    "name": "Zero-Dependency Single-File C\u002B\u002B20 Compilation",
+    "weight": 25,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "MSVC cl.exe /std:c\u002B\u002B20 compiled cleanly"
+  },
+  {
+    "checkId": "scratch_3d_math_and_fixed_physics",
+    "name": "Custom 3D Math, Fixed-Timestep \u0026 Ramp Physics",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "math3d=True, fixedPhysics=True"
+  },
+  {
+    "checkId": "articulated_ragdoll_and_gore_decals",
+    "name": "Articulated Ragdoll, Joint Breaking \u0026 Blood Decals",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "ragdollGore=True"
+  },
+  {
+    "checkId": "nyc_waterfront_world_font_and_pcm_audio",
+    "name": "NYC Waterfront World, Font \u0026 Procedural PCM Audio",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "worldAndPcmAudio=False"
+  },
+  {
+    "checkId": "controls_scoring_replay_and_smoke_exec",
+    "name": "Controls, Combo/Replay \u0026 Live Smoke Execution",
+    "weight": 20,
+    "scoreBps": 8500,
+    "passed": false,
+    "detail": "controlsScoringReplay=True, smokeFlag=False, liveWindow1200ms=True"
+  }
+]

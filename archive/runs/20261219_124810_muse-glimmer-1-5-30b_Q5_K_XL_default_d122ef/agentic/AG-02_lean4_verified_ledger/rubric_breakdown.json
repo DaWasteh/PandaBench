@@ -1,0 +1,26 @@
+[
+  {
+    "checkId": "lean4_clean_compilation",
+    "name": "Lean 4.36 Clean Type-Check \u0026 .olean Build",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "EscrowLedger.lean compiled cleanly to .olean"
+  },
+  {
+    "checkId": "formal_theorems_zero_sorry",
+    "name": "All 4 Soundness Theorems Proved (0 sorryAx)",
+    "weight": 40,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "theoremsValid=True, forbiddenToken=False, sorryAx=False"
+  },
+  {
+    "checkId": "hidden_computational_oracle",
+    "name": "12 Hidden Escrow \u0026 Atomicity Oracle Checks",
+    "weight": 40,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "hiddenChecks=12/12"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "ignorePatterns": [
+    "archive/runs/**",
+    "artifacts/**",
+    "publish/**",
+    "public/**",
+    "**/bin/**",
+    "**/obj/**",
+    "verification/.lake/**"
+  ]
+}

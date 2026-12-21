@@ -33,6 +33,95 @@ public static class OneShotArtifactStore
     public static string GetManualReviewsPath(string runDirectory)
         => Path.Combine(GetOneShotRootPath(runDirectory), "manual_reviews.json");
 
+    public static string GetAgenticRootPath(string runDirectory)
+        => Path.Combine(Path.GetFullPath(runDirectory), "agentic");
+
+    public static string GetAgenticTaskFolderPath(string runDirectory, string taskId, string slug)
+        => Path.Combine(GetAgenticRootPath(runDirectory), GetTaskFolderName(taskId, slug));
+
+    public static string GetAgenticManualReviewsPath(string runDirectory)
+        => Path.Combine(GetAgenticRootPath(runDirectory), "manual_reviews.json");
+
+    public static bool IsAgenticTaskId(string? taskId)
+        => !string.IsNullOrWhiteSpace(taskId)
+           && taskId.Trim().StartsWith("AG-", StringComparison.OrdinalIgnoreCase);
+
+    public static Dictionary<string, OneShotManualReview> LoadAgenticManualReviews(string? runDirectory)
+        => LoadManualReviewsFromPath(string.IsNullOrWhiteSpace(runDirectory) ? null : GetAgenticManualReviewsPath(runDirectory));
+
+    public static void SaveAgenticManualReviews(string runDirectory, IReadOnlyDictionary<string, OneShotManualReview> reviews)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runDirectory);
+        ArgumentNullException.ThrowIfNull(reviews);
+
+        var path = GetAgenticManualReviewsPath(runDirectory);
+        var ordered = reviews
+            .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+        ArchiveStore.WriteAtomicUtf8(path, JsonSerializer.Serialize(ordered, JsonOptions));
+    }
+
+    public static async Task<(bool Compiled, string CompileLog, ArchivedRunRecord UpdatedRecord)> TryCompileAgenticCppArtifactAsync(
+        ArchivedRunRecord record,
+        string taskId,
+        LoadedSuite suite,
+        ToolchainInventory toolchain,
+        BenchmarkPathSet paths,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(suite);
+        ArgumentNullException.ThrowIfNull(toolchain);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        var runDir = ResolveRunDirectory(record, paths);
+        if (string.IsNullOrWhiteSpace(runDir) || !Directory.Exists(runDir))
+        {
+            return (false, "Run directory not found on disk.", record);
+        }
+
+        var task = suite.AgenticHarness.Tasks.FirstOrDefault(t => string.Equals(t.Id, taskId, StringComparison.OrdinalIgnoreCase));
+        if (task is null)
+        {
+            return (false, $"Agentic task '{taskId}' not found.", record);
+        }
+
+        var taskFolder = GetAgenticTaskFolderPath(runDir, task.Id, task.Slug);
+        var rootCpp = Path.Combine(taskFolder, "skategame.cpp");
+        var wsCpp = Path.Combine(taskFolder, "workspace", "skategame.cpp");
+        if (!File.Exists(rootCpp) && File.Exists(wsCpp))
+        {
+            File.Copy(wsCpp, rootCpp, overwrite: true);
+        }
+
+        var (compiled, log) = await SkateGameCppVerifier.CompileDirectoryAsync(taskFolder, toolchain, ct).ConfigureAwait(false);
+        var artifact = AgenticHarnessEvaluator.BuildArtifactRecord(task, runDir, taskFolder);
+
+        var baseDiag = EnsureAgenticDiagnosticsBaseline(record, null);
+        var updatedArtifacts = new Dictionary<string, AgenticArtifactRecord>(baseDiag.Artifacts, StringComparer.OrdinalIgnoreCase)
+        {
+            [task.Id] = artifact
+        };
+        var updatedDiag = (baseDiag with { Artifacts = updatedArtifacts }).WithRecalculatedScores();
+        var updatedRec = record with { AgenticDiagnostics = updatedDiag };
+
+        var runJsonPath = Path.Combine(runDir, "run_result.json");
+        if (File.Exists(runJsonPath))
+        {
+            var fullRun = await TryLoadFullRunAsync(runJsonPath, ct).ConfigureAwait(false);
+            if (fullRun is not null)
+            {
+                fullRun.AgenticDiagnostics = updatedDiag;
+                ReportWriter.WriteRunArtifacts(fullRun, runDir);
+            }
+        }
+
+        ArchiveStore.SaveOrReplace(updatedRec, paths.ArchiveRoot);
+        var allRecords = ArchiveStore.LoadAll(paths);
+        ComparisonHtmlWriter.WriteReports(allRecords, paths.ArchiveRoot);
+        return (compiled, log, updatedRec);
+    }
+
     public static OneShotArtifactRecord BuildArtifactRecord(
         OneShotTaskSpec task,
         string runDirectory,
@@ -131,15 +220,12 @@ public static class OneShotArtifactStore
     }
 
     public static Dictionary<string, OneShotManualReview> LoadManualReviews(string? runDirectory)
+        => LoadManualReviewsFromPath(string.IsNullOrWhiteSpace(runDirectory) ? null : GetManualReviewsPath(runDirectory));
+
+    private static Dictionary<string, OneShotManualReview> LoadManualReviewsFromPath(string? path)
     {
         var map = new Dictionary<string, OneShotManualReview>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(runDirectory))
-        {
-            return map;
-        }
-
-        var path = GetManualReviewsPath(runDirectory);
-        if (!File.Exists(path))
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             return map;
         }
@@ -350,8 +436,12 @@ public static class OneShotArtifactStore
 
                 var taskFolder = GetTaskFolderPath(runDir, task.Id, task.Slug);
                 var fullItem = oneshotItems.FirstOrDefault(i => string.Equals(i.ItemId, task.Id, StringComparison.OrdinalIgnoreCase));
+                var slugMatches = fullItem is null
+                    || string.IsNullOrWhiteSpace(fullItem.SubCategory)
+                    || string.Equals(fullItem.SubCategory, task.Slug, StringComparison.OrdinalIgnoreCase);
 
-                if (NeedsMaterialization(task, taskFolder, fullItem, existingArtifacts.GetValueOrDefault(task.Id), resolvedToolchain)
+                if (slugMatches
+                    && NeedsMaterialization(task, taskFolder, fullItem, existingArtifacts.GetValueOrDefault(task.Id), resolvedToolchain)
                     && fullItem is not null
                     && !string.IsNullOrWhiteSpace(fullItem.RawAssistantOutput))
                 {
@@ -401,18 +491,77 @@ public static class OneShotArtifactStore
                 || rec.OneShotDiagnostics.HybridPillarScoreBps != updatedDiag.HybridPillarScoreBps
                 || rec.OneShotDiagnostics.ManualReviewedCount != updatedDiag.ManualReviewedCount;
 
-            if (artifactsChanged || reviewsChanged || needsRecalcSync)
+            // Also materialize missing Agentic workbenches & sync agentic/manual_reviews.json
+            var agUpdatedDiag = rec.AgenticDiagnostics;
+            var agChanged = false;
+            var hasAgentic = rec.AgenticDiagnostics is not null
+                             || rec.Items.Any(i => string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase))
+                             || Directory.Exists(GetAgenticRootPath(runDir));
+            if (hasAgentic)
+            {
+                var baseAg = EnsureAgenticDiagnosticsBaseline(rec, fullRun);
+                var agArtifacts = new Dictionary<string, AgenticArtifactRecord>(baseAg.Artifacts, StringComparer.OrdinalIgnoreCase);
+                var agDiskReviews = LoadAgenticManualReviews(runDir);
+                var agMergedReviews = new Dictionary<string, OneShotManualReview>(baseAg.ManualReviews, StringComparer.OrdinalIgnoreCase);
+                foreach (var (k, v) in agDiskReviews)
+                {
+                    if (!agMergedReviews.TryGetValue(k, out var exRev) || exRev != v)
+                    {
+                        agMergedReviews[k] = v;
+                        agChanged = true;
+                    }
+                }
+
+                foreach (var agTask in suite.AgenticHarness.Tasks)
+                {
+                    var agFolder = GetAgenticTaskFolderPath(runDir, agTask.Id, agTask.Slug);
+                    if (!Directory.Exists(agFolder)) continue;
+
+                    var detail = baseAg.Tasks.FirstOrDefault(t => string.Equals(t.TaskId, agTask.Id, StringComparison.OrdinalIgnoreCase));
+                    var agScore = baseAg.TaskScoresBps.GetValueOrDefault(agTask.Id, detail?.ScoreBps ?? 0L);
+                    await AgenticWorkbenchBuilder.TryMaterializeMissingWorkbenchAsync(
+                        agTask, agFolder, resolvedToolchain, agScore, detail, ct).ConfigureAwait(false);
+
+                    var diskAgArt = AgenticHarnessEvaluator.BuildArtifactRecord(agTask, runDir, agFolder);
+                    if (!agArtifacts.TryGetValue(agTask.Id, out var prevAgArt) || prevAgArt != diskAgArt)
+                    {
+                        agArtifacts[agTask.Id] = diskAgArt;
+                        agChanged = true;
+                    }
+                }
+
+                agUpdatedDiag = (baseAg with
+                {
+                    Artifacts = agArtifacts,
+                    ManualReviews = agMergedReviews
+                }).WithRecalculatedScores();
+
+                if (rec.AgenticDiagnostics is null
+                    || rec.AgenticDiagnostics.HumanPreferredPillarScoreBps != agUpdatedDiag.HumanPreferredPillarScoreBps
+                    || rec.AgenticDiagnostics.HybridPillarScoreBps != agUpdatedDiag.HybridPillarScoreBps
+                    || rec.AgenticDiagnostics.ManualReviewedCount != agUpdatedDiag.ManualReviewedCount)
+                {
+                    agChanged = true;
+                }
+            }
+
+            if (artifactsChanged || reviewsChanged || needsRecalcSync || agChanged)
             {
                 anyChanged = true;
                 var updatedRec = rec with
                 {
                     RunDirectory = runDir,
-                    OneShotDiagnostics = updatedDiag
+                    OneShotDiagnostics = updatedDiag,
+                    AgenticDiagnostics = agUpdatedDiag ?? rec.AgenticDiagnostics
                 };
 
                 if (fullRun is not null)
                 {
                     fullRun.OneShotDiagnostics = updatedDiag;
+                    if (agUpdatedDiag is not null)
+                    {
+                        fullRun.AgenticDiagnostics = agUpdatedDiag;
+                    }
                     ReportWriter.WriteRunArtifacts(fullRun, runDir);
                 }
 
@@ -440,6 +589,11 @@ public static class OneShotArtifactStore
         BenchmarkPathSet paths,
         bool regenerateHtml)
     {
+        if (IsAgenticTaskId(taskId))
+        {
+            return await UpdateAgenticManualReviewInternalAsync(record, taskId, reviewOrNullToRemove, paths, regenerateHtml).ConfigureAwait(false);
+        }
+
         var runDir = ResolveRunDirectory(record, paths);
         var reviews = !string.IsNullOrWhiteSpace(runDir)
             ? LoadManualReviews(runDir)
@@ -495,6 +649,104 @@ public static class OneShotArtifactStore
         }
 
         return updatedRec;
+    }
+
+    private static async Task<ArchivedRunRecord> UpdateAgenticManualReviewInternalAsync(
+        ArchivedRunRecord record,
+        string taskId,
+        OneShotManualReview? reviewOrNullToRemove,
+        BenchmarkPathSet paths,
+        bool regenerateHtml)
+    {
+        var runDir = ResolveRunDirectory(record, paths);
+        var reviews = !string.IsNullOrWhiteSpace(runDir)
+            ? LoadAgenticManualReviews(runDir)
+            : new Dictionary<string, OneShotManualReview>(StringComparer.OrdinalIgnoreCase);
+
+        if (record.AgenticDiagnostics?.ManualReviews is { Count: > 0 } existingMap)
+        {
+            foreach (var (k, v) in existingMap)
+            {
+                reviews.TryAdd(k, v);
+            }
+        }
+
+        if (reviewOrNullToRemove is not null)
+        {
+            reviews[taskId] = reviewOrNullToRemove;
+        }
+        else
+        {
+            reviews.Remove(taskId);
+        }
+
+        BenchmarkRunResult? fullRun = null;
+        if (!string.IsNullOrWhiteSpace(runDir))
+        {
+            SaveAgenticManualReviews(runDir, reviews);
+            var runJsonPath = Path.Combine(runDir, "run_result.json");
+            if (File.Exists(runJsonPath))
+            {
+                fullRun = await TryLoadFullRunAsync(runJsonPath, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        var baseDiag = EnsureAgenticDiagnosticsBaseline(record, fullRun);
+        var updatedDiag = (baseDiag with { ManualReviews = reviews }).WithRecalculatedScores();
+        var updatedRec = record with
+        {
+            RunDirectory = !string.IsNullOrWhiteSpace(runDir) ? runDir : record.RunDirectory,
+            AgenticDiagnostics = updatedDiag
+        };
+
+        if (fullRun is not null && !string.IsNullOrWhiteSpace(runDir))
+        {
+            fullRun.AgenticDiagnostics = updatedDiag;
+            ReportWriter.WriteRunArtifacts(fullRun, runDir);
+        }
+
+        ArchiveStore.SaveOrReplace(updatedRec, paths.ArchiveRoot);
+        if (regenerateHtml)
+        {
+            var allRecords = ArchiveStore.LoadAll(paths);
+            ComparisonHtmlWriter.WriteReports(allRecords, paths.ArchiveRoot);
+        }
+
+        return updatedRec;
+    }
+
+    private static AgenticDiagnosticsSummary EnsureAgenticDiagnosticsBaseline(ArchivedRunRecord rec, BenchmarkRunResult? fullRun)
+    {
+        var baseDiag = rec.AgenticDiagnostics ?? fullRun?.AgenticDiagnostics;
+        if (baseDiag is not null && baseDiag.TaskScoresBps.Count > 0)
+        {
+            return baseDiag;
+        }
+
+        var taskScores = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var items = fullRun?.AllItemsSorted.Where(i => string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (items is { Count: > 0 })
+        {
+            foreach (var it in items) taskScores[it.ItemId] = it.ScoreBps;
+        }
+        else
+        {
+            foreach (var it in rec.Items.Where(i => string.Equals(i.PillarId, PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase)))
+            {
+                taskScores[it.ItemId] = it.ScoreBps;
+            }
+        }
+
+        var pillarScore = baseDiag?.PillarScoreBps
+            ?? (rec.PillarScores.TryGetValue(PillarId.AgenticHarness, out var pSnap) ? pSnap.ScoreBps : 0L);
+        return (baseDiag ?? new AgenticDiagnosticsSummary
+        {
+            PillarScoreBps = pillarScore,
+            TotalTasks = taskScores.Count
+        }) with
+        {
+            TaskScoresBps = taskScores
+        };
     }
 
     private static bool NeedsMaterialization(

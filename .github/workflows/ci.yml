@@ -31,7 +31,7 @@ jobs:
       - name: Validate suite manifest & toolchains
         run: dotnet run --project src/PandaBench.Cli --configuration Release -- validate
 
-      - name: Run full PandaBench test suite (12 suites)
+      - name: Run full PandaBench test suite (16 suites)
         env:
           # Dedicated Lean 4 proof & differential parity runs in formal-verification.yml (ubuntu-24.04).
           PANDABENCH_ALLOW_MISSING_LEAN_EXE: "1"

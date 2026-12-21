@@ -86,6 +86,7 @@ public sealed record ArchivedRunRecord
     public BfclDiagnosticsSummary? BfclDiagnostics { get; init; }
     public OneShotDiagnosticsSummary? OneShotDiagnostics { get; init; }
     public BidiPerturbDiagnosticsSummary? BidiPerturbDiagnostics { get; init; }
+    public AgenticDiagnosticsSummary? AgenticDiagnostics { get; init; }
     public ReasoningAnalyticsSummary ReasoningAnalytics { get; init; } = new();
     public double? MeanPrefillTokPerSec { get; init; }
     public double? MeanGenTokPerSec { get; init; }
@@ -249,6 +250,7 @@ public static class ArchiveStore
             BfclDiagnostics = run.BfclDiagnostics,
             OneShotDiagnostics = run.OneShotDiagnostics,
             BidiPerturbDiagnostics = run.BidiPerturbDiagnostics,
+            AgenticDiagnostics = run.AgenticDiagnostics,
             ReasoningAnalytics = analytics,
             MeanPrefillTokPerSec = prefillVals.Count > 0 ? Math.Round(prefillVals.Average(), 2) : null,
             MeanGenTokPerSec = genVals.Count > 0 ? Math.Round(genVals.Average(), 2) : null,
@@ -423,41 +425,43 @@ public static class ArchiveStore
 
             if (!string.IsNullOrWhiteSpace(repoRec.RunId))
             {
-                TrySyncRepositoryOneShotArtifacts(paths.RepositoryArchiveRoot, paths.RunsRoot, repoRec.RunId, warnings);
+                TrySyncRepositoryRunSubfolder(paths.RepositoryArchiveRoot, paths.RunsRoot, repoRec.RunId, "oneshot", warnings);
+                TrySyncRepositoryRunSubfolder(paths.RepositoryArchiveRoot, paths.RunsRoot, repoRec.RunId, "agentic", warnings);
             }
         }
 
         return imported;
     }
 
-    private static void TrySyncRepositoryOneShotArtifacts(
+    private static void TrySyncRepositoryRunSubfolder(
         string repositoryArchiveRoot,
         string userRunsRoot,
         string runId,
+        string subFolder,
         List<string>? warnings)
     {
-        var sourceOneShot = Path.Combine(repositoryArchiveRoot, "runs", runId, "oneshot");
-        if (!Directory.Exists(sourceOneShot))
+        var sourceDir = Path.Combine(repositoryArchiveRoot, "runs", runId, subFolder);
+        if (!Directory.Exists(sourceDir))
         {
-            sourceOneShot = Path.Combine(repositoryArchiveRoot, "Runs", runId, "oneshot");
-            if (!Directory.Exists(sourceOneShot))
+            sourceDir = Path.Combine(repositoryArchiveRoot, "Runs", runId, subFolder);
+            if (!Directory.Exists(sourceDir))
             {
                 return;
             }
         }
 
-        var targetOneShot = Path.Combine(userRunsRoot, runId, "oneshot");
-        if (Directory.Exists(targetOneShot))
+        var targetDir = Path.Combine(userRunsRoot, runId, subFolder);
+        if (Directory.Exists(targetDir))
         {
             return;
         }
 
         try
         {
-            foreach (var file in Directory.EnumerateFiles(sourceOneShot, "*", SearchOption.AllDirectories))
+            foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
             {
-                var rel = Path.GetRelativePath(sourceOneShot, file);
-                var dest = Path.Combine(targetOneShot, rel);
+                var rel = Path.GetRelativePath(sourceDir, file);
+                var dest = Path.Combine(targetDir, rel);
                 var destDir = Path.GetDirectoryName(dest);
                 if (!string.IsNullOrWhiteSpace(destDir))
                 {
@@ -472,7 +476,7 @@ public static class ArchiveStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            warnings?.Add($"Could not sync One-Shot preview artifacts for '{runId}': {ex.Message}");
+            warnings?.Add($"Could not sync {subFolder} preview artifacts for '{runId}': {ex.Message}");
         }
     }
 

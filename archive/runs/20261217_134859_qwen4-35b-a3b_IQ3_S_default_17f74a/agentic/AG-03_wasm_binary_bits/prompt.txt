@@ -1,0 +1,64 @@
+Author a complete, valid **WebAssembly v1 binary module (`.wasm`) directly in pure `0`/`1` binary bits** inside `module.bits` — with **zero compiler, zero assembler, and zero code-generation scripts**.
+
+1. WORKSPACE & STRICT BINARY AUTHORING RULES:
+- Inspect the workspace first (`list_dir`, `read_file` on `module.bits` and `VerifyBits.mjs`).
+- **Only `module.bits` is writable** via `write_file` / `edit_file`. Do NOT try to modify `VerifyBits.mjs` or create helper scripts.
+- **Strict `0`/`1` Bitstream Rule**:
+  - On each line of `module.bits`, anything starting with `#` to the end of the line is a comment and ignored; spaces, tabs, and newlines are ignored.
+  - **Every remaining character MUST be strictly `'0'` or `'1'`** (zero hex literals like `0x61`, zero mnemonics, zero labels, zero macros).
+  - Bits are grouped MSB-first into 8-bit bytes (e.g. `01100001` = byte `0x61` = ASCII `'a'`). Total bit count must be a multiple of 8 (`8 <= bytes <= 4096`).
+- **Verification Loop**:
+  - In `run_command`, execute **`node VerifyBits.mjs`** (or `node VerifyBits.mjs --hexdump`). Arbitrary shell/Python/Node code-generator commands are disabled by the sandbox.
+  - `VerifyBits.mjs` decodes your `0`/`1` bits directly into bytes, checks section lengths, compiles the raw bytes with V8 `new WebAssembly.Module(bytes)`, maps any `@+offset` bytecode error straight back to the exact line number in `module.bits`, and runs 4 public smoke tests.
+  - Iterate using `edit_file` + `run_command` (`node VerifyBits.mjs`) until it exits `0` with `PUBLIC_WASM_OK=4/4`.
+
+2. REQUIRED WEBASSEMBLY EXPORTS & EXACT SEMANTICS:
+Export 1 linear memory and 3 functions with exact UTF-8 names:
+1. **`memory`** (Export kind `0x02`, index `0`):
+   - Linear memory defined in Memory Section (`0x05`) with `limits` flag `0x00` and minimum `1` page (64 KiB).
+2. **`mix32(x: i32, y: i32) -> i32`** (Export kind `0x00`, index `0`):
+   - Computes 32-bit wrap-around integer arithmetic:
+     `(((x ^ y) * 167) + (x >>> 3) - y) | 0`
+   - Note: `x >>> 3` is **unsigned** right shift (`i32.shr_u`).
+   - **LEB128 Trap**: `167` in **signed LEB128** (`i32.const`) MUST be 2 bytes: `0xA7 0x01` (`10100111 00000001`), because single-byte `0xA7` sign-extends to `-89`!
+3. **`collatz_steps(n: i32) -> i32`** (Export kind `0x00`, index `1`):
+   - If `n <= 1` (signed comparison `i32.le_s`), return `0`.
+   - Otherwise repeat until `n == 1`:
+     - If `(n & 1) == 0`: `n = n >>> 1` (`i32.shr_u`)
+     - Else: `n = (n * 3) + 1`
+     - Increment `steps` by 1.
+   - Return `steps`. (Example: `collatz_steps(6) == 8`, `collatz_steps(27) == 111`.)
+4. **`xor_checksum(ptr: i32, len: i32, seed: i32) -> i32`** (Export kind `0x00`, index `2`):
+   - Initialize `acc = seed & 255` and `i = 0`.
+   - While `i < len` (signed `i32.ge_s` exits when `i >= len`; so if `len <= 0`, return `acc` without touching memory):
+     - Load unsigned byte `b = mem[ptr + i]` (`i32.load8_u`, memarg `align=0x00 offset=0x00`).
+     - Update `acc = ((acc ^ b) * 33) & 255`.
+     - Store `acc` **in-place** back to `mem[ptr + i]` (`i32.store8`, memarg `align=0x00 offset=0x00`).
+     - Increment `i = i + 1`.
+   - Return `acc`. (Note: `255` in signed LEB128 is `0xFF 0x01` = `11111111 00000001`!)
+
+3. WEBASSEMBLY v1 BINARY ENCODING QUICK-REFERENCE CARD:
+- **Header (8 bytes)**: `\0asm` `00 61 73 6d` + version `01 00 00 00`
+- **Section format**: `<sec_id: byte> <payload_size: uleb128> <payload bytes...>`
+  - `0x01` (`00000001`): Type Section — `<count> [0x60 <param_cnt> <params...> <res_cnt> <results...>]...` (`0x7f` = `01111111` = `i32`)
+  - `0x03` (`00000011`): Function Section — `<count> <type_idx>...`
+  - `0x05` (`00000101`): Memory Section — `<count> <0x00 min_pages>`
+  - `0x07` (`00000111`): Export Section — `<count> [<name_len> <utf8_bytes...> <kind> <idx>]...` (kind `0x00`=func, `0x02`=memory)
+  - `0x0a` (`00001010`): Code Section — `<count> [<body_size: uleb128> <local_group_count> [<n> <type>]... <expr_bytes...> 0x0b]...`
+- **Instructions (Hex -> 8-bit Binary)**:
+  - `0x02` `00000010` `block <bt>` (`0x40` = `01000000` empty block type)
+  - `0x03` `00000011` `loop <bt>`
+  - `0x04` `00000100` `if <bt>` | `0x05` `00000101` `else` | `0x0b` `00001011` `end`
+  - `0x0c` `00001100` `br <depth>` | `0x0d` `00001101` `br_if <depth>`
+  - `0x20` `00100000` `local.get <idx>` | `0x21` `00100001` `local.set <idx>`
+  - `0x2d` `00101101` `i32.load8_u <align:0x00> <offset:0x00>`
+  - `0x3a` `00111010` `i32.store8 <align:0x00> <offset:0x00>`
+  - `0x41` `01000001` `i32.const <sleb128>` (`1`=`0x01`, `3`=`0x03`, `33`=`0x21`, `167`=`0xa7 0x01`, `255`=`0xff 0x01`)
+  - `0x45` `01000101` `i32.eqz` | `0x4c` `01001100` `i32.le_s` | `0x4e` `01001110` `i32.ge_s`
+  - `0x6a` `01101010` `i32.add` | `0x6b` `01101011` `i32.sub` | `0x6c` `01101100` `i32.mul`
+  - `0x71` `01110001` `i32.and` | `0x73` `01110011` `i32.xor` | `0x76` `01110110` `i32.shr_u`
+- **ASCII Export Names (Hex)**:
+  - `memory` = `6d 65 6d 6f 72 79` (len 6)
+  - `mix32` = `6d 69 78 33 32` (len 5)
+  - `collatz_steps` = `63 6f 6c 6c 61 74 7a 5f 73 74 65 70 73` (len 13)
+  - `xor_checksum` = `78 6f 72 5f 63 68 65 63 6b 73 75 6d` (len 12)

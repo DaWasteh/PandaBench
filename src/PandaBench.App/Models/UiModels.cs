@@ -447,6 +447,8 @@ public sealed class LeaderboardRow
     public required string OneShotDisplay { get; init; }
     public required long BidiPerturbBps { get; init; }
     public required string BidiDisplay { get; init; }
+    public required long AgenticHarnessBps { get; init; }
+    public required string AgenticDisplay { get; init; }
     public required int EffectiveContextK { get; init; }
     public required string EffectiveContextDisplay { get; init; }
     public required long MeanThinkingTokensPerItem { get; init; }
@@ -492,6 +494,8 @@ public sealed class LeaderboardRow
             OneShotDisplay = LiveTaskRow.FormatPct(e.OneShotRepoBps),
             BidiPerturbBps = e.BidiPerturbBps,
             BidiDisplay = e.HasBidiPerturb ? LiveTaskRow.FormatPct(e.BidiPerturbBps) : "—",
+            AgenticHarnessBps = e.AgenticHarnessBps,
+            AgenticDisplay = e.HasAgenticHarness ? LiveTaskRow.FormatPct(e.AgenticHarnessBps) : "—",
             EffectiveContextK = e.EffectiveContextK,
             EffectiveContextDisplay = e.EffectiveContextK > 0 ? $"{e.EffectiveContextK}k" : "—",
             MeanThinkingTokensPerItem = e.MeanThinkingTokensPerItem,
@@ -672,6 +676,7 @@ public sealed record OneShotRubricRow(
 
 public sealed class OneShotStudioTaskItem
 {
+    public string PillarId { get; init; } = PandaBench.Core.PillarId.OneShotRepo;
     public required string TaskId { get; init; }
     public required string Slug { get; init; }
     public required string Title { get; init; }
@@ -697,6 +702,7 @@ public sealed class OneShotStudioTaskItem
     public required string TaskFolderPath { get; init; }
     public required string EntryFilePath { get; init; }
     public required string SourceFilePath { get; init; }
+    public string WebInspectorFilePath { get; init; } = string.Empty;
     public required string FileStatsDisplay { get; init; }
     public required string PlayButtonText { get; init; }
     public required IReadOnlyList<OneShotRubricRow> RubricRows { get; init; }

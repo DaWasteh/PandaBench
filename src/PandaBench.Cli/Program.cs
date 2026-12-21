@@ -155,7 +155,7 @@ internal static class Program
         var allOk = true;
 
         // 1. Run all 16/16 code_hybrid reference solutions natively.
-        Console.WriteLine($"[1/4] Code Hybrid reference solutions ({suite.CodeHybrid.Tasks.Count} tasks):");
+        Console.WriteLine($"[1/5] Code Hybrid reference solutions ({suite.CodeHybrid.Tasks.Count} tasks):");
         var codePassed = 0;
         foreach (var task in suite.CodeHybrid.Tasks)
         {
@@ -170,7 +170,7 @@ internal static class Program
         Console.WriteLine($"  Code Hybrid summary: {codePassed}/{suite.CodeHybrid.Tasks.Count} passed.");
 
         // 2. Verify RULER deterministic generation across 32k..512k.
-        Console.WriteLine($"[2/4] RULER deterministic generation across 32k..512k ({suite.RulerCtx.TaskMatrix.Count} tasks):");
+        Console.WriteLine($"[2/5] RULER deterministic generation across 32k..512k ({suite.RulerCtx.TaskMatrix.Count} tasks):");
         var cal = RulerGenerator.CreateEstimatedCalibration(suite.RulerCtx);
         var rulerPassed = 0;
         foreach (var entry in suite.RulerCtx.TaskMatrix)
@@ -200,7 +200,7 @@ internal static class Program
         Console.WriteLine($"  RULER generation summary: {rulerPassed}/{suite.RulerCtx.TaskMatrix.Count} valid.");
 
         // 3. Verify BFCL sandbox scenarios load cleanly.
-        Console.WriteLine($"[3/4] BFCL scenarios & VirtualEnvSandbox ({suite.BfclTools.Scenarios.Count} scenarios):");
+        Console.WriteLine($"[3/5] BFCL scenarios & VirtualEnvSandbox ({suite.BfclTools.Scenarios.Count} scenarios):");
         var bfclLoaded = 0;
         foreach (var scenario in suite.BfclTools.Scenarios)
         {
@@ -226,7 +226,7 @@ internal static class Program
         Console.WriteLine($"  BFCL summary: {bfclLoaded}/{suite.BfclTools.Scenarios.Count} scenarios + sandboxes loaded cleanly.");
 
         // 4. Verify Bidirectional & Perturbation Quartets (parse/normalizer self-check + scoring kernel bounds).
-        Console.WriteLine($"[4/4] Bidirectional & Perturbation Quartets ({suite.BidiPerturb.Quartets.Count} quartets / {suite.BidiPerturb.Quartets.Count * 4} prompts):");
+        Console.WriteLine($"[4/5] Bidirectional & Perturbation Quartets ({suite.BidiPerturb.Quartets.Count} quartets / {suite.BidiPerturb.Quartets.Count * 4} prompts):");
         var bidiOk = 0;
         var allPassOutcomes = new List<QuartetOutcome>(suite.BidiPerturb.Quartets.Count);
         foreach (var q in suite.BidiPerturb.Quartets)
@@ -254,6 +254,50 @@ internal static class Program
         }
 
         Console.WriteLine($"  BidiPerturb summary: {bidiOk}/{suite.BidiPerturb.Quartets.Count} quartets verified (FullScore={FmtPct(fullBidiScore)}).");
+
+        // 5. Verify Agentic Harness reference solutions natively (C++20, Lean 4, F# Datalog, F# MiniFlux VM).
+        Console.WriteLine($"[5/5] Agentic Harness reference solutions ({suite.AgenticHarness.Tasks.Count} tasks):");
+        var agenticPassed = 0;
+        var utf8NoBom = new UTF8Encoding(false);
+        foreach (var task in suite.AgenticHarness.Tasks)
+        {
+            ct.ThrowIfCancellationRequested();
+            var tmpDir = Path.Combine(Path.GetTempPath(), $"pandabench-ag-selftest-{task.Id}-{Guid.NewGuid():N}"[..36]);
+            Directory.CreateDirectory(tmpDir);
+            try
+            {
+                foreach (var (relPath, content) in task.StarterFiles)
+                {
+                    var full = Path.Combine(tmpDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                    var parent = Path.GetDirectoryName(full);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    File.WriteAllText(full, content, utf8NoBom);
+                }
+                foreach (var (relPath, content) in task.ReferenceFiles)
+                {
+                    var full = Path.Combine(tmpDir, relPath.Replace('/', Path.DirectorySeparatorChar));
+                    var parent = Path.GetDirectoryName(full);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    File.WriteAllText(full, content, utf8NoBom);
+                }
+
+                var eval = await AgenticHarnessEvaluator.EvaluateWorkspaceOracleAsync(task, tmpDir, toolchain, ct: ct).ConfigureAwait(false);
+                var ok = eval.Compiled && !eval.NegativeConstraintViolated && eval.ChecksBps == 10_000L;
+                if (ok) agenticPassed++;
+                else allOk = false;
+                Console.WriteLine($"  [{(ok ? "PASS" : "FAIL")}] {task.Id,-6} ({task.Language,-6}/{task.Mode,-12}) {eval.PassedChecks}/{eval.TotalChecks} ({FmtPct(eval.ChecksBps)})");
+                if (!ok)
+                {
+                    Console.Error.WriteLine($"         {eval.VerificationLog.Replace('\n', ' ')}");
+                }
+            }
+            finally
+            {
+                try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, recursive: true); } catch { }
+            }
+        }
+
+        Console.WriteLine($"  Agentic Harness summary: {agenticPassed}/{suite.AgenticHarness.Tasks.Count} passed.");
         return allOk ? 0 : 1;
     }
 
@@ -711,13 +755,14 @@ internal static class Program
             FmtPct(e.BfclToolsBps),
             FmtPct(e.OneShotRepoBps),
             e.HasBidiPerturb ? FmtPct(e.BidiPerturbBps) : "—",
+            e.HasAgenticHarness ? FmtPct(e.AgenticHarnessBps) : "—",
             $"{e.EffectiveContextK}k",
             e.MeanThinkingTokensPerItem.ToString(Inv),
             e.RepresentativeRecord.RecordId[..Math.Min(8, e.RepresentativeRecord.RecordId.Length)]
         }).ToList();
 
         PrintTable(
-            ["Rank", "Model", "Quant", "Backend", "KV", "Reasoning", "Harmonic", "Arithm.", "Code", "RULER", "BFCL", "OneShot", "BidiFlip", "Eff.Ctx", "Think/Item", "RecordId"],
+            ["Rank", "Model", "Quant", "Backend", "KV", "Reasoning", "Harmonic", "Arithm.", "Code", "RULER", "BFCL", "OneShot", "BidiFlip", "Agentic", "Eff.Ctx", "Think/Item", "RecordId"],
             rows);
         return 0;
     }
@@ -936,6 +981,7 @@ internal static class Program
         var requestedPillars = ParseRequestedAugmentPillars(args.GetString("pillar"), out _);
         var overwrite = args.HasOption("overwrite");
         var skippedOnly = args.HasOption("skipped-only");
+        var rescoreSaved = args.HasOption("rescore-saved");
         var tasksCsv = args.GetString("tasks");
         var explicitTaskIds = string.IsNullOrWhiteSpace(tasksCsv)
             ? null
@@ -1006,6 +1052,49 @@ internal static class Program
         if (targets.Count == 0 || targets.All(t => t.Pillars.Count == 0))
         {
             Console.WriteLine($"No matching archived runs require augmentation for [{string.Join(", ", requestedPillars)}].");
+            return 0;
+        }
+
+        if (rescoreSaved)
+        {
+            if (requestedPillars.Count != 1
+                || (!string.Equals(requestedPillars[0], PillarId.OneShotRepo, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(requestedPillars[0], PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new CliUsageException("'--rescore-saved' is supported with '--pillar oneshot_repo' or '--pillar agentic_harness'.");
+            }
+
+            var isAgenticRebuild = string.Equals(requestedPillars[0], PillarId.AgenticHarness, StringComparison.OrdinalIgnoreCase);
+            Console.WriteLine(isAgenticRebuild
+                ? $"Rebuilding saved Agentic Workbenches offline for {targets.Count} archived run(s) (zero LLM calls)..."
+                : $"Re-scoring saved One-Shot artifacts offline for {targets.Count} archived run(s) (zero LLM calls)...");
+            foreach (var (rec0, _) in targets)
+            {
+                ct.ThrowIfCancellationRequested();
+                Console.WriteLine($"=== {(isAgenticRebuild ? "Rebuilding workbenches" : "Rescoring")} {rec0.RecordId[..Math.Min(8, rec0.RecordId.Length)]}: {rec0.ModelId} ({rec0.Backend}) ===");
+                if (isAgenticRebuild)
+                {
+                    var rebuilt = await BenchmarkRunner.RebuildSavedAgenticWorkbenchesAsync(
+                        rec0,
+                        explicitTaskIds,
+                        paths,
+                        progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                        cancellationToken: ct).ConfigureAwait(false);
+                    Console.WriteLine($"  => Rebuilt Agentic workbenches for {rebuilt.RecordId[..Math.Min(8, rebuilt.RecordId.Length)]}: Agentic={FmtPct(rebuilt.PillarScores[PillarId.AgenticHarness].ScoreBps)} | Harmonic={FmtPct(rebuilt.CompositeHarmonicBps)}");
+                }
+                else
+                {
+                    var rescored = await BenchmarkRunner.RescoreSavedOneShotTasksAsync(
+                        rec0,
+                        explicitTaskIds,
+                        paths,
+                        progress: msg => Console.WriteLine($"  [{DateTime.Now:HH:mm:ss}] {msg}"),
+                        itemCompleted: PrintCompletedTask,
+                        cancellationToken: ct).ConfigureAwait(false);
+                    Console.WriteLine($"  => Saved {rescored.RecordId[..Math.Min(8, rescored.RecordId.Length)]}: One-Shot={FmtPct(rescored.PillarScores[PillarId.OneShotRepo].ScoreBps)} | Harmonic={FmtPct(rescored.CompositeHarmonicBps)} | Retries={rescored.TotalRequeryCount}");
+                }
+            }
+
             return 0;
         }
 
@@ -1267,6 +1356,13 @@ internal static class Program
                     TimeSpan.FromMinutes(15),
                     health.Version,
                     catalogModel);
+                var swarmController = new AutoTunerSwarmParallelController(
+                    atClient,
+                    grp.Key.AutoTunerModelId,
+                    targetRuntimeId,
+                    switchSettings,
+                    TimeSpan.FromMinutes(15),
+                    restoreRunningBaselineOnDispose: !stopWhenDone || grp.Count() > 1);
 
                 foreach (var entry in grp)
                 {
@@ -1281,6 +1377,7 @@ internal static class Program
                         Model = endpointModel,
                         PresetRuntime = presetRuntime,
                         ServerCrashRecoveryHandler = crashHandler,
+                        SwarmParallelController = swarmController,
                         MaxTokens = maxTokens,
                         TimeoutSeconds = timeoutSeconds,
                         AssetDirectory = paths.AssetRoot,
@@ -1472,6 +1569,7 @@ internal static class Program
             var bfcl = r.Pillars.TryGetValue(PillarId.BfclTools, out var b) ? FmtPct(b.ScoreBps) : "-";
             var oneshot = r.Pillars.TryGetValue(PillarId.OneShotRepo, out var o) ? FmtPct(o.ScoreBps) : "-";
             var bidi = r.Pillars.TryGetValue(PillarId.BidiPerturb, out var bd) ? FmtPct(bd.ScoreBps) : "-";
+            var agentic = r.Pillars.TryGetValue(PillarId.AgenticHarness, out var ag) ? FmtPct(ag.ScoreBps) : "-";
 
             var rulerDiag = r.RulerDiagnostics is { } rd
                 ? $"{FmtPct(rd.FullAucc6Bps)}/{rd.EffectiveContextK}k/{(rd.DegradationKneeK > 0 ? rd.DegradationKneeK + "k" : "none")}"
@@ -1485,7 +1583,7 @@ internal static class Program
                 r.EffectiveReasoningLevel,
                 FmtPct(r.CompositeHarmonicBps),
                 FmtPct(r.CompositeArithmeticBps),
-                $"{code} | {ruler} | {bfcl} | {oneshot} | {bidi}",
+                $"{code} | {ruler} | {bfcl} | {oneshot} | {bidi} | {agentic}",
                 rulerDiag,
                 r.ReasoningAnalytics.MeanThinkingTokensPerItem.ToString(Inv),
                 FmtDuration(durationMs),
@@ -1494,7 +1592,7 @@ internal static class Program
         }).ToList();
 
         PrintTable(
-            ["Model", "KV", "Reasoning", "Harmonic", "Arithm.", "5 Pillars (Code|RUL|BFCL|1S|Bidi)", "RULER AUCC/Eff.Ctx/Knee", "Think-Tok/Task", "Duration", "RecordId"],
+            ["Model", "KV", "Reasoning", "Harmonic", "Arithm.", "6 Pillars (Code|RUL|BFCL|1S|Bidi|Ag)", "RULER AUCC/Eff.Ctx/Knee", "Think-Tok/Task", "Duration", "RecordId"],
             rows);
     }
 
@@ -1552,7 +1650,7 @@ internal static class Program
     private static void PrintHelp(string? subcommand)
     {
         Console.WriteLine($"PandaBench CLI v{BenchmarkDefaults.ToolVersion} (MIT)");
-        Console.WriteLine("Scientific multi-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-1M, BFCL Tools, One-Shot Repo, Bidi & Perturbation).");
+        Console.WriteLine("Scientific 6-pillar local LLM benchmark suite (Code Hybrid, RULER 32k-1M, BFCL Tools, One-Shot Repo, Bidi & Perturbation, Agentic Harness).");
         Console.WriteLine();
 
         if (!string.IsNullOrWhiteSpace(subcommand))
@@ -1566,7 +1664,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench models [--server <url>] [--api-key <key>]");
                     return;
                 case "run":
-                    Console.WriteLine("Usage: pandabench run --server <url> --model <id> [--profile full|quick|code|ruler|bfcl|oneshot|bidi]");
+                    Console.WriteLine("Usage: pandabench run --server <url> --model <id> [--profile full|quick|code|ruler|bfcl|oneshot|bidi|agentic]");
                     Console.WriteLine("         [--reasoning-effort default|off|minimal|low|medium|high|xhigh] [--reasoning-sweep off,low,medium,high,xhigh]");
                     Console.WriteLine("         [--reasoning-budget <int>] [--ruler-tiers 32k,64k,128k,256k,420k,512k,768k,1024k] [--repeats <n>]");
                     Console.WriteLine("         [--seed <n>] [--max-tokens <n>] [--timeout <sec>] [--api-key <key>] [--quant <str>] [--data-root <dir>]");
@@ -1591,7 +1689,7 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench compare [--group-by auto|model|reasoning|kv|backend|full] [--no-materialize] [--archive <dir>] [--out <dir>] [--data-root <dir>]");
                     return;
                 case "augment-pillar":
-                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb|missing|all] (--record <id> | --all-missing) [--tasks OS-01,OS-03] [--skipped-only] [--overwrite] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
+                    Console.WriteLine("Usage: pandabench augment-pillar [--pillar code_hybrid,ruler_ctx,bfcl_tools,oneshot_repo,bidi_perturb,agentic_harness|missing|all] (--record <id> | --all-missing) [--tasks OS-05] [--skipped-only] [--overwrite] [--rescore-saved] [--server <url> | --autotuner-url <url> [--runtime <id|hip|vulkan>]] [--max-tokens <n>] [--timeout <sec>] [--stop-when-done] [--force-stop] [--data-root <dir>]");
                     return;
                 case "export-verification-suite":
                     Console.WriteLine("Usage: pandabench export-verification-suite --out <dir>");
@@ -1606,12 +1704,12 @@ internal static class Program
         Console.WriteLine("  validate [--self-test-tasks]              Validate suite SHA-256 manifest, toolchains, and reference tasks");
         Console.WriteLine("  models [--server <url>] [--api-key <k>]   Probe llama-server models, contexts, KV cache, and reasoning");
         Console.WriteLine("  run --server <url> --model <id> [opts]    Execute benchmark run or reasoning-level sweep");
-        Console.WriteLine("  autotuner [--url <url>] [--token <t>]     Discover AutoTuner v5.8.0 status, VRAM, models, and runtimes");
+        Console.WriteLine("  autotuner [--url <url>] [--token <t>]     Discover AutoTuner v5.8.x status, VRAM, models, and runtimes");
         Console.WriteLine("  campaign [opts]                           Orchestrate AutoTuner matrix sweep (Models x Runtimes x KV x Reasoning)");
         Console.WriteLine("  archive-list [opts]                       Display leaderboard from archived runs");
         Console.WriteLine("  stats-compare --a <id> --b <id> [opts]    Lean-4 paired statistical comparison between two runs");
         Console.WriteLine("  compare [opts]                            Generate offline self-contained comparison.html and comparison.csv");
-        Console.WriteLine("  augment-pillar [opts]                     Backfill missing/errored pillars (code, ruler, bfcl, oneshot, bidi) onto archived runs");
+        Console.WriteLine("  augment-pillar [opts]                     Backfill missing/errored pillars (code, ruler, bfcl, oneshot, bidi, agentic) onto archived runs");
         Console.WriteLine("  export-verification-suite --out <dir>     Export Lean 4 differential verification vectors");
         Console.WriteLine("  seed-demo-archive --data-root <dir>       Seed isolated deterministic demo archive for UI/report inspection");
         Console.WriteLine();

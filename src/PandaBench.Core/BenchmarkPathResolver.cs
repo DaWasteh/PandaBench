@@ -25,6 +25,7 @@ public sealed class BenchmarkPathSet
     public string RulerSpecPath => Path.Combine(SuiteRoot, "ruler_ctx", "ruler_spec.json");
     public string BfclScenariosPath => Path.Combine(SuiteRoot, "bfcl_tools", "scenarios.json");
     public string OneShotManifestPath => Path.Combine(SuiteRoot, "oneshot_repo", "oneshot_manifest.json");
+    public string AgenticManifestPath => Path.Combine(SuiteRoot, "agentic_harness", "agentic_manifest.json");
     public string LegacyArchiveRoot => Path.Combine(AssetRoot, BenchmarkDefaults.DefaultArchiveFolderName);
 
     /// <summary>

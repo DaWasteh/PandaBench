@@ -60,6 +60,7 @@ public static class ReportWriter
             BfclDiagnostics = run.BfclDiagnostics,
             OneShotDiagnostics = run.OneShotDiagnostics,
             BidiPerturbDiagnostics = run.BidiPerturbDiagnostics,
+            AgenticDiagnostics = run.AgenticDiagnostics,
             AllItemsSorted = run.AllItemsSorted,
             RunDirectory = run.RunDirectory,
             RunNotes = run.RunNotes,
@@ -181,6 +182,28 @@ public static class ReportWriter
             foreach (var q in bidi.Quartets)
             {
                 sb.AppendLine($"| `{q.QuartetId}` | {q.Domain} | {q.Tier} | {FmtPct(q.ItemScoreBps)} | {(q.FwdPass ? "PASS" : "FAIL")} | {(q.InvPass ? "PASS" : "FAIL")} | {(q.CfPass ? "PASS" : "FAIL")} | {(q.IsoPass ? "PASS" : "FAIL")} |");
+            }
+        }
+
+        if (run.AgenticDiagnostics is { } agentic)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Agentic Harness & Swarm Breakdown");
+            sb.AppendLine();
+            sb.AppendLine($"- **Pillar Score:** {FmtPct(agentic.PillarScoreBps)} ({agentic.PillarScoreBps.ToString(inv)} bps) · **Compiled:** {agentic.CompiledCount}/{agentic.TotalTasks} · **Clean Pass:** {agentic.PassedCount}/{agentic.TotalTasks} · **Self-Verified:** {agentic.SelfVerifiedCount}/{agentic.TotalTasks} ({FmtPct(agentic.SelfVerifiedRateBps)})");
+            sb.AppendLine($"- **Neg-Constraint Violations:** {agentic.NegativeConstraintViolationCount} · **Total Agent Turns:** {agentic.TotalTurnsUsed} · **Total Tool Calls:** {agentic.TotalToolCalls}");
+            var swarmTask = agentic.Tasks.FirstOrDefault(t => t.Swarm is not null);
+            if (swarmTask?.Swarm is { } sw)
+            {
+                var aggTps = sw.AggregateGenTokPerSec.HasValue ? sw.AggregateGenTokPerSec.Value.ToString("0.0", inv) : "—";
+                sb.AppendLine($"- **Parallel Swarm (`{swarmTask.TaskId}`):** ActiveSlots=`np={sw.ActiveParallelSlots}` (requested `np={sw.RequestedParallelSlots}`), Workers={sw.WorkersSucceeded}/{sw.WorkersSpawned}, MaxConcurrent={sw.MaxConcurrentWorkers}, Speedup={sw.ConcurrencyFactor.ToString("0.00", inv)}×, AggregateTok/s={aggTps}");
+            }
+            sb.AppendLine();
+            sb.AppendLine("| Task | Lang | Mode | Tier | Score | Compiled | Self-Verified | Turns | Tools |");
+            sb.AppendLine("| --- | --- | --- | --- | ---: | :---: | :---: | ---: | ---: |");
+            foreach (var d in agentic.Tasks)
+            {
+                sb.AppendLine($"| `{d.TaskId}` ({d.Slug}) | {d.Language} | {d.Mode} | {d.Tier} | {FmtPct(d.ScoreBps)} | {(d.Compiled ? "YES" : "NO")} | {(d.SelfVerified ? "YES" : "NO")} | {d.TurnsUsed} | {d.ToolCallsExecuted} |");
             }
         }
 

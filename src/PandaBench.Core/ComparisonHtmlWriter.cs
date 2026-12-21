@@ -117,7 +117,7 @@ public static partial class ComparisonHtmlWriter
             "EffectiveReasoningLevel", "ServerContextSize", "ModelNativeContextSize", "EffectiveMaxContextSize",
             "ContextLimitReason", "RunCount", "CompositeHarmonicBps", "CompositeArithmeticBps",
             "CompositeWilsonLowerBps", "CompositeWilsonUpperBps", "CodeHybridBps", "RulerCtxBps",
-            "BfclToolsBps", "OneShotRepoBps", "BidiPerturbBps", "Ruler32kBps", "Ruler64kBps", "Ruler128kBps",
+            "BfclToolsBps", "OneShotRepoBps", "BidiPerturbBps", "AgenticHarnessBps", "Ruler32kBps", "Ruler64kBps", "Ruler128kBps",
             "Ruler256kBps", "Ruler420kBps", "Ruler512kBps", "Ruler768kBps", "Ruler1024kBps", "EffectiveContextK", "DegradationKneeK",
             "MeanThinkingTokensPerItem", "ThinkingTokenShareBps", "CompositeBpsPer1kThinkingTokens",
             "MeanGenTokPerSec", "MeanPrefillTokPerSec", "TotalDurationMs"));
@@ -147,6 +147,7 @@ public static partial class ComparisonHtmlWriter
                 e.BfclToolsBps.ToString(inv),
                 e.OneShotRepoBps.ToString(inv),
                 e.HasBidiPerturb ? e.BidiPerturbBps.ToString(inv) : string.Empty,
+                e.HasAgenticHarness ? e.AgenticHarnessBps.ToString(inv) : string.Empty,
                 e.RulerTiersBps.GetValueOrDefault(32_768).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(65_536).ToString(inv),
                 e.RulerTiersBps.GetValueOrDefault(131_072).ToString(inv),
@@ -809,7 +810,7 @@ public static partial class ComparisonHtmlWriter
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="ruler">📏 RULER 32k–1M</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="reasoning">⚡ Speed &amp; Reasoning</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="pillars">🔬 Säulen-Details</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="oneshot">🎨 One-Shot Showcase</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="oneshot">🎨 Showcase &amp; Bewertung (OS + AG)</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="paired">⚖️ Paarvergleich</button>
         <button type="button" class="tab-btn tab-btn-all" role="tab" aria-selected="false" data-tab="all">📑 Alle Ansichten</button>
       </nav>
@@ -831,8 +832,8 @@ public static partial class ComparisonHtmlWriter
       <div class="control-field">
         <div class="control-label-row"><label for="scope-select">Scope (Lauf-Auswahl)</label><button type="button" class="help-q" data-tip="ctrl_scope" aria-label="Hilfe zu Scope">?</button></div>
         <select id="scope-select">
-          <option value="OfficialComparableOnly">Official Comparable Only (86 Tasks)</option>
-          <option value="CompleteRuns">Complete Runs (inkl. Quick 40)</option>
+          <option value="OfficialComparableOnly">Official Comparable Only (98 Tasks)</option>
+          <option value="CompleteRuns">Complete Runs (inkl. Quick 44)</option>
           <option value="AllRuns">All Runs (inkl. abgebrochene)</option>
         </select>
       </div>
@@ -846,7 +847,7 @@ public static partial class ComparisonHtmlWriter
         </select>
       </div>
       <div class="control-field">
-        <div class="control-label-row"><label for="oneshot-mode">One-Shot Bewertungsmodus</label><button type="button" class="help-q" data-tip="oneshot_mode" aria-label="Hilfe zu One-Shot Modus">?</button></div>
+        <div class="control-label-row"><label for="oneshot-mode">Bewertungsmodus (OS &amp; AG ★)</label><button type="button" class="help-q" data-tip="oneshot_mode" aria-label="Hilfe zu Bewertungsmodus">?</button></div>
         <select id="oneshot-mode">
           <option value="human_preferred">Manuell bevorzugt ★ (wenn bewertet)</option>
           <option value="hybrid">50:50 Hybrid (Auto + Manuell)</option>
@@ -878,7 +879,7 @@ public static partial class ComparisonHtmlWriter
 
     <section class="card tab-panel" id="sec-profiles" data-tab-panel="profiles">
       <div class="sec-head">
-        <h2>Fähigkeits-Profile: 5-Säulen-Radar &amp; Harmonic-Strafanalyse</h2>
+        <h2>Fähigkeits-Profile: 6-Säulen-Radar &amp; Harmonic-Strafanalyse</h2>
         <button type="button" class="info-chip" data-tip="chart_radar">? Radar &amp; Harmonic-Gap</button>
       </div>
       <p class="section-desc">Klick auf Modell-Chips unter den Grafiken schaltet einzelne Modelle direkt aus oder ein (Doppelklick = Solo).</p>
@@ -919,30 +920,31 @@ public static partial class ComparisonHtmlWriter
 
     <section class="card tab-panel" id="sec-pillars" data-tab-panel="pillars">
       <div class="sec-head">
-        <h2>Säulen-Tiefenanalyse: Code Hybrid · BFCL Tools · Bidirectional &amp; Perturbation</h2>
-        <button type="button" class="info-chip" data-tip="chart_bidi_detail">? Pass@2, Tool-Calling &amp; BidiFlip</button>
+        <h2>Säulen-Tiefenanalyse: Code Hybrid · BFCL Tools · BidiFlip · Agentic Harness &amp; Swarm</h2>
+        <button type="button" class="info-chip" data-tip="chart_agentic_detail">? Pass@2, Tools, BidiFlip &amp; Agentic</button>
       </div>
-      <p class="section-desc">Detailaufschlüsselung nach Programmiersprachen, BFCL-Kategorien (CAT-1..CAT-6) und kausalen Logik-Quartetten.</p>
+      <p class="section-desc">Detailaufschlüsselung nach Programmiersprachen, BFCL-Kategorien (CAT-1..CAT-6), kausalen Logik-Quartetten sowie dem Pi-inspirierten Agentic Harness &amp; 4-Worker Swarm (np=4).</p>
       <div class="chart-grid-2" style="margin-bottom: 14px;">
         <div class="chart-box" id="code-detail-container"></div>
         <div class="chart-box" id="bfcl-detail-container"></div>
       </div>
       <div class="chart-box" id="bidi-section-container"></div>
+      <div class="chart-box" id="agentic-section-container" style="margin-top: 14px;"></div>
     </section>
 
     <section class="card tab-panel" id="sec-oneshot" data-tab-panel="oneshot">
       <div class="sec-head">
-        <h2>One-Shot Visual Showcase — Testbare Ergebnisse &amp; Bewertung (OS-01..OS-06)</h2>
+        <h2>Visual Showcase &amp; Bewertung — One-Shot (OS-01..OS-06) &amp; Agentic Harness (AG-01..AG-04)</h2>
         <button type="button" class="info-chip" data-tip="oneshot">? Bewertung erklärt</button>
       </div>
-      <p class="section-desc">Jedes generierte Web-Artefakt lässt sich live im Vollbild testen und manuell bewerten (Browser-Entwurf exportierbar).</p>
+      <p class="section-desc">Jedes One-Shot-Projekt sowie jede Agentic-Workbench (inkl. Live-Wasm 0/1-Bit-Runner, Lean-4-Escrow-Playground &amp; 4-Worker-Swarm-Inspektor) lässt sich live im Vollbild (oder A vs. B) testen und manuell bewerten.</p>
       <div class="oneshot-toolbar" id="oneshot-toolbar"></div>
       <div id="oneshot-showcase-container"></div>
     </section>
 
     <section class="card tab-panel" id="sec-paired" data-tab-panel="paired">
       <div class="sec-head">
-        <h2>Lean-4 Paarvergleich (Beliebig A vs. B) &amp; 86-Task Diff-Heatmap</h2>
+        <h2>Lean-4 Paarvergleich (Beliebig A vs. B) &amp; 98-Task Diff-Heatmap</h2>
         <button type="button" class="info-chip" data-tip="cliffs">? Wann ist A echt besser als B?</button>
       </div>
       <p class="section-desc">Direktes Duell zweier Läufe über exakt dieselben ausgeführten Aufgaben inkl. Cliff’s δ, Holm-Korrektur und Aufgaben-Heatmap.</p>
@@ -1013,36 +1015,37 @@ public static partial class ComparisonHtmlWriter
       { key: 'ruler', id: 'ruler_ctx', name: 'RULER 32k–1M', color: '#a78bfa' },
       { key: 'bfcl', id: 'bfcl_tools', name: 'BFCL Tools', color: '#10b981' },
       { key: 'oneshot', id: 'oneshot_repo', name: 'One-Shot Repo', color: '#f59e0b' },
-      { key: 'bidi', id: 'bidi_perturb', name: 'Bidi & Perturb', color: '#f43f5e' }
+      { key: 'bidi', id: 'bidi_perturb', name: 'Bidi & Perturb', color: '#f43f5e' },
+      { key: 'agentic', id: 'agentic_harness', name: 'Agentic Harness', color: '#06b6d4' }
     ];
 
     const GLOSSARY = {
       noise_guide: {
         cat: 'Allgemein & Rauschen',
         title: 'Ab wann ist ein Unterschied echt — und was ist nur Rauschen?',
-        how: 'Jeder Benchmark besteht aus endlich vielen Aufgaben (z. B. 86 im Full-Profil). Schon eine einzelne leicht anders formulierte Antwort kann den Score um rund 1–2 Prozentpunkte verschieben.',
+        how: 'Jeder Benchmark besteht aus endlich vielen Aufgaben (z. B. 98 im Full-Profil). Schon eine einzelne leicht anders formulierte Antwort kann den Score um rund 1–2 Prozentpunkte verschieben.',
         meaning: 'Nicht jede kleine Differenz in der Rangliste bedeutet, dass ein Modell wirklich schlauer ist. Erst wenn Vorsprung UND Statistik zusammenpassen, spürst du den Unterschied auch im Alltag.',
         noise: '0–2 pp: Meist Rauschen / Tagesform (praktisch Gleichstand). 2–5 pp: Leichter Trend — im Paarvergleich prüfen, ob Holm p ≤ 0.05 ist. 5–10 pp: Klar spürbarer Unterschied. > 10 pp: Andere Leistungsklasse.',
         good: 'Faustregel: Erst ab ≥ 5 pp (oder p_Holm ≤ 0.05) als echten Sieger werten.',
-        formula: '1 Aufgabe bei 86 Full-Tasks ≈ 1,16 pp · bei 40 Quick-Tasks ≈ 2,50 pp'
+        formula: '1 Aufgabe bei 98 Full-Tasks ≈ 1,02 pp · bei 44 Quick-Tasks ≈ 2,27 pp'
       },
       harmonic: {
         cat: 'Allgemein & Rauschen',
         title: 'Harmonic Composite (Gesamt-Score)',
-        how: 'Alle 5 gleich großen Disziplinen (Code, Langkontext, Tools, One-Shot, Logik/BidiFlip) werden über das harmonische Mittel kombiniert statt einfach zusammengezählt.',
-        meaning: 'Anders als beim normalen Durchschnitt lässt sich ein Totalausfall nicht durch andere Stärken kaschieren. Ein Modell mit 80% überall schlägt ein Modell mit 95/95/95/95/20%. Wer hier oben steht, ist ein verlässlicher Allrounder ohne Achillesferse.',
+        how: 'Alle 6 gleich großen Disziplinen (Code, Langkontext, Tools, One-Shot, Logik/BidiFlip, Agentic Harness) werden über das harmonische Mittel kombiniert statt einfach zusammengezählt.',
+        meaning: 'Anders als beim normalen Durchschnitt lässt sich ein Totalausfall nicht durch andere Stärken kaschieren. Ein Modell mit 80% überall schlägt ein Modell mit 95/95/95/95/95/20%. Wer hier oben steht, ist ein verlässlicher Allrounder ohne Achillesferse.',
         noise: 'Unterschiede unter 2 pp sind meist Messrauschen. Ab ~5 pp Unterschied merkst du im Alltag deutlich, dass das stärkere Modell weniger Schwachstellen hat.',
         good: 'Ziel: ≥ 80% ohne eingebrochene Einzelsäule.',
-        formula: 'K / Σ(1 / Säuleᵢ)  über alle 5 Säulen (1:1:1:1:1)'
+        formula: 'K / Σ(1 / Säuleᵢ)  über alle 6 Säulen (1:1:1:1:1:1)'
       },
       arithmetic: {
         cat: 'Allgemein & Rauschen',
         title: 'Arithmetischer Durchschnitt (Arith.)',
-        how: 'Einfacher Mittelwert: Alle 5 Säulen-Scores addiert und durch 5 geteilt.',
+        how: 'Einfacher Mittelwert: Alle 6 Säulen-Scores addiert und durch 6 geteilt.',
         meaning: 'Zeigt die „rohe“ Durchschnittsleistung ohne Schwächen-Strafe. Der Abstand zwischen Arith. und Harmonic (der „Gap“) verrät sofort, wie unausgewogen das Modell ist.',
         noise: 'Gap < 2 pp: Sehr ausgeglichenes Modell. Gap 3–7 pp: Eine Disziplin hinkt spürbar hinterher. Gap > 10 pp: Deutliche Schwachstelle (im Radar-Chart als Delle sichtbar).',
         good: 'Möglichst kleiner Abstand zwischen Arith. und Harmonic.',
-        formula: '(Säule₁ + Säule₂ + Säule₃ + Säule₄ + Säule₅) / 5'
+        formula: '(Säule₁ + Säule₂ + Säule₃ + Säule₄ + Säule₅ + Säule₆) / 6'
       },
       wilson: {
         cat: 'Allgemein & Rauschen',
@@ -1171,9 +1174,9 @@ public static partial class ComparisonHtmlWriter
         formula: '24 Aufgaben über CAT-1..CAT-6 inkl. Sandbox-Zustandsprüfung'
       },
       oneshot: {
-        cat: 'Die 5 Säulen',
-        title: 'Säule 4: One-Shot Repo (6 komplette Bau-Projekte)',
-        how: 'Die KI baut 6 vollständige Mini-Apps in einem einzigen Durchgang: Katzen-Website, Rube-Goldberg-Physik, 12-Folien-Keynote, Asteroids-Spiel, 3D-Skate-Game (C++20) und PandaLight RPG. Erst prüft das Auto-Gate (läuft es fehlerfrei?), danach kannst DU selbst spielen und 0–10 Punkte vergeben.',
+        cat: 'Die 6 Säulen',
+        title: 'Säule 4: One-Shot Repo (6 komplette Web-Bauprojekte)',
+        how: 'Die KI baut 6 vollständige Mini-Apps in einem einzigen Durchgang: Katzen-Website, Rube-Goldberg-Physik, 12-Folien-Keynote, Asteroids-Spiel, Design-offenes Standalone Browser OS und PandaLight RPG. Erst prüft das Auto-Gate (läuft es fehlerfrei?), danach kannst DU selbst testen und 0–10 Punkte vergeben.',
         meaning: 'Zeigt echte Kreativität, Geschmack und Bau-Kompetenz: Ein Programm kann technisch kompilieren (Auto-Gate 100%) und trotzdem hässlich oder unspielbar sein — genau dafür gibt es die Live-Vorschau und deine ★-Note!',
         noise: 'Bei 6 großen Projekten verändert 1 Projekt die Säule um ~16,7 pp! Deshalb immer die einzelnen Karten & Live-Previews ansehen, statt nur auf die Gesamtzahl zu schauen.',
         good: 'Technisch lauffähig UND hohe persönliche ★-Note in Optik, Funktion, Kreativität & Treue.',
@@ -1252,13 +1255,31 @@ public static partial class ComparisonHtmlWriter
         formula: 'P(ISO korrekt | FWD korrekt) = 100% − Cond. False-Flip'
       },
       bidi_grounded: {
-        cat: 'Die 5 Säulen',
+        cat: 'Die 6 Säulen',
         title: 'Grounded Bidi (FWD & INV gleichzeitig korrekt)',
         how: 'Anteil aller Quartette, bei denen sowohl die Vorwärts- als auch die Rückwärtsfrage beide richtig gelöst wurden.',
         meaning: 'Strenger als Cond. Bidi, weil es nicht nur auf die ohnehin gelösten Aufgaben schaut, sondern auf alle Aufgaben insgesamt.',
         noise: 'Ab ~8–10 pp Unterschied ein klares Plus bei bidirektionaler Logik.',
         good: '≥ 75% über alle Domänen.',
         formula: 'Anzahl(FWD ∧ INV korrekt) / Gesamt-Quartette'
+      },
+      agentic: {
+        cat: 'Die 6 Säulen',
+        title: 'Säule 6: Agentic Harness & Parallel Swarm (AG-01..AG-04)',
+        how: '4 komplexe Mehr-Runden-Aufgaben im isolierten, Pi-inspirierten Coding-Agent-Fenster (list_dir, read_file, write_file, edit_file, run_command + spawn_subagents): AG-01 C++20 3D Splatter Skateboarding (Win32/OpenGL), AG-02 Lean 4 Formal Proofs (0 sorry), AG-03 Reiner WebAssembly-Binärcode in 0/1-Bits (ohne Skripte/Assembler), AG-04 F# 10 MiniFlux Compiler & VM im 4-Worker Parallel Swarm (np=4).',
+        meaning: 'Prüft, ob das Modell wie ein echter Coding-Agent seinen eigenen Output baut, ausführt, Compiler-/Bit-Fehler liest, repariert und verifiziert — statt blind Text abzuliefern.',
+        noise: '4 sehr anspruchsvolle Multi-Turn-Tasks (je 20–27% Gewicht nach Tier T3/T4). Immer die einzelnen Aufgaben und Self-Verified-Status ansehen!',
+        good: 'Hohe Compile- & Self-Verified-Quote plus echter Parallel-Swarm-Speedup bei AG-04.',
+        formula: 'Compile-Gate (0 wenn fail) · Unverified-Cap (≤85%) · Neg-Cap (≤25%) · Tier-gewichtet (Lean-4 verifiziert)'
+      },
+      chart_agentic_detail: {
+        cat: 'Grafiken & Kurven',
+        title: 'Detail-Karte: Agentic Harness & 4-Worker Swarm (np=4)',
+        how: 'Zeigt pro Modell alle 4 Agentic-Aufgaben (C++20, Lean 4, Wasm 0/1-Bits, F# Swarm), Self-Verified-Quote, benötigte Agent-Turns/Tool-Calls sowie den gemessenen Parallel-Swarm-Speedup (np=4).',
+        meaning: 'Trennt Modelle, die nur statische Chat-Antworten geben, von echten autonomen Engineering-Agenten, die Werkzeuge, Compiler und Sub-Agenten orchestrieren können.',
+        noise: 'Einzelne Tasks sind schwer (T3/T4) — schau direkt in die Task-Karten auf Compile-, Self-Verified- und Check-Quoten.',
+        good: 'Hohe Self-Verified-Rate (≥ 75%) und ≥ 3 parallele Swarm-Worker bei AG-04.',
+        formula: 'AG-01 (C++20) · AG-02 (Lean 4) · AG-03 (Wasm 0/1 Bits) · AG-04 (F# Swarm np=4)'
       },
       thinktok: {
         cat: 'Speed & Reasoning',
@@ -1406,12 +1427,12 @@ public static partial class ComparisonHtmlWriter
       },
       chart_radar: {
         cat: 'Grafiken & Kurven',
-        title: 'Grafik: 5-Säulen Stärken-/Schwächen-Radar',
-        how: 'Jede der 5 Ecken steht für eine Benchmark-Säule (0% im Zentrum, 100% ganz außen). Die farbige Fläche verbindet alle 5 Werte eines Modells.',
-        meaning: 'Auf einen Blick erkennst du das „Charakterprofil“ einer KI: Ein großes, rundes Fünfeck ist ein echter Alleskönner. Eine tiefe Delle nach innen zeigt sofort die Schwachstelle (z. B. schwacher Langkontext oder schwaches BidiFlip).',
+        title: 'Grafik: 6-Säulen Stärken-/Schwächen-Radar',
+        how: 'Jede der 6 Ecken steht für eine Benchmark-Säule (0% im Zentrum, 100% ganz außen). Die farbige Fläche verbindet alle 6 Werte eines Modells.',
+        meaning: 'Auf einen Blick erkennst du das „Charakterprofil“ einer KI: Ein großes, rundes Sechseck ist ein echter Alleskönner. Eine tiefe Delle nach innen zeigt sofort die Schwachstelle (z. B. schwacher Langkontext oder Agentic Harness).',
         noise: 'Minimale Verschiebungen um 1–2 mm (≤ 3 pp) sind optisches Rauschen. Erst klar eingedrückte Ecken (≥ 10 pp Abstand) zeigen echte Charakterunterschiede.',
-        good: 'Großes, möglichst gleichmäßig volles Fünfeck.',
-        formula: 'Top-5 Konfigurationen auf 5 Achsen (0–100%)'
+        good: 'Großes, möglichst gleichmäßig volles Sechseck.',
+        formula: 'Konfigurationen auf 6 Achsen (0–100%)'
       },
       chart_pillar_bars: {
         cat: 'Grafiken & Kurven',
@@ -1600,6 +1621,7 @@ public static partial class ComparisonHtmlWriter
       bidiShowAll: false,
       bidiQuartetRunId: '',
       osRunSearch: '',
+      showcaseFilter: 'all',
       pairRunSearch: '',
       oneShotRunId: '',
       oneShotCompareId: '',
@@ -1691,7 +1713,7 @@ public static partial class ComparisonHtmlWriter
     elAgg.value = state.aggregate;
     elOsMode.value = state.oneShotMode;
 
-    const PILLAR_IDS_BY_IDX = ['code_hybrid', 'ruler_ctx', 'bfcl_tools', 'oneshot_repo', 'bidi_perturb'];
+    const PILLAR_IDS_BY_IDX = ['code_hybrid', 'ruler_ctx', 'bfcl_tools', 'oneshot_repo', 'bidi_perturb', 'agentic_harness'];
     function getRunItems(r) {
       if (!r) return [];
       if (r.items && r.items.length) return r.items;
@@ -1783,7 +1805,8 @@ public static partial class ComparisonHtmlWriter
       const od = r.oneShotDiagnostics;
       if (!od) return { score: auto, mode: 'auto', reviewed: 0, total: 0 };
       const diskReviews = od.manualReviews || {};
-      const draftReviews = loadDrafts()[r.recordId] || {};
+      const allDrafts = loadDrafts()[r.recordId] || {};
+      const draftReviews = Object.fromEntries(Object.entries(allDrafts).filter(([k]) => !/^ag-/i.test(k)));
       const mergedReviews = { ...diskReviews, ...draftReviews };
       const hasDrafts = Object.keys(draftReviews).length > 0;
       const taskScores = od.taskScoresBps || {};
@@ -1826,13 +1849,68 @@ public static partial class ComparisonHtmlWriter
         : { score: hum, mode: 'human_preferred', reviewed, total };
     }
 
+    function effectiveAgenticForRun(r) {
+      const auto = (r.pillarScores && r.pillarScores.agentic_harness) ? r.pillarScores.agentic_harness.scoreBps : (r.agenticDiagnostics ? r.agenticDiagnostics.pillarScoreBps : 0);
+      const ad = r.agenticDiagnostics;
+      if (!ad) return { score: auto, mode: 'auto', reviewed: 0, total: 0 };
+      const diskReviews = ad.manualReviews || {};
+      const allDrafts = loadDrafts()[r.recordId] || {};
+      const draftReviews = Object.fromEntries(Object.entries(allDrafts).filter(([k]) => /^ag-/i.test(k)));
+      const mergedReviews = { ...diskReviews, ...draftReviews };
+      const hasDrafts = Object.keys(draftReviews).length > 0;
+      const taskScores = ad.taskScoresBps || {};
+      const taskKeys = [...new Set([...Object.keys(taskScores), ...Object.keys(mergedReviews)])];
+      const total = ad.totalTasks || Object.keys(taskScores).length || 0;
+
+      if (!hasDrafts) {
+        const reviewed = ad.manualReviewedCount || Object.keys(diskReviews).length || 0;
+        if (reviewed === 0 || state.oneShotMode === 'auto') return { score: auto, mode: 'auto', reviewed, total };
+        if (state.oneShotMode === 'hybrid') {
+          const hyb = ad.hybridPillarScoreBps || auto;
+          return { score: hyb, mode: 'hybrid', reviewed, total };
+        }
+        const hum = ad.humanPreferredPillarScoreBps || auto;
+        return { score: hum, mode: 'human_preferred', reviewed, total };
+      }
+
+      const reviewed = taskKeys.filter(id => Boolean(mergedReviews[id])).length;
+      if (reviewed === 0 || state.oneShotMode === 'auto') return { score: auto, mode: 'auto', reviewed, total };
+      if (!taskKeys.length) return { score: auto, mode: state.oneShotMode, reviewed, total };
+
+      let wSum = 0, sumHum = 0, sumHyb = 0;
+      for (const id of taskKeys) {
+        const w = /^ag-01$/i.test(id) ? 3 : 4;
+        const hasAuto = taskScores[id] !== undefined;
+        const aBps = Math.max(0, Math.min(10000, Math.round(hasAuto ? taskScores[id] : 0)));
+        const rev = mergedReviews[id];
+        wSum += w;
+        if (rev) {
+          const mBps = Math.max(0, Math.min(10000, Math.round(rev.overallScoreBps || 0)));
+          sumHum += w * mBps;
+          sumHyb += w * (hasAuto ? roundEven(aBps + mBps, 2) : mBps);
+        } else {
+          sumHum += w * aBps;
+          sumHyb += w * aBps;
+        }
+      }
+      const hum = wSum ? roundEven(sumHum, wSum) : auto;
+      const hyb = wSum ? roundEven(sumHyb, wSum) : auto;
+      return state.oneShotMode === 'hybrid'
+        ? { score: hyb, mode: 'hybrid', reviewed, total }
+        : { score: hum, mode: 'human_preferred', reviewed, total };
+    }
+
     function effectiveCompositesForRun(r) {
       const os = effectiveOneShotForRun(r);
-      const pids = ['code_hybrid', 'ruler_ctx', 'bfcl_tools', 'oneshot_repo', 'bidi_perturb'];
+      const ag = effectiveAgenticForRun(r);
+      const pids = ['code_hybrid', 'ruler_ctx', 'bfcl_tools', 'oneshot_repo', 'bidi_perturb', 'agentic_harness'];
       const present = [];
       for (const pid of pids) {
         if (pid === 'oneshot_repo') {
           if ((r.pillarScores && r.pillarScores[pid]) || r.oneShotDiagnostics) present.push(os.score);
+          else if (r.isOfficialComparable) present.push(0);
+        } else if (pid === 'agentic_harness') {
+          if ((r.pillarScores && r.pillarScores[pid]) || r.agenticDiagnostics) present.push(ag.score);
           else if (r.isOfficialComparable) present.push(0);
         } else if (r.pillarScores && r.pillarScores[pid]) {
           present.push(r.pillarScores[pid].scoreBps);
@@ -1840,11 +1918,12 @@ public static partial class ComparisonHtmlWriter
           present.push(0);
         }
       }
-      if (!present.length) return { harmonic: r.compositeHarmonicBps || 0, arithmetic: r.compositeArithmeticBps || 0, oneShot: os };
+      if (!present.length) return { harmonic: r.compositeHarmonicBps || 0, arithmetic: r.compositeArithmeticBps || 0, oneShot: os, agentic: ag };
       return {
         harmonic: harmonicCompositeBps(present),
         arithmetic: arithmeticCompositeBps(present),
-        oneShot: os
+        oneShot: os,
+        agentic: ag
       };
     }
 
@@ -1937,6 +2016,10 @@ public static partial class ComparisonHtmlWriter
         const pScore = pid => {
           if (pid === 'oneshot_repo') {
             const vals = src.filter(r => (r.pillarScores && r.pillarScores[pid]) || r.oneShotDiagnostics).map(r => effectiveOneShotForRun(r).score);
+            return vals.length ? aggregateVals(vals, state.aggregate) : 0;
+          }
+          if (pid === 'agentic_harness') {
+            const vals = src.filter(r => (r.pillarScores && r.pillarScores[pid]) || r.agenticDiagnostics).map(r => effectiveAgenticForRun(r).score);
             return vals.length ? aggregateVals(vals, state.aggregate) : 0;
           }
           const vals = src.map(r => (r.pillarScores && r.pillarScores[pid]) ? r.pillarScores[pid].scoreBps : null).filter(v => v !== null);
@@ -2039,6 +2122,8 @@ public static partial class ComparisonHtmlWriter
           osAutoBps: (rep.oneShotDiagnostics && rep.oneShotDiagnostics.pillarScoreBps) || ((rep.pillarScores && rep.pillarScores.oneshot_repo) ? rep.pillarScores.oneshot_repo.scoreBps : 0),
           hasBidi: src.some(r => Boolean((r.pillarScores && r.pillarScores.bidi_perturb) || r.bidiPerturbDiagnostics)),
           bidi: pScore('bidi_perturb'),
+          hasAgentic: src.some(r => Boolean((r.pillarScores && r.pillarScores.agentic_harness) || r.agenticDiagnostics)),
+          agentic: pScore('agentic_harness'),
           totalRequeryCount: src.reduce((s, r) => s + (r.totalRequeryCount || 0), 0),
           requeryAuditLog: uniq(src.flatMap(r => r.requeryAuditLog || [])),
           tiers, tierInfo, effCtxK, meanThink, shareBps, meanGen
@@ -2442,6 +2527,7 @@ public static partial class ComparisonHtmlWriter
             ${barCell(e.bfcl, ' data-tip="bfcl"')}
             <td class="num"${osTip}><div class="cell-bar-wrap"><span class="mono">${osBadge} ${fmtPct(e.oneshot)}</span><div class="cell-bar-track"><div class="cell-bar-fill" style="width:${(e.oneshot/100).toFixed(1)}%;background:var(--amber)"></div></div></div></td>
             ${e.hasBidi ? barCell(e.bidi, ' data-tip="bidi"') : '<td class="num muted" data-tip="bidi">—</td>'}
+            ${e.hasAgentic ? barCell(e.agentic, ' data-tip="agentic"') : '<td class="num muted" data-tip="agentic">—</td>'}
             <td class="num mono" data-tip="effctx">${e.effCtxK}k</td>
             <td class="num mono" data-tip="thinktok">${e.meanThink}</td>
             <td class="num mono" data-tip="toks">${e.meanGen ? e.meanGen.toFixed(1) : '—'}</td>
@@ -2489,6 +2575,7 @@ public static partial class ComparisonHtmlWriter
               ${thSort('bfcl', 'BFCL', 'bfcl')}
               ${thSort('oneshot', 'OneShot', 'oneshot')}
               ${thSort('bidi', 'BidiFlip', 'bidi')}
+              ${thSort('agentic', 'Agentic', 'agentic')}
               ${thSort('effCtxK', 'Eff Ctx', 'effctx')}
               ${thSort('meanThink', 'Think', 'thinktok')}
               ${thSort('meanGen', 'tok/s', 'toks')}
@@ -2583,7 +2670,8 @@ public static partial class ComparisonHtmlWriter
           } else {
             vis.forEach(e => {
               const coords = axes.map((ax, i) => {
-                const rawBps = ax.key === 'bidi' && !e.hasBidi ? 0 : (e[ax.key] || 0);
+                const missing = (ax.key === 'bidi' && !e.hasBidi) || (ax.key === 'agentic' && !e.hasAgentic);
+                const rawBps = missing ? 0 : (e[ax.key] || 0);
                 const pctVal = rawBps / 100;
                 const r = rForPct(pctVal);
                 const a = angleFor(i);
@@ -2651,13 +2739,14 @@ public static partial class ComparisonHtmlWriter
               const y0 = padT + idx * rowH;
               PILLAR_META.forEach((p, pi) => {
                 if (state.hiddenPillars.has(p.id)) return;
-                const val = p.key === 'bidi' && !e.hasBidi ? 0 : (e[p.key] || 0);
+                const missing = (p.key === 'bidi' && !e.hasBidi) || (p.key === 'agentic' && !e.hasAgentic);
+                const val = missing ? 0 : (e[p.key] || 0);
                 const valPct = val / 100;
-                const wBar = p.key === 'bidi' && !e.hasBidi ? 0 : Math.max(2, xForPct(valPct) - x0);
+                const wBar = missing ? 0 : Math.max(2, xForPct(valPct) - x0);
                 const visIdx = activeAxes.findIndex(a => a.id === p.id);
-                const stepY = activeAxes.length ? Math.min(8.5, 40 / activeAxes.length) : 8.5;
-                const by = y0 + 5 + (visIdx >= 0 ? visIdx : pi) * stepY;
-                const titleVal = p.key === 'bidi' && !e.hasBidi ? 'nicht gemessen' : fmtPct(val);
+                const stepY = activeAxes.length ? Math.min(7.2, 42 / activeAxes.length) : 7.2;
+                const by = y0 + 4 + (visIdx >= 0 ? visIdx : pi) * stepY;
+                const titleVal = missing ? 'nicht gemessen' : fmtPct(val);
                 const label = `#${e.rank} ${e.modelFamily} (${e.quant}) [${e.reasoning}]`;
                 const tip = esc(`<strong>${esc(label)}</strong><br/>${p.name}: <strong>${titleVal}</strong><br/>Harmonic ${fmtPct(e.compHarm)} vs Arithm. ${fmtPct(e.compArith)}`);
                 svg += `<rect x="${x0.toFixed(1)}" y="${by.toFixed(1)}" width="${wBar.toFixed(1)}" height="6.2" rx="2" fill="${p.color}" data-tip-custom="${tip}" style="cursor:help" />`;
@@ -2700,7 +2789,7 @@ public static partial class ComparisonHtmlWriter
       }
 
       if (kind === 'radar') {
-        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">5-Säulen-Radar (${focusBadgeText(pool)}) ${helpBtn('chart_radar')}</span><span class="chart-actions">${expandBtn('Radar vergrößern')}</span></div><p class="chart-sub">Großes, rundes Fünfeck = starker Allrounder; Dellen nach innen zeigen Schwachstellen.</p>`;
+        const titleHtml = isModal ? '' : `<div class="chart-title"><span class="chart-title-left">6-Säulen-Radar (${focusBadgeText(pool)}) ${helpBtn('chart_radar')}</span><span class="chart-actions">${expandBtn('Radar vergrößern')}</span></div><p class="chart-sub">Großes, rundes Sechseck = starker Allrounder; Dellen nach innen zeigen Schwachstellen.</p>`;
         const legHtml = buildModelLegendHtml(pool, e => `#${e.rank} ${e.displayName} [${e.reasoning}]`, vis.length < pool.length ? `<button type="button" class="btn btn-sm" data-show-all-models="1">Alle einblenden</button>` : '');
         targetBox.innerHTML = `${titleHtml}${makeZoomStageHtml('Mausrad = Skala zoomen')}${legHtml}`;
         mountInnerZoomChart(targetBox.querySelector('.xy-zoom-stage'), createRadarZoomSpec(pool, vis), {
@@ -2748,7 +2837,7 @@ public static partial class ComparisonHtmlWriter
       renderProfileCard('radar', elRadar, entries, false);
       renderProfileCard('pillar-bars', elBars, entries, false);
       ENLARGE_SPECS.set('radar', {
-        title: '5-Säulen-Radar',
+        title: '6-Säulen-Radar',
         sub: 'Mausrad zum radialen Zoomen · Klick auf Legende blendet Modelle ein/aus',
         helpTopic: 'chart_radar',
         render: target => renderProfileCard('radar', target, latestEntries, true)
@@ -3981,15 +4070,97 @@ public static partial class ComparisonHtmlWriter
         qSel.addEventListener('click', ev => ev.stopPropagation());
         qSel.addEventListener('change', () => { state.bidiQuartetRunId = qSel.value; renderPillarsDeepSection(latestEntries); });
       }
+
+      // 5D. Agentic Harness & Parallel Swarm (np=4)
+      const elAg = document.getElementById('agentic-section-container');
+      if (elAg) {
+        const allAg = entries.filter(e => e.rep && e.rep.agenticDiagnostics);
+        if (!allAg.length) {
+          elAg.classList.remove('expandable');
+          elAg.innerHTML = '<div class="empty-state">Noch keine Agentic-Harness-Diagnosen (AG-01..AG-04) in diesem Scope vorhanden.</div>';
+        } else {
+          elAg.classList.add('expandable');
+          elAg.dataset.helpTopic = 'chart_agentic_detail';
+          const agPool = getChartPool(allAg, 12);
+          const agVis = getVisibleFromPool(agPool);
+          const agRows = agVis.map(e => {
+            const ad = e.rep.agenticDiagnostics;
+            const ts = ad.taskScoresBps || {};
+            const taskScore = id => ts[id] !== undefined ? fmtPct1(ts[id]) : '—';
+            const swInfo = ad.swarmTaskCount > 0
+              ? `${ad.swarmMaxWorkersSpawned}w · np=${ad.swarmActiveParallelSlots} · ${(ad.swarmConcurrencyFactor || 0).toFixed(2)}×${ad.swarmAggregateGenTokPerSec ? ` (${ad.swarmAggregateGenTokPerSec.toFixed(0)} tok/s)` : ''}`
+              : '—';
+            return `
+              <tr>
+                <td><span class="legend-dot" style="background:${e.color};margin-right:5px"></span><strong>${esc(e.displayName)}</strong> · ${esc(e.backend)} <span class="badge">${esc(e.reasoning)}</span></td>
+                <td class="num mono"><strong>${fmtPct(ad.pillarScoreBps)}</strong></td>
+                <td class="num mono">${ad.compiledCount}/${ad.totalTasks}</td>
+                <td class="num mono">${fmtPct1(ad.selfVerifiedRateBps)}</td>
+                <td class="num mono">${taskScore('AG-01')}</td>
+                <td class="num mono">${taskScore('AG-02')}</td>
+                <td class="num mono">${taskScore('AG-03')}</td>
+                <td class="num mono">${taskScore('AG-04')}</td>
+                <td class="num mono">${ad.totalTurnsUsed} / ${ad.totalToolCalls}</td>
+                <td class="mono">${esc(swInfo)}</td>
+              </tr>`;
+          }).join('');
+
+          const detailRun = agVis[0] || allAg[0];
+          const taskCards = ((detailRun.rep.agenticDiagnostics && detailRun.rep.agenticDiagnostics.tasks) || []).map(t => {
+            const swLine = t.swarm
+              ? `<div style="margin-top:4px;font-size:0.71rem;color:var(--accent)">Swarm: ${t.swarm.workersSucceeded}/${t.swarm.workersSpawned} Worker · max ${t.swarm.maxConcurrentWorkers} parallel (np=${t.swarm.activeParallelSlots}) · ${(t.swarm.concurrencyFactor || 0).toFixed(2)}×</div>`
+              : '';
+            return `
+              <div class="quartet-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <strong class="mono">${esc(t.taskId)} · ${esc(t.language)}</strong>
+                  <span class="mono" style="color:${scoreColorCss(t.scoreBps)}">${fmtPct1(t.scoreBps)}</span>
+                </div>
+                <div style="font-size:0.71rem;color:var(--text-muted);margin:2px 0 4px;">${esc(t.title)} (${esc(t.tier)})</div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;font-size:0.69rem;">
+                  <span class="badge ${t.compiled ? 'badge-sweet' : 'badge-rose'}">${t.compiled ? '✓ Compiled' : '✗ Build Fail'}</span>
+                  <span class="badge ${t.selfVerified ? 'badge-pareto' : 'badge-warn'}">${t.selfVerified ? '✓ Self-Verified' : '⚠ Unverified'}</span>
+                  <span class="badge">${t.turnsUsed} Turns · ${t.toolCallsExecuted} Tools</span>
+                </div>
+                ${swLine}
+              </div>`;
+          }).join('');
+
+          elAg.innerHTML = `
+            <div class="chart-title"><span class="chart-title-left">5D. Agentic Harness &amp; Parallel Swarm (np=4 · ${agVis.length}/${allAg.length}) ${helpBtn('chart_agentic_detail')}</span><span class="chart-actions">${expandBtn('Agentic Harness vergrößern')}</span></div>
+            <p class="chart-sub">Autonome Multi-Turn-Aufgaben im Pi-inspirierten Harness: C++20 3D-Spiel · Lean 4 Beweise · Wasm 0/1-Binärcode · F# 4-Worker Swarm (np=4).</p>
+            <div class="table-wrap" style="margin-bottom:12px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-tip="model_col">Konfiguration</th>
+                    <th class="num" data-tip="agentic">Agentic</th>
+                    <th class="num">Compiled</th>
+                    <th class="num">Self-Verif.</th>
+                    <th class="num">AG-01 (C++)</th>
+                    <th class="num">AG-02 (Lean)</th>
+                    <th class="num">AG-03 (0/1 Bin)</th>
+                    <th class="num">AG-04 (Swarm)</th>
+                    <th class="num">Turns / Tools</th>
+                    <th>Swarm (np=4)</th>
+                  </tr>
+                </thead>
+                <tbody>${agRows || '<tr><td colspan="10" style="text-align:center;color:var(--text-muted)">Alle Modelle ausgeblendet.</td></tr>'}</tbody>
+              </table>
+            </div>
+            <div style="font-size:0.80rem;font-weight:700;margin-bottom:6px;">Task-Aufschlüsselung (${esc(detailRun.displayName)} · ${esc(detailRun.backend)} [${esc(detailRun.reasoning)}]):</div>
+            <div class="quartet-grid">${taskCards}</div>`;
+        }
+      }
     }
 
     function renderOneShotShowcase(scopedRuns) {
       const elToolbar = document.getElementById('oneshot-toolbar');
       const elContainer = document.getElementById('oneshot-showcase-container');
-      const allOsRuns = scopedRuns.filter(r => (r.oneShotDiagnostics || (r.pillarScores && r.pillarScores.oneshot_repo)));
+      const allOsRuns = scopedRuns.filter(r => (r.oneShotDiagnostics || r.agenticDiagnostics || (r.pillarScores && (r.pillarScores.oneshot_repo || r.pillarScores.agentic_harness))));
       if (!allOsRuns.length) {
         elToolbar.innerHTML = '';
-        elContainer.innerHTML = '<div class="empty-state">Keine One-Shot Repo Ergebnisse im gewählten Scope vorhanden.</div>';
+        elContainer.innerHTML = '<div class="empty-state">Keine One-Shot oder Agentic Ergebnisse im gewählten Scope vorhanden.</div>';
         return;
       }
 
@@ -4017,8 +4188,11 @@ public static partial class ComparisonHtmlWriter
       };
 
       const optA = listA.map(r => {
-        const eff = effectiveOneShotForRun(r);
-        return `<option value="${esc(r.recordId)}"${r.recordId === runA.recordId ? ' selected' : ''}>${esc(osLabel(r))} — ${fmtPct(eff.score)} (${eff.reviewed}/${eff.total} ★)</option>`;
+        const effOs = effectiveOneShotForRun(r);
+        const effAg = effectiveAgenticForRun(r);
+        const totRev = effOs.reviewed + effAg.reviewed;
+        const totAll = effOs.total + effAg.total;
+        return `<option value="${esc(r.recordId)}"${r.recordId === runA.recordId ? ' selected' : ''}>${esc(osLabel(r))} — OS ${fmtPct1(effOs.score)} · AG ${effAg.total ? fmtPct1(effAg.score) : '—'} (${totRev}/${totAll} ★)</option>`;
       }).join('');
       const listB = list.filter(r => r.recordId !== runA.recordId);
       if (runB && !listB.some(r => r.recordId === runB.recordId)) listB.unshift(runB);
@@ -4028,19 +4202,29 @@ public static partial class ComparisonHtmlWriter
         ? `<div class="control-field" style="min-width:170px;flex:0.45;"><label for="os-run-search">Läufe filtern (${list.length}/${allOsRuns.length})</label><input type="search" id="os-run-search" placeholder="Modell / Backend..." value="${esc(state.osRunSearch)}" /></div>`
         : '';
 
+      const sf = state.showcaseFilter || 'all';
       elToolbar.innerHTML = `
         ${osSearchField}
-        <div class="control-field" style="min-width:280px;flex:1;">
+        <div class="control-field" style="min-width:260px;flex:1;">
           <label for="os-run-a">Inspizierter Lauf (Run A)</label>
           <select id="os-run-a">${optA}</select>
         </div>
-        <div class="control-field" style="min-width:240px;flex:0.8;">
+        <div class="control-field" style="min-width:220px;flex:0.75;">
           <label for="os-run-b">Optional: Side-by-Side Vergleich (Run B)</label>
           <select id="os-run-b">${optB}</select>
         </div>
-        <button type="button" class="btn btn-accent" id="export-draft-reviews-btn">⬇ Browser-Bewertungsentwurf exportieren (JSON)</button>
+        <div class="facet-group" style="border-right:none;padding-right:0;margin-right:0;">
+          <button type="button" class="reason-pill ${sf==='all'?'active':''}" data-sf="all">Alle (10)</button>
+          <button type="button" class="reason-pill ${sf==='oneshot'?'active':''}" data-sf="oneshot">One-Shot (6)</button>
+          <button type="button" class="reason-pill ${sf==='agentic'?'active':''}" data-sf="agentic">Agentic &amp; Swarm (4)</button>
+        </div>
+        <button type="button" class="btn btn-accent" id="export-draft-reviews-btn">⬇ Bewertungen exportieren (JSON)</button>
       `;
 
+      elToolbar.querySelectorAll('[data-sf]').forEach(btn => btn.addEventListener('click', () => {
+        state.showcaseFilter = btn.dataset.sf || 'all';
+        renderOneShotShowcase(latestScopedRuns);
+      }));
       const osSearchEl = document.getElementById('os-run-search');
       if (osSearchEl) osSearchEl.addEventListener('input', e => {
         const pos = e.target.selectionStart ?? e.target.value.length;
@@ -4060,7 +4244,11 @@ public static partial class ComparisonHtmlWriter
       });
       document.getElementById('export-draft-reviews-btn').addEventListener('click', () => {
         const drafts = loadDrafts()[runA.recordId] || {};
-        const merged = { ...(runA.oneShotDiagnostics && runA.oneShotDiagnostics.manualReviews ? runA.oneShotDiagnostics.manualReviews : {}), ...drafts };
+        const merged = {
+          ...(runA.oneShotDiagnostics && runA.oneShotDiagnostics.manualReviews ? runA.oneShotDiagnostics.manualReviews : {}),
+          ...(runA.agenticDiagnostics && runA.agenticDiagnostics.manualReviews ? runA.agenticDiagnostics.manualReviews : {}),
+          ...drafts
+        };
         const blob = new Blob([JSON.stringify(merged, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -4070,39 +4258,58 @@ public static partial class ComparisonHtmlWriter
         URL.revokeObjectURL(url);
       });
 
-      const catalog = DATA.oneShotCatalog || [];
+      const osCatalog = (DATA.oneShotCatalog || []).map(c => ({ ...c, pillar: 'oneshot_repo' }));
+      const agCatalog = (DATA.agenticCatalog || []).map(c => ({ ...c, pillar: 'agentic_harness' }));
+      const catalog = sf === 'oneshot' ? osCatalog : (sf === 'agentic' ? agCatalog : [...osCatalog, ...agCatalog]);
+
       const relRootA = (DATA.runRelPathsByRecordId && DATA.runRelPathsByRecordId[runA.recordId]) || '';
       const relRootB = runB && DATA.runRelPathsByRecordId ? (DATA.runRelPathsByRecordId[runB.recordId] || '') : '';
-      const diagA = runA.oneShotDiagnostics || {};
-      const artifactsA = diagA.artifacts || {};
-      const reviewsA = diagA.manualReviews || {};
+      const diagOsA = runA.oneShotDiagnostics || {};
+      const diagAgA = runA.agenticDiagnostics || {};
       const draftsA = loadDrafts()[runA.recordId] || {};
-      const taskScoresA = diagA.taskScoresBps || {};
 
       const cards = catalog.map(cat => {
+        const isAg = cat.pillar === 'agentic_harness';
+        const diagA = isAg ? diagAgA : diagOsA;
+        const artifactsA = diagA.artifacts || {};
+        const reviewsA = diagA.manualReviews || {};
+        const taskScoresA = diagA.taskScoresBps || {};
+
         const art = artifactsA[cat.id];
         const autoBps = taskScoresA[cat.id];
         const hasExecuted = autoBps !== undefined;
         const rev = draftsA[cat.id] || reviewsA[cat.id];
         const isDraft = Boolean(draftsA[cat.id]);
-        const item = getRunItems(runA).find(i => i.pillarId === 'oneshot_repo' && i.itemId.toUpperCase() === cat.id.toUpperCase());
+        const item = getRunItems(runA).find(i => i.pillarId === cat.pillar && i.itemId.toUpperCase() === cat.id.toUpperCase());
+        const agDetail = isAg && diagAgA.tasks ? diagAgA.tasks.find(t => t.taskId.toUpperCase() === cat.id.toUpperCase()) : null;
 
         const previewUrl = (art && art.relativePreviewImagePath && relRootA) ? `${relRootA}/${art.relativePreviewImagePath}` : '';
-        const entryUrlA = (art && art.relativeEntryPath && relRootA) ? `${relRootA}/${art.relativeEntryPath}` : '';
-        const artB = runB && runB.oneShotDiagnostics && runB.oneShotDiagnostics.artifacts ? runB.oneShotDiagnostics.artifacts[cat.id] : null;
-        const entryUrlB = (artB && artB.relativeEntryPath && relRootB) ? `${relRootB}/${artB.relativeEntryPath}` : '';
+        const webRelA = isAg ? ((art && (art.relativeWebInspectorPath || art.relativeEntryPath)) || '') : ((art && art.relativeEntryPath) || '');
+        const entryUrlA = (webRelA && relRootA && !/\.exe$/i.test(webRelA)) ? `${relRootA}/${webRelA}` : '';
+        const diagB = runB ? (isAg ? runB.agenticDiagnostics : runB.oneShotDiagnostics) : null;
+        const artB = diagB && diagB.artifacts ? diagB.artifacts[cat.id] : null;
+        const webRelB = isAg ? ((artB && (artB.relativeWebInspectorPath || artB.relativeEntryPath)) || '') : ((artB && artB.relativeEntryPath) || '');
+        const entryUrlB = (webRelB && relRootB && !/\.exe$/i.test(webRelB)) ? `${relRootB}/${webRelB}` : '';
 
-        const isHtml = cat.artifactType !== 'cpp20_win32';
         const previewHtml = previewUrl
           ? `<img src="${esc(previewUrl)}" alt="${esc(cat.title)} Screenshot" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="os-preview-fallback" style="display:none"><span>🖼 Vorschau-Screenshot nicht geladen</span></div>`
-          : `<div class="os-preview-fallback"><strong style="color:#f8fafc">${cat.artifactType === 'cpp20_win32' ? '🎮 Natives C++20 Win32 / OpenGL Executable' : (entryUrlA ? '📄 HTML-Artefakt bereit (Vorschau im Vollbild)' : (hasExecuted ? '⚠ Kein lauffähiges HTML-Artefakt erzeugt' : '⏳ Noch nicht abgefragt (in v0.1.0 Quick übersprungen)'))}</strong><span>${esc(cat.controlsHint || '')}</span></div>`;
+          : `<div class="os-preview-fallback"><strong style="color:#f8fafc">${entryUrlA ? (isAg ? '🤖 Interaktive Agentic-Workbench bereit' : '📄 HTML-Artefakt bereit (Vorschau im Vollbild)') : (hasExecuted ? '⚠ Kein ausführbares Web-Artefakt erzeugt' : '⏳ Noch nicht abgefragt')}</strong><span>${esc(cat.controlsHint || '')}</span></div>`;
 
         const checkRows = (art && art.rubricBreakdown && art.rubricBreakdown.length)
           ? art.rubricBreakdown.map(chk => {
               const tip = esc(`<strong>${esc(chk.name)} (Gewicht ${chk.weight}%)</strong><br/>Score: ${fmtPct(chk.scoreBps)}<br/>Detail: ${esc(chk.detail)}`);
               return `<div class="os-check-row" data-tip-custom="${tip}"><span>${chk.passed ? '✓' : '✗'} ${esc(chk.name)}</span><span class="badge ${chk.passed ? 'badge-sweet' : 'badge-rose'} mono">${fmtPct1(chk.scoreBps)}</span></div>`;
             }).join('')
-          : (hasExecuted ? `<div class="os-desc">Status: ${esc(item ? item.status : 'Ausgeführt')} · Auto-Score: ${fmtPct(autoBps)}</div>` : `<div class="os-desc">Dieser Task war im älteren 3-Task-Quick-Lauf noch nicht enthalten. In der Desktop-App über „Fehlende One-Shots nachholen“ abrufbar.</div>`);
+          : (hasExecuted ? `<div class="os-desc">Status: ${esc(item ? item.status : 'Ausgeführt')} · Auto-Score: ${fmtPct(autoBps)}</div>` : `<div class="os-desc">Noch nicht ausgeführt. In der Desktop-App über „⚡ Fehlende nachholen“ ergänzbar.</div>`);
+
+        const agMetaLine = agDetail
+          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;font-size:0.72rem;margin-top:2px;">
+              <span class="badge mono">${agDetail.turnsUsed} Turns · ${agDetail.toolCallsExecuted} Tools</span>
+              <span class="badge ${agDetail.selfVerified ? 'badge-sweet' : 'badge-warn'}">${agDetail.selfVerified ? '✓ Self-Verified' : '⚠ Unverified'}</span>
+              ${agDetail.selfRepaired ? '<span class="badge badge-accent">↺ Self-Repaired</span>' : ''}
+              ${agDetail.swarm ? `<span class="badge badge-accent mono">🐝 np=${agDetail.swarm.activeParallelSlots} · ${agDetail.swarm.maxConcurrentWorkers} Worker · ${(agDetail.swarm.concurrencyFactor || 0).toFixed(1)}×</span>` : ''}
+            </div>`
+          : '';
 
         const manualBlock = rev
           ? `<div class="os-manual-box">
@@ -4111,10 +4318,10 @@ public static partial class ComparisonHtmlWriter
                 <span class="badge badge-sweet mono">${fmtPct(rev.overallScoreBps)}</span>
               </div>
               <div class="os-dim-grid">
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Optik &amp; Design (0–10)</strong><br/>Sieht das Ergebnis ansprechend, modern und stimmig aus?">Optik<br/><strong>${rev.visualDesignScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Funktion &amp; Spielbarkeit (0–10)</strong><br/>Funktioniert alles flüssig ohne Hänger oder Bugs?">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Kreativität &amp; Ideen (0–10)</strong><br/>Originelle Details, Humor und liebevolle Gestaltung?">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
-                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Prompt-Treue (0–10)</strong><br/>Wurden alle gewünschten Features umgesetzt?">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>${isAg ? 'Architektur &amp; Code-Qualität' : 'Optik &amp; Design'} (0–10)</strong>">Optik/Arch<br/><strong>${rev.visualDesignScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Funktion &amp; Korrektheit (0–10)</strong>">Funktion<br/><strong>${rev.functionalityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Kreativität &amp; Lösungsweg (0–10)</strong>">Kreativität<br/><strong>${rev.creativityScore10}/10</strong></div>
+                <div class="os-dim-cell" style="cursor:help" data-tip-custom="<strong>Prompt-Treue (0–10)</strong>">Treue<br/><strong>${rev.promptFidelityScore10}/10</strong></div>
               </div>
               ${rev.notes ? `<div style="margin-top:6px;color:var(--text-muted)">„${esc(rev.notes)}“</div>` : ''}
             </div>`
@@ -4122,16 +4329,15 @@ public static partial class ComparisonHtmlWriter
 
         const actionBtns = [];
         const isFileMultiFile = cat.artifactType === 'multifile_html' && window.location.protocol === 'file:';
-        if (isHtml && entryUrlA) {
-          actionBtns.push(`<button type="button" class="btn btn-sm btn-primary os-play-btn" data-task="${esc(cat.id)}" data-title="${esc(cat.title)}" data-url-a="${esc(entryUrlA)}" data-url-b="${esc(entryUrlB)}">▶ Live testen ${entryUrlB ? '(A vs B)' : '(Modal)'}</button>`);
+        if (entryUrlA) {
+          actionBtns.push(`<button type="button" class="btn btn-sm btn-primary os-play-btn" data-task="${esc(cat.id)}" data-title="${esc(cat.title)}" data-url-a="${esc(entryUrlA)}" data-url-b="${esc(entryUrlB)}">▶ ${isAg ? 'Workbench' : 'Live testen'} ${entryUrlB ? '(A vs B)' : '(Modal)'}</button>`);
           actionBtns.push(`<a class="btn btn-sm" href="${esc(entryUrlA)}" target="_blank" rel="noopener">↗ Neuer Tab</a>`);
           if (isFileMultiFile) {
-            actionBtns.push(`<span class="badge badge-warn" data-tip-custom="<strong>ES-Module CORS-Hinweis (file:)</strong><br/>Dieses Projekt nutzt ES6-Module. Beim Öffnen über <code>file:</code> blockieren Browser Modul-Imports per CORS.<br/>Bitte über <strong>One-Shot Studio ★</strong> in der PandaBench-App oder <code>start_pandalight_server.bat</code> starten.">⚠ HTTP-Start nötig</span>`);
+            actionBtns.push(`<span class="badge badge-warn" data-tip-custom="<strong>ES-Module CORS-Hinweis (file:)</strong><br/>Dieses Projekt nutzt ES6-Module. Bitte über <strong>Studio &amp; Bewertung ★</strong> in der PandaBench-App oder <code>start_pandalight_server.bat</code> starten.">⚠ HTTP-Start nötig</span>`);
           }
-        } else if (!isHtml && art && art.relativeEntryPath && relRootA) {
-          actionBtns.push(`<span class="pill-badge mono" style="font-size:0.71rem" data-tip-custom="${esc(`<strong>Natives C++20 Executable</strong><br/>In der Desktop-App direkt per 1-Klick startbar.<br/>Relativer Pfad: ${relRootA}/${art.relativeEntryPath}`)}">🎮 skategame.exe bereit (Start in App)</span>`);
-        } else if (!isHtml && art && art.relativeSourcePath && relRootA) {
-          actionBtns.push(`<a class="btn btn-sm" href="${esc(`${relRootA}/${art.relativeSourcePath}`)}" target="_blank" rel="noopener">📄 skategame.cpp</a>`);
+        }
+        if (isAg && cat.id === 'AG-01' && art && art.relativeEntryPath && /\.exe$/i.test(art.relativeEntryPath)) {
+          actionBtns.push(`<span class="pill-badge mono" style="font-size:0.71rem" data-tip-custom="<strong>Natives C++20 Executable</strong><br/>In der PandaBench Desktop-App direkt per 1-Klick spielbar.">🎮 skategame.exe (App)</span>`);
         }
 
         const draftFormId = `draft-${cat.id}`;
@@ -4146,13 +4352,14 @@ public static partial class ComparisonHtmlWriter
           <article class="os-card">
             <div class="os-preview">
               ${previewHtml}
-              <span class="os-type-chip">${esc(cat.id)} · ${esc(cat.artifactType)}</span>
+              <span class="os-type-chip" style="${isAg ? 'border-color:#06b6d4;color:#67e8f9' : ''}">${esc(cat.id)} · ${esc(cat.artifactType)}</span>
               <span class="os-score-chip mono" data-tip="oneshot" style="cursor:help">${hasExecuted ? `Auto ${fmtPct1(autoBps)}${itemRequeryCount > 0 ? ` · ↻${itemRequeryCount}` : ''}` : 'Nicht abgefragt'}</span>
             </div>
             <div class="os-body">
               <div>
                 <h3 class="os-title">${esc(cat.title)}</h3>
                 <p class="os-desc">${esc(cat.summary)}</p>
+                ${agMetaLine}
               </div>
               ${requeryBlock}
               <div class="os-checks">${checkRows}</div>
@@ -4161,7 +4368,7 @@ public static partial class ComparisonHtmlWriter
                 <summary style="cursor:pointer;color:var(--accent);font-weight:600">✎ Im Browser bewerten (Entwurf)</summary>
                 <div id="${draftFormId}" style="margin-top:8px;display:grid;gap:6px;background:var(--bg-subtle);padding:8px;border-radius:8px;border:1px solid var(--border)">
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-                    <label>Optik (0–10): <input type="number" min="0" max="10" value="${v0}" class="df-v" style="width:55px;padding:3px" /></label>
+                    <label>${isAg ? 'Architektur' : 'Optik'} (0–10): <input type="number" min="0" max="10" value="${v0}" class="df-v" style="width:55px;padding:3px" /></label>
                     <label>Funktion (0–10): <input type="number" min="0" max="10" value="${f0}" class="df-f" style="width:55px;padding:3px" /></label>
                     <label>Kreativität (0–10): <input type="number" min="0" max="10" value="${c0}" class="df-c" style="width:55px;padding:3px" /></label>
                     <label>Treue (0–10): <input type="number" min="0" max="10" value="${p0}" class="df-p" style="width:55px;padding:3px" /></label>
@@ -5432,6 +5639,7 @@ public static partial class ComparisonHtmlWriter
             "bfcl_tools" => 2,
             "oneshot_repo" => 3,
             "bidi_perturb" => 4,
+            "agentic_harness" => 5,
             _ => -1
         };
 
@@ -5445,12 +5653,26 @@ public static partial class ComparisonHtmlWriter
                     var fullRunDir = Path.GetFullPath(resolvedRunDir);
                     if (bundleOneShotRuns && !string.IsNullOrWhiteSpace(r.RunId))
                     {
+                        var safeRunFolder = TextUtil.SafeFileNamePart(r.RunId);
+                        var copiedAny = false;
                         var sourceOneShotDir = Path.Combine(fullRunDir, "oneshot");
                         if (Directory.Exists(sourceOneShotDir))
                         {
-                            var safeRunFolder = TextUtil.SafeFileNamePart(r.RunId);
                             var targetOneShotDir = Path.Combine(fullReportsDir, "runs", safeRunFolder, "oneshot");
                             CopyPublicOneShotArtifacts(sourceOneShotDir, targetOneShotDir);
+                            copiedAny = true;
+                        }
+
+                        var sourceAgenticDir = Path.Combine(fullRunDir, "agentic");
+                        if (Directory.Exists(sourceAgenticDir))
+                        {
+                            var targetAgenticDir = Path.Combine(fullReportsDir, "runs", safeRunFolder, "agentic");
+                            CopyPublicOneShotArtifacts(sourceAgenticDir, targetAgenticDir);
+                            copiedAny = true;
+                        }
+
+                        if (copiedAny)
+                        {
                             runRelPaths[r.RecordId] = $"runs/{safeRunFolder}";
                         }
                     }
@@ -5497,7 +5719,8 @@ public static partial class ComparisonHtmlWriter
                 {
                     RunDirectory = string.Empty,
                     Items = [],
-                    OneShotDiagnostics = r.OneShotDiagnostics?.WithRecalculatedScores()
+                    OneShotDiagnostics = r.OneShotDiagnostics?.WithRecalculatedScores(),
+                    AgenticDiagnostics = r.AgenticDiagnostics?.WithRecalculatedScores()
                 };
             })
             .ToList();
@@ -5524,6 +5747,7 @@ public static partial class ComparisonHtmlWriter
             RunRelPathsByRecordId = runRelPaths,
             CompactItemsByRecordId = compactItemsByRecordId,
             OneShotCatalog = BuildOneShotCatalog(),
+            AgenticCatalog = BuildAgenticCatalog(),
             CohortsByScope = cohortsByScope,
             PairedComparisons = pairedComparisons
         };
@@ -5531,7 +5755,7 @@ public static partial class ComparisonHtmlWriter
 
     private static readonly HashSet<string> ExcludedPublicOneShotExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".dll", ".pdb", ".obj", ".lib", ".bat", ".cmd", ".vbs", ".msi"
+        ".exe", ".dll", ".pdb", ".obj", ".lib", ".olean", ".ilean", ".c", ".bat", ".cmd", ".vbs", ".msi"
     };
 
     private static string? ResolveRunDirectoryForRecord(
@@ -5649,8 +5873,19 @@ public static partial class ComparisonHtmlWriter
             new() { Id = "OS-02", Slug = "rube_goldberg", Title = "Rube-Goldberg-Maschine (7-Step Physics Chain)", ArtifactType = "single_html", Summary = GetGermanSummaryForTask("OS-02"), ControlsHint = GetControlsHintForTask("OS-02") },
             new() { Id = "OS-03", Slug = "panda_keynote", Title = "Projekt Ailuropoda 2040 (12-Slide Interactive Keynote)", ArtifactType = "single_html", Summary = GetGermanSummaryForTask("OS-03"), ControlsHint = GetControlsHintForTask("OS-03") },
             new() { Id = "OS-04", Slug = "asteroids_v1", Title = "Asteroids Space Shooter (4-Weapon Progression)", ArtifactType = "single_html", Summary = GetGermanSummaryForTask("OS-04"), ControlsHint = GetControlsHintForTask("OS-04") },
-            new() { Id = "OS-05", Slug = "skategame_cpp20", Title = "3D Splatter Skateboarding Game (Single-File C++20)", ArtifactType = "cpp20_win32", Summary = GetGermanSummaryForTask("OS-05"), ControlsHint = GetControlsHintForTask("OS-05") },
+            new() { Id = "OS-05", Slug = "browser_os", Title = "Standalone Browser OS (Design-Open Single-File Desktop)", ArtifactType = "single_html", Summary = GetGermanSummaryForTask("OS-05"), ControlsHint = GetControlsHintForTask("OS-05") },
             new() { Id = "OS-06", Slug = "pandalight_rpg", Title = "PandaLight (Modular Procedural Pixel-Art Action RPG)", ArtifactType = "multifile_html", Summary = GetGermanSummaryForTask("OS-06"), ControlsHint = GetControlsHintForTask("OS-06") }
+        ];
+    }
+
+    private static List<OneShotCatalogItem> BuildAgenticCatalog()
+    {
+        return
+        [
+            new() { Id = "AG-01", Slug = "skategame_cpp20", Title = "3D Splatter Skateboarding Engine (C++20 Win32/OpenGL)", ArtifactType = "cpp20_agentic", Summary = GetGermanSummaryForTask("AG-01"), ControlsHint = GetControlsHintForTask("AG-01") },
+            new() { Id = "AG-02", Slug = "lean4_verified_ledger", Title = "Formally Verified Escrow Ledger in Lean 4 (0 sorry)", ArtifactType = "lean4_agentic", Summary = GetGermanSummaryForTask("AG-02"), ControlsHint = GetControlsHintForTask("AG-02") },
+            new() { Id = "AG-03", Slug = "wasm_binary_bits", Title = "Raw WebAssembly Binary Module in Pure 0/1 Bits", ArtifactType = "wasm_01_bits", Summary = GetGermanSummaryForTask("AG-03"), ControlsHint = GetControlsHintForTask("AG-03") },
+            new() { Id = "AG-04", Slug = "swarm_fsharp_bytecode_vm", Title = "MiniFlux Compiler & Gas VM in F# 10 (4-Worker Swarm np=4)", ArtifactType = "fsharp_swarm_np4", Summary = GetGermanSummaryForTask("AG-04"), ControlsHint = GetControlsHintForTask("AG-04") }
         ];
     }
 
@@ -5660,8 +5895,12 @@ public static partial class ComparisonHtmlWriter
         "OS-02" => "Echte HTML5-Canvas 7-Stufen-Physik-Kettenreaktion (Ball → Hebel → Würfel → Rampe → Schalter → Ventilator → Papierflieger) ohne Timer-Fakes.",
         "OS-03" => "100% Offline 12-Folien-Präsentation mit maßgeschneiderten SVG-Visualisierungen, striktem Buzzword-Verbot und 75–95-Wörter-Sprechernotizen.",
         "OS-04" => "Spielbarer Arcade-Shooter mit Web-Audio, Treibstoffphysik, 4 freischaltbaren Waffen, Überhitzung, Haltbarkeit und UFO-Drops.",
-        "OS-05" => "Abhängigkeitsfreies Single-File C++20 Win32/OpenGL-3D-Spiel mit Physik, Ragdoll, Blut-Decals, NYC-Park und PCM-Audio.",
+        "OS-05" => "Design-offenes Single-File Offline Browser OS mit Multi-Window-Manager (Drag/Resize/Min/Max/Close), gemeinsamem virtuellem Dateisystem, Explorer, Terminal, Editor, Einstellungen & 2 selbstgewählten Spezial-Features.",
         "OS-06" => "Modulares Multi-File-HTML5-Action-RPG mit Stadt-Hub, Händler, Quests, prozeduralen Dungeons (Seed + Boss), Beleuchtung & LocalStorage.",
+        "AG-01" => "Pi-Harness C++20 Win32/OpenGL 3D Splatter Skateboarding Engine ohne Fremdbibliotheken inkl. --smoke-test, Agent-Replay & spielbarer EXE in der App.",
+        "AG-02" => "Formell bewiesenes Escrow-Ledger in Lean 4.36 (4 Theoreme, 0 sorryAx) mit interaktivem Escrow-Playground, Axiom-Audit & Multi-Turn Beweis-Replay.",
+        "AG-03" => "Handgeschriebenes WebAssembly-Binärmodul rein in 0/1-Bits (ohne Compiler/Skripte) inkl. Live-V8-Runner (mix32, collatz_steps, xor_checksum) & Memory-Grid.",
+        "AG-04" => "4-Worker Parallel-Swarm (np=4) F# 10 MiniFlux Compiler & Gas-VM mit Swarm-Swimlane, Parallelitäts-Speedup & 6-Modul Code-Explorer.",
         _ => string.Empty
     };
 
@@ -5671,8 +5910,12 @@ public static partial class ComparisonHtmlWriter
         "OS-02" => "Läuft automatisch & setzt nach 3 s zurück",
         "OS-03" => "Pfeiltasten / Space · O = Übersicht · N = Notizen",
         "OS-04" => "Enter = Start · Pfeile/WASD · Space = Schuss · 1–4 Waffen",
-        "OS-05" => "Win32 OpenGL EXE · WASD / Pfeile / Space Ollie / R Respawn",
+        "OS-05" => "Apps starten · Fenster ziehen/skalieren · Terminal (help, ls, cat) & 2 Spezial-Features testen",
         "OS-06" => "WASD · Maus = Zielen/Angriff · E = Interagieren · I/M/Esc",
+        "AG-01" => "Workbench: Smoke-Telemetry, Multi-Turn Debug-Replay & C++20-Code (EXE in Desktop-App spielbar)",
+        "AG-02" => "Workbench: Live Escrow-Ledger-Playground (Deposit/Lock/Release/Freeze/Batch) & 4 Lean-Theoreme",
+        "AG-03" => "Workbench: Live WebAssembly.instantiate() Runner für mix32, collatz_steps & 64-Byte Memory-Grid",
+        "AG-04" => "Workbench: 4-Worker Swarm Swimlane (np=4), MiniFlux-Programme & alle 6 F#-Module",
         _ => string.Empty
     };
 
@@ -5816,6 +6059,7 @@ public static partial class ComparisonHtmlWriter
         public Dictionary<string, string> RunRelPathsByRecordId { get; init; } = new();
         public Dictionary<string, List<object[]>> CompactItemsByRecordId { get; init; } = new();
         public List<OneShotCatalogItem> OneShotCatalog { get; init; } = [];
+        public List<OneShotCatalogItem> AgenticCatalog { get; init; } = [];
         public Dictionary<string, IReadOnlyList<ReasoningScalingCohort>> CohortsByScope { get; init; } = new();
         public List<PairedComparisonResult> PairedComparisons { get; init; } = [];
     }
