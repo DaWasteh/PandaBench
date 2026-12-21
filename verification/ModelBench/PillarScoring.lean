@@ -779,7 +779,7 @@ structure AgenticTaskOutcome where
 Agentic harness task score in `[0, 10000]` bps:
 - Non-compilation / build failure gates strictly to `0`.
 - Unverified final code (`selfVerified == false`) is scaled by `85 / 100` via `roundDivToEven` (max `8500` bps).
-- Violating negative constraints (forbidden libraries, `sorry`/`axiom` in Lean 4, sandbox violation)
+- Violating negative constraints (forbidden libraries, unproven placeholders/postulates in Lean 4, sandbox violation)
   hard-caps the score at `2500` bps.
 -/
 def scoreAgenticItem (compiled selfVerified negativeConstraintViolated : Bool) (checksBps : Int) : Int :=
