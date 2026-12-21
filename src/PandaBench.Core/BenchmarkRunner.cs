@@ -197,9 +197,16 @@ public static class BenchmarkRunner
                 isFinal: false,
                 abortedManually: false,
                 cancellationRequested: false);
-            ReportWriter.WriteRunArtifacts(taskCheckpoint, runDirectory);
-            ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(taskCheckpoint), archiveRoot);
-            TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
+            try
+            {
+                ReportWriter.WriteRunArtifacts(taskCheckpoint, runDirectory);
+                ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(taskCheckpoint), archiveRoot);
+                TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort mid-run task checkpoint; final completion write persists the full run.
+            }
 
             itemCompleted?.Invoke(item);
         }
@@ -358,10 +365,17 @@ public static class BenchmarkRunner
                         isFinal: false,
                         abortedManually: false,
                         cancellationRequested: false);
-                    ReportWriter.WriteRunArtifacts(checkpointResult, runDirectory);
-                    ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointResult), archiveRoot);
-                    TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
-                    progress?.Invoke($"Checkpoint saved after pillar '{pillarId}' ({pillars.Count}/{enabledPillars.Count} pillars).");
+                    try
+                    {
+                        ReportWriter.WriteRunArtifacts(checkpointResult, runDirectory);
+                        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointResult), archiveRoot);
+                        TryWriteLiveComparisonReports(paths, archiveRoot, options.ArchiveDirectory);
+                        progress?.Invoke($"Checkpoint saved after pillar '{pillarId}' ({pillars.Count}/{enabledPillars.Count} pillars).");
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Best-effort mid-pillar checkpoint; final completion write persists the full run.
+                    }
                 }
 
                 if (File.Exists(stopSentinelPath))
@@ -451,10 +465,16 @@ public static class BenchmarkRunner
         ReportWriter.WriteRunArtifacts(runResult, runDirectory);
 
         progress?.Invoke($"Archiving run to '{archiveRoot}'...");
-        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(runResult), archiveRoot);
+        var archivedRecord = ArchiveStore.ToArchivedRecord(runResult);
+        ArchiveStore.SaveOrReplace(archivedRecord, archiveRoot);
 
         var useSharedPool = string.IsNullOrWhiteSpace(options.ArchiveDirectory)
                             || BenchmarkPathResolver.SamePath(archiveRoot, paths.ArchiveRoot);
+        if (useSharedPool && archivedRecord.IsComplete)
+        {
+            ArchiveStore.MirrorRecordToRepositoryArchive(archivedRecord, paths, runDirectory);
+        }
+
         var archiveRecords = useSharedPool
             ? ArchiveStore.LoadAll(paths)
             : ArchiveStore.LoadFromDirectory(archiveRoot);
@@ -1076,8 +1096,14 @@ public static class BenchmarkRunner
 
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
 
-        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+        var useSharedPoolPillar = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                                  || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot);
+        if (useSharedPoolPillar)
+        {
+            ArchiveStore.MirrorRecordToRepositoryArchive(updatedRecord, paths, updatedRecord.RunDirectory);
+        }
+
+        var archiveRecords = useSharedPoolPillar
             ? ArchiveStore.LoadAll(paths)
             : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
@@ -1418,8 +1444,14 @@ public static class BenchmarkRunner
         var updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
 
-        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+        var useSharedPoolRuler = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                                 || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot);
+        if (useSharedPoolRuler)
+        {
+            ArchiveStore.MirrorRecordToRepositoryArchive(updatedRecord, paths, resolvedRunDir);
+        }
+
+        var archiveRecords = useSharedPoolRuler
             ? ArchiveStore.LoadAll(paths)
             : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
@@ -1788,8 +1820,14 @@ public static class BenchmarkRunner
         }
 
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
-        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+        var useSharedPoolOneShot = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                                   || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot);
+        if (useSharedPoolOneShot)
+        {
+            ArchiveStore.MirrorRecordToRepositoryArchive(updatedRecord, paths, runDir);
+        }
+
+        var archiveRecords = useSharedPoolOneShot
             ? ArchiveStore.LoadAll(paths)
             : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
@@ -2047,6 +2085,7 @@ public static class BenchmarkRunner
         ReportWriter.WriteRunArtifacts(updatedRun, runDir);
         var updatedRecord = ArchiveStore.ToArchivedRecord(updatedRun);
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
+        ArchiveStore.MirrorRecordToRepositoryArchive(updatedRecord, paths, runDir);
         ComparisonHtmlWriter.WriteReports(ArchiveStore.LoadAll(paths), paths.ArchiveRoot);
         return updatedRecord;
     }
@@ -2171,6 +2210,7 @@ public static class BenchmarkRunner
                 cancellationToken).ConfigureAwait(false);
         }
 
+        ArchiveStore.MirrorRecordToRepositoryArchive(existingRecord, paths, runDir);
         ComparisonHtmlWriter.WriteReports(ArchiveStore.LoadAll(paths), paths.ArchiveRoot);
         return existingRecord;
     }
@@ -2690,8 +2730,14 @@ public static class BenchmarkRunner
         }
 
         ArchiveStore.SaveOrReplace(updatedRecord, paths.ArchiveRoot);
-        var archiveRecords = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
-                             || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot)
+        var useSharedPoolAgentic = string.IsNullOrWhiteSpace(endpointOptions.ArchiveDirectory)
+                                   || BenchmarkPathResolver.SamePath(endpointOptions.ArchiveDirectory, paths.ArchiveRoot);
+        if (useSharedPoolAgentic)
+        {
+            ArchiveStore.MirrorRecordToRepositoryArchive(updatedRecord, paths, runDir);
+        }
+
+        var archiveRecords = useSharedPoolAgentic
             ? ArchiveStore.LoadAll(paths)
             : ArchiveStore.LoadFromDirectory(paths.ArchiveRoot);
         ComparisonHtmlWriter.WriteReports(archiveRecords, paths.ArchiveRoot);
@@ -3439,13 +3485,20 @@ public static class BenchmarkRunner
         };
 
         ReasoningAnalyticsCalculator.EnrichAndSummarize(checkpointRun);
-        if (!string.IsNullOrWhiteSpace(checkpointRun.RunDirectory) && Directory.Exists(checkpointRun.RunDirectory))
+        try
         {
-            ReportWriter.WriteRunArtifacts(checkpointRun, checkpointRun.RunDirectory);
-        }
+            if (!string.IsNullOrWhiteSpace(checkpointRun.RunDirectory) && Directory.Exists(checkpointRun.RunDirectory))
+            {
+                ReportWriter.WriteRunArtifacts(checkpointRun, checkpointRun.RunDirectory);
+            }
 
-        ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointRun), archiveRoot);
-        TryWriteLiveComparisonReports(paths, archiveRoot, explicitArchiveDirectory);
+            ArchiveStore.SaveOrReplace(ArchiveStore.ToArchivedRecord(checkpointRun), archiveRoot);
+            TryWriteLiveComparisonReports(paths, archiveRoot, explicitArchiveDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort mid-augment task checkpoint; final completion write persists the full run.
+        }
     }
 
     private static void TryWriteLiveComparisonReports(

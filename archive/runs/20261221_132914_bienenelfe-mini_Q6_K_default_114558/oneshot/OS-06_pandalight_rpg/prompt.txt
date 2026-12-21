@@ -1,0 +1,325 @@
+You are working as an autonomous senior game developer. Build a complete, playable browser-based action RPG as an HTML project in the current workspace.
+
+Do not merely provide instructions, pseudocode, mockups, or a development plan. Inspect the workspace, implement the project, run appropriate checks, fix discovered problems, and leave behind a playable result.
+
+# Project goal
+
+Create an original single-player action RPG inspired by:
+
+* The readable, zoomed-out three-quarter/top-down camera scale and dungeon-crawling structure of classic Torchlight-style action RPGs.
+* The atmospheric pixel-art presentation, dramatic lighting, particles, colorful magic, environmental detail, and visual chaos associated with Noita.
+
+These are design references only. Do not copy copyrighted names, characters, sprites, maps, sounds, UI elements, story content, or other proprietary assets. Give the game an original name and visual identity.
+
+This is not required to simulate Noita’s complete falling-sand or per-pixel physics system. Prioritize its visual atmosphere: detailed pixel graphics, dynamic light, glowing projectiles, particles, debris, fire, magical effects, impact flashes, and dark environments.
+
+# Technical constraints
+
+* Use HTML5, CSS, and modern vanilla JavaScript.
+
+* Render the game primarily through an HTML5 Canvas 2D context.
+
+* Do not use React, Phaser, PixiJS, Unity exports, external game engines, CDNs, external APIs, or downloaded assets.
+
+* The project must work offline after creation.
+
+* Generate all graphics procedurally with Canvas drawing, small code-defined pixel sprites, patterns, particles, gradients, and effects.
+
+* No build step should be required.
+
+* It must run through a simple static server such as:
+
+  `python -m http.server 8000`
+
+* Use `requestAnimationFrame` and frame-rate-independent movement based on delta time.
+
+* Keep gameplay logic, rendering, procedural generation, entities, UI, input, and persistence reasonably separated. Do not put the entire project into one enormous HTML file.
+
+* Store save data in `localStorage`.
+
+* Include a concise README with launch instructions, controls, architecture, and implemented features.
+
+* Do not modify unrelated files already present in the workspace.
+
+# View and presentation
+
+Use a 16:9 responsive game viewport with a top-down or slightly angled three-quarter presentation.
+
+The camera should resemble the scale of a desktop action RPG:
+
+* The player should occupy approximately 8–12% of the viewport height.
+* The player must be clearly readable, while enough surrounding space remains visible for groups of enemies and tactical movement.
+* The camera follows the player smoothly and remains constrained to the current generated area.
+* Pixel graphics must remain crisp using nearest-neighbor scaling where appropriate.
+* Support at least 1280×720 and 1920×1080 browser windows.
+
+Create a dark fantasy atmosphere using stone, wood, metal, moss, crystals, fire, fog, shadows, emissive magic, and restrained color palettes interrupted by bright effects.
+
+Add:
+
+* Animated player and enemies.
+* Directional movement animation.
+* Attack animations.
+* Hit flashes and brief screen shake.
+* Blood, sparks, dust, debris, embers, and magic particles.
+* Dynamic or simulated radial lighting around torches, spells, loot, and characters.
+* Visible shadows or contact shadows.
+* Floating damage numbers.
+* Clearly differentiated loot rarity colors.
+* Layered ground details so rooms do not look like empty rectangles.
+
+Visual polish must never make enemies, hazards, exits, or interactable objects difficult to identify.
+
+# Core gameplay loop
+
+The full gameplay loop must work:
+
+1. Begin in a small town.
+2. Talk to the quest giver.
+3. Access the personal storage chest.
+4. Buy or sell items at the merchant.
+5. Enter the dungeon.
+6. Explore a procedurally generated floor.
+7. Fight enemies and collect gold, equipment, and potions.
+8. Complete quest objectives.
+9. Find the exit and descend to a more difficult floor.
+10. Return to town, turn in quests, improve equipment, and continue deeper.
+
+The result must be an actual playable game, not only a visual prototype.
+
+# Player controls
+
+Implement and show these controls in-game:
+
+* `WASD`: move
+* Mouse: aim
+* Left mouse button: primary attack
+* Right mouse button: magical ability
+* `Space`: dodge or short dash with cooldown
+* `E`: interact, talk, use entrances, and pick up nearby items
+* `Q`: use health potion
+* `I`: inventory and equipment
+* `M`: map or minimap toggle
+* `Esc`: pause or close the active interface
+
+Prevent browser context menus and other browser behavior from interfering with gameplay.
+
+# Player systems
+
+Implement:
+
+* Health and mana or energy.
+* Character level and experience.
+* Increasing base attributes when leveling.
+* A melee or short-range primary attack.
+* At least one visually distinct ranged magical ability.
+* Dodge/dash with brief invulnerability or damage avoidance.
+* Health potions.
+* Gold.
+* Inventory with limited slots.
+* Equipment slots for at least weapon, armor, and accessory.
+* Item statistics that affect combat values.
+* At least three item rarities.
+* Item tooltips comparing equipped and selected items.
+* Death screen and a functional restart or town-respawn flow.
+
+The HUD must show health, mana/energy, experience, current level, gold, potion count, active quest, and current dungeon depth.
+
+# Small starting town
+
+Create a compact, hand-designed town hub. It should be noticeably smaller and more efficient than Torchlight’s main town: a useful staging area rather than a large exploration map.
+
+The town must contain:
+
+* A personal storage chest with persistent storage.
+* A merchant with working buy and sell interfaces.
+* A quest giver with dialogue, quest acceptance, progress, completion, and rewards.
+* A dungeon entrance or portal.
+* Decorative NPCs or environmental details if time permits.
+* Safe lighting and a warmer visual palette than the dungeon.
+
+The player must be able to walk between all required services within a few seconds.
+
+# Merchant and storage
+
+Merchant:
+
+* Offers several randomly generated items appropriate to player level.
+* Allows the player to buy items with gold.
+* Allows inventory items to be sold.
+* Refreshes stock under a clear, controlled condition, such as after returning from a dungeon run or reaching a new player level.
+* Prevents invalid purchases and inventory overflow.
+
+Storage chest:
+
+* Allows items to be moved between the player inventory and persistent storage.
+* Retains its contents when changing levels and after reloading the page.
+* Has a clear and usable interface.
+
+# Quest system
+
+The quest giver must offer repeatable procedurally parameterized quests. Include at least three objective templates:
+
+* Kill a specified number of a particular enemy type.
+* Collect a specified number of dropped quest items.
+* Reach or clear a specified dungeon depth.
+
+Quest difficulty and rewards should scale with player progress.
+
+Support at least:
+
+* Accepting one active quest.
+* Tracking progress during gameplay.
+* Returning to town.
+* Turning in the completed quest.
+* Receiving gold, experience, or an item reward.
+* Receiving a newly generated quest afterward.
+
+# Endless procedural dungeon
+
+The dungeon must not be a single finite hard-coded map.
+
+Implement an endless sequence of procedurally generated floors. Each floor may be finite, but there must be no intentionally hard-coded final dungeon level. Generate a new floor from the world seed and floor number whenever the player descends.
+
+Requirements:
+
+* Use a seeded pseudo-random number generator.
+* Display the current seed and floor number in a debug or pause view.
+* The same seed and floor number must reproduce the same basic layout.
+* Different seeds must produce visibly different layouts.
+* Generate rooms and connecting corridors or an equivalent connected dungeon structure.
+* Guarantee that the player spawn can reach the floor exit.
+* Avoid isolated required rooms.
+* Include an entrance, exit, enemies, loot containers, decorative props, and hazards.
+* Vary room sizes, corridor layout, visual decoration, enemy placement, and loot placement.
+* Do not regenerate a floor every rendered frame.
+* Only retain the current floor and minimal progression metadata in memory.
+
+Difficulty must scale gradually with floor number through enemy health, damage, density, composition, elite chance, and rewards.
+
+Add at least:
+
+* Three normal enemy archetypes with meaningfully different behavior.
+* One elite enemy modifier or elite variant.
+* A stronger boss or guardian encounter at a predictable interval, such as every fifth floor.
+* Melee, ranged, and aggressive/chasing enemy behaviors.
+* Collision-aware movement that does not allow enemies to pass freely through walls.
+* A minimap or discovered-map representation.
+
+# Combat and AI
+
+Combat must provide immediate feedback and remain functional under several simultaneous enemies.
+
+Implement:
+
+* Player and enemy hitboxes.
+* Damage, cooldowns, knockback or hit reaction.
+* Enemy target acquisition.
+* Basic pathfinding or obstacle-aware steering.
+* Enemy attacks with readable telegraphs.
+* Projectile collision.
+* Loot and experience rewards on enemy death.
+* Temporary cleanup of dead entities and old particles.
+* Reasonable limits preventing unbounded entity or particle accumulation.
+
+Enemies should not all behave identically. At minimum:
+
+* A melee pursuer.
+* A ranged attacker that attempts to maintain distance.
+* A faster or more dangerous enemy that pressures the player differently.
+
+# Saving and persistence
+
+Persist at least:
+
+* Player level and experience.
+* Gold.
+* Inventory and equipped items.
+* Storage chest contents.
+* Highest reached dungeon depth.
+* Active quest and quest progress.
+* Relevant world seed or run state.
+* Settings where appropriate.
+
+Handle missing, invalid, or outdated save data gracefully. Provide a clearly labeled new-game or save-reset option that requires confirmation.
+
+# User experience
+
+Include:
+
+* Title screen with New Game and Continue.
+* Short in-game help or controls overlay.
+* Pause state.
+* Inventory, merchant, chest, quest, and death interfaces.
+* Clear hover, focus, selected, disabled, and affordable/unaffordable states.
+* Readable text at common desktop resolutions.
+* No accidental page scrolling while playing.
+* No required network requests.
+* No major console errors during normal gameplay.
+
+Sound is optional. If implemented, generate it locally with the Web Audio API and provide a mute control. Do not use remote audio files.
+
+# Automated checks
+
+Add dependency-free tests for the pure procedural-generation and persistence logic where practical.
+
+At minimum, test or programmatically validate:
+
+* The same seed produces the same dungeon layout.
+* Different seeds normally produce different layouts.
+* Every generated dungeon has a reachable exit.
+* Required rooms or tiles are within bounds.
+* Generated items have valid rarity and statistic values.
+* Save data can be serialized and restored.
+
+Run the tests and any available syntax checks before finishing. Also perform a browser smoke test if browser automation is available.
+
+# Priority order
+
+If time or context is limited, work in this order:
+
+## Priority 0 — mandatory playable foundation
+
+* Project launches.
+* Town exists.
+* Movement and collision work.
+* Dungeon entrance works.
+* Procedural floors are connected.
+* Combat, enemies, death, and floor exits work.
+* No blocking runtime errors.
+
+## Priority 1 — complete game loop
+
+* Loot, inventory, equipment, gold, merchant, storage, quests, progression, saving, and returning to town.
+
+## Priority 2 — visual quality
+
+* Pixel-art detail, lighting, particles, animation, impact effects, environmental variation, UI polish, minimap, and boss presentation.
+
+Do not spend all available time polishing a title screen while mandatory gameplay remains incomplete.
+
+# Completion criteria
+
+Before declaring the task complete, verify that a player can:
+
+* Start a new game and spawn in town.
+* Interact with the chest, merchant, quest giver, and dungeon entrance.
+* Enter a generated dungeon.
+* Move, attack, cast, dash, take damage, heal, and die.
+* Kill enemies and receive experience or loot.
+* Equip and sell an item.
+* Complete and turn in a quest.
+* Descend through multiple newly generated floors.
+* Return to town without losing persistent progression.
+* Reload the page and continue from saved data.
+* Generate at least ten consecutive reachable floors without failure.
+
+At the end, report:
+
+1. What was implemented.
+2. The important files and architecture.
+3. How to launch and control the game.
+4. Which checks or tests were run and their results.
+5. Any known limitations.
+
+Do not claim features or tests that were not actually implemented or executed.

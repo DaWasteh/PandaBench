@@ -68,7 +68,12 @@ public static class BenchmarkPathResolver
         var isDefaultUserDataPool = string.IsNullOrWhiteSpace(explicitDataRoot)
                                     && SamePath(dataRoot, defaultUserDataRoot);
         var enableRepositoryArchive = isDefaultUserDataPool || options.IncludeRepositoryArchive;
-        var assetRoot = ResolveAssetRoot(explicitAssetRoot, currentDirectory, baseDirectory, dataRoot);
+        var assetRoot = ResolveAssetRoot(
+            explicitAssetRoot,
+            currentDirectory,
+            baseDirectory,
+            dataRoot,
+            includeProcessDirectoryFallback: string.IsNullOrWhiteSpace(options.BaseDirectory));
         return new BenchmarkPathSet
         {
             AssetRoot = assetRoot,
@@ -235,7 +240,12 @@ public static class BenchmarkPathResolver
 
     private const string BundledSuiteResourcePrefix = "BundledSuite/";
 
-    private static string ResolveAssetRoot(string? explicitRoot, string currentDirectory, string baseDirectory, string dataRoot)
+    private static string ResolveAssetRoot(
+        string? explicitRoot,
+        string currentDirectory,
+        string baseDirectory,
+        string dataRoot,
+        bool includeProcessDirectoryFallback = true)
     {
         if (!string.IsNullOrWhiteSpace(explicitRoot))
         {
@@ -251,6 +261,14 @@ public static class BenchmarkPathResolver
 
         var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var launchCandidates = new List<string>();
+        if (includeProcessDirectoryFallback)
+        {
+            var processDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrWhiteSpace(processDir))
+            {
+                AddAncestors(launchCandidates, Path.GetFullPath(processDir));
+            }
+        }
         AddAncestors(launchCandidates, baseDirectory);
         AddAncestors(launchCandidates, currentDirectory);
         var launchRoot = SelectAssetRoot(launchCandidates, comparison);

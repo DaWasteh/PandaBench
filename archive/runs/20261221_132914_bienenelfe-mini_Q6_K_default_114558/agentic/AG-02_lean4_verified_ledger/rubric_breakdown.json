@@ -1,0 +1,26 @@
+[
+  {
+    "checkId": "lean4_clean_compilation",
+    "name": "Lean 4.36 Clean Type-Check \u0026 .olean Build",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "EscrowLedger.lean:28:0: error: unexpected identifier; expected command\nEscrowLedger.lean:31:55: error(lean.unknownIdentifier): Unknown identifier \u0060emptyAccount\u0060\nEscrowLedger.lean:33:16: warning: Variable name \u0060L\u0060 is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named \u0060_\u0060 (if used implicitly). Alternatively, prefix the \n...[truncated]"
+  },
+  {
+    "checkId": "formal_theorems_zero_sorry",
+    "name": "All 4 Soundness Theorems Proved (0 sorryAx)",
+    "weight": 40,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "theoremsValid=False, forbiddenToken=False, sorryAx=False"
+  },
+  {
+    "checkId": "hidden_computational_oracle",
+    "name": "12 Hidden Escrow \u0026 Atomicity Oracle Checks",
+    "weight": 40,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "hiddenChecks=0/12"
+  }
+]

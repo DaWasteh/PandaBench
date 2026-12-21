@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "single_file_canvas_no_libs",
+    "name": "Pure Vanilla JS \u002B HTML5 Canvas Single File",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "canvas=True, forbiddenFw=False, badUrls=0"
+  },
+  {
+    "checkId": "physics_driven_chain_no_timers",
+    "name": "True Gravity, Collisions \u0026 Zero Timer-Faked Transitions",
+    "weight": 30,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "raf=True, gravity=True, collision=True, state=True, timerFake=False"
+  },
+  {
+    "checkId": "seven_step_causal_sequence",
+    "name": "Complete 7-Step Causal Sequence on Canvas",
+    "weight": 30,
+    "scoreBps": 5000,
+    "passed": false,
+    "detail": "canvasNonBlank=True, framesChanged=False, shapes=True, diffFrames=1"
+  },
+  {
+    "checkId": "state_hud_and_auto_reset",
+    "name": "Canvas Status Text \u0026 3-Second Auto Reset",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "statusDrawsObserved=1"
+  },
+  {
+    "checkId": "browser_runtime_cleanliness",
+    "name": "Zero Runtime or Console Errors",
+    "weight": 10,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "browserOk=True, runtimeErrors=0"
+  }
+]

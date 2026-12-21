@@ -1,0 +1,48 @@
+Du bist leitender Strategieberater und Principal Creative Technologist bei einer globalen Denkfabrik an der Schnittstelle zwischen Artenschutzbiologie, Bio-Engineering und institutionellem Impact-Investing.
+
+Deine Aufgabe ist es, eine **vollständige, eigenständige, interaktive 12-Folien-Keynote als einzelne HTML-Datei** (Inline-CSS, Inline-JavaScript, Inline-SVGs) für das Programm **„Projekt Ailuropoda 2040“** zu programmieren.
+
+### 1. Szenario, Mission & Tonalität
+* **Rahmen:** Präsentation vor dem gemeinsamen Investitionsausschuss der Vereinten Nationen, führenden Philanthropie-Stiftungen und Deep-Tech-Venture-Fonds in Genf. Ziel ist die Einwerbung eines zweckgebundenen Fonds von exakt **48,0 Mio. EUR** (Laufzeit: 6 Jahre, 2027–2032).
+* **Zweistufiger Bogen:**
+  * **Folien 1–5 (Biologisches & ökologisches Fundament):** Wissenschaftlich akkurate Darstellung von Physiologie, Lebensweise und Bedrohungslage des Großen Pandas (*Ailuropoda melanoleuca*) sowie Grenzen klassischer Schutzkonzepte.
+  * **Folien 6–12 (Technologischer & gesellschaftlicher Uplift):** Nahtloser, todernster Übergang zur systematischen Entwicklung von Technologien, die Pandas zu einer eigenständigen, zivilisierten Gesellschaft befähigen (Biomechanik für den Pseudo-Daumen, Bio-Akustik/Neuro-Linguistik, angepasste Bambus-Ökonomie, stufenweise Rechtsfähigkeit, Governance).
+* **Kritische Tonalitätsregel:** Wahre von Folie 1 bis 12 einen durchgehend seriösen, evidenzbasierten, diplomatisch-technokratischen Ton (Stil: McKinsey trifft *Nature*-Editorial). **Brich niemals aus der Rolle.** Keine Ironie, keine Gags, keine Meta-Disclaimer.
+
+### 2. Technische & Gestalterische Architektur (Zero-Dependency)
+* **100 % Offline & Autark:** Eine einzige `.html`-Datei. **Keine** externen CDNs, **keine** Google Fonts, **keine** externen JS-Bibliotheken (kein Chart.js, kein Tailwind, kein D3) und **keine** externen Bild-URLs. Alle Grafiken, Diagramme, Icons und Illustrationen müssen aus sauberem, maßgeschneidertem **Inline-SVG** (oder nativem HTML5-Canvas für Live-Wellenformen) bestehen.
+* **Design-System („Institutional Dark Editorial“):**
+  * Dunkle, augenschonende Boardroom-Ästhetik (z. B. tiefes Schiefer-Obsidian `#090D12`, erhöhte Karten `#111822` mit feinen 1px-Haarlinien, Bambus-Smaragd `#10B981`, technisches Cyan `#38BDF8`, institutionelles Gold `#D4AF37`, Warnsignal `#F43F5E`, kontrastreiches Off-White `#F1F5F9`).
+  * Präzises 16:9-Viewport-Layout ohne ungewollte Scrollbars auf Desktop-Bildschirmen (responsive Skalierung), klare typografische Hierarchie über moderne System-Font-Stacks (Sans + Monospace für Daten/IDs).
+  * Keine überladenen Textwände auf den Folien: Maximal 3–4 knappe Bulletpoints pro Folie neben der jeweiligen Hauptvisualisierung; Fokus auf datengetriebene visuelle Kommunikation.
+* **Präsentations-Engine & Steuerung:**
+  * Tastatur- und Button-Navigation (`ArrowRight`/`Space` weiter, `ArrowLeft` zurück, `Home`/`End`, `F` Vollbild).
+  * **Folien-Übersichtsmodus (`O`-Taste oder Button):** Interaktives Thumbnail-/Kachel-Grid zum direkten Anspringen aller 12 Folien.
+  * **Sprechernotizen-Drawer (`N`-Taste oder Button):** Ein- und ausblendbares Panel für die Sprechernotizen der aktuellen Folie, inkl. Live-Wortzähler-Anzeige.
+  * Fortschrittsbalken, Folienzähler (`01 / 12`) und sauberer Folienwechsel.
+* **Hochwertige Animationen:**
+  * Gestaffelte Einblend-Animationen (Staggered Reveal) für Inhalte und SVG-Elemente (`stroke-dashoffset` Draw-Animationen, wachsende Balken/Kurven, pulsierende Knotenpunkte), die **bei jedem Wechsel auf eine Folie sauber neu ausgelöst werden**.
+  * Performante CSS-Transforms/Opacity sowie Respektierung von `@media (prefers-reduced-motion: reduce)`.
+
+### 3. Pflicht-Folienplan, SVG-Visualisierungen & Interaktivität
+Jede der exakt 12 Folien benötigt eine **eigenständige, inhaltlich relevante, geometrisch saubere SVG-/Canvas-Visualisierung** (keine generischen Platzhalter-Boxen) mit realen Beschriftungen und Datenpunkten:
+
+1. **Folie 1 – Executive Hook & Mission:** Animiertes geometrisches Blueprint-/Low-Poly-SVG eines Großen Pandas überlagert mit einem dezenten neuronalen Koordinatennetz (`stroke-dashoffset` Animation beim Start), Programmtitel, Laufzeit 2027–2032 und 48,0-Mio.-EUR-KPI-Badges.
+2. **Folie 2 – Physiologie & Energieparadoxon:** Zweigeteiltes SVG-Infografik-Board: Links Visualisierung der Energieeffizienz (Bambus-Aufnahme vs. Verdauung im Karnivoren-Trakt + inaktives *Tas1r1*-Umami-Pseudogen); rechts animiertes Vergleichs-Balkendiagramm der Stoffwechselrate mit Hover-Tooltips.
+3. **Folie 3 – Habitat-Fragmentierung:** Stilisierte topografische SVG-Vektorkarte der Gebirgsregionen **Sichuan, Shaanxi und Gansu** mit isolierten Populations-Clustern, Fragmentierungsbarrieren und per Button oder Animation zuschaltbaren Habitat-Korridoren.
+4. **Folie 4 – Grenzen klassischer Konservierung:** Animiertes SVG-Liniendiagramm (X-Achse: Jahre 2025–2075, Y-Achse: Genetische Diversität / Tragfähigkeit) mit zwei kontrastierenden Kurven (Status Quo vs. Klimastress-Kipppunkt) und annotierten Schwellenwerten.
+5. **Folie 5 – Paradigmenwende (Schutzobjekt → Akteur):** Animiertes SVG-Architekturdiagramm einer 3-Säulen-Transformationsbrücke (Biologischer Erhalt → Kognitive/Technologische Befähigung → Zivilisatorische Autonomie) mit animiertem Daten-/Impulsfluss entlang der Verbindungspfade.
+6. **Folie 6 – Technologie-Säule I: Biomechanik (INTERAKTIV):** Detailliertes technisches CAD-/Blueprint-SVG der Panda-Pfote (Fokus auf den vergrößerten radialen Sesamknochen / Pseudo-Daumen + 5 Finger). **Pflicht-Interaktion:** Ein funktionierender Toggle-Schalter zwischen *„Nativ-Anatomie“* und *„Exoskelett-Overlay“*, der im SVG die mechanischen Aktuatoren/Kraftvektoren animiert einblendet und eingeblendete Telemetriewerte (Greifpräzision, Feinmotorik-Index) live aktualisiert.
+7. **Folie 7 – Technologie-Säule II: Bio-Akustik & Neuro-Interface (LIVE-ANIMIERT):** Echtzeit-animierte Wellenform (Canvas oder animiertes SVG) typischer Panda-Vokalisationen gekoppelt mit einer 3-stufigen SVG-Signalpipeline (Akustik-/EEG-Sensorik → Semantik-Decoder → Synthese-Interface) mit fließenden Signalpaketen.
+8. **Folie 8 – Gesellschaftsarchitektur & Ethik-Charta (INTERAKTIV):** Interaktives 3-Stufen-SVG-Modell (*Stufe 1: Geschützte Spezies* → *Stufe 2: Teilautonome Kommune* → *Stufe 3: Völkerrechtliches Subjekt*). Klick auf eine Stufe hebt diese im SVG hervor und wechselt dynamisch die angezeigten Rechts-, Ökonomie- und Governance-Parameter.
+9. **Folie 9 – Risiko- und Mitigationsmatrix (INTERAKTIV):** 2D-SVG-Risikomatrix (Wahrscheinlichkeit vs. Auswirkung) neben einer kompakten Tabelle mit mindestens 4 Risiken (biologisch, ethisch, finanziell, geopolitisch). **Pflicht-Risiko mit exakter ID `[R-03]`:** *Kognitive Überlastung / Stress-induzierter Rückgang der Fertilität*. Hover/Klick auf eine Tabellenzeile hebt den zugehörigen Punkt in der SVG-Matrix hervor (und umgekehrt).
+10. **Folie 10 – Finanzarchitektur & Mittelverwendung (EXAKTE MATHE + INTERAKTIV):** Animiertes SVG-Donut-Chart, dessen Segmente mathematisch exakt (`stroke-dasharray`/`stroke-dashoffset`) die Aufteilung der **48,0 Mio. EUR** auf genau **4 Budgetposten** in EUR und Prozent darstellen. Die Summe muss **exakt 48,0 Mio. EUR und 100,0 %** ergeben. Hover über ein Segment hebt den Posten in der Legende und im Zentrum des Donuts hervor. **Cross-Reference-Pflicht:** Ein explizit ausgewiesener Unterposten muss die Mitigation von Risiko **`[R-03]`** aus Folie 9 finanzieren.
+11. **Folie 11 – 6-Jahres-Roadmap & KPIs (INTERAKTIV):** Horizontale SVG-Timeline (2027–2032) mit 3 anklickbaren Phasen à 2 Jahre (Phase I: 2027–2028, Phase II: 2029–2030, Phase III: 2031–2032), harten Stage-Gate-Kriterien und animierten KPI-Fortschrittsbalken.
+12. **Folie 12 – Call-to-Action & Fördertranchen (INTERAKTIV):** 3 gestaffelte Investoren-/Spender-Tier-Karten (Mindestbeitrag, Governance-Rechte, erwarteter Social Return on Investment) inklusive eines SVG-Balken-/SROI-Vergleichs und interaktiver Auswahl-Hervorhebung der jeweiligen Tranche.
+
+### 4. Harte Inhalts- & Negativ-Constraints (Verstöße gelten als Fehler)
+* **Sprechernotizen:** Jede der 12 Folien muss im Sprechernotizen-Drawer einen ausformulierten Vortragstext in der „Wir“-Form enthalten, der **strikt zwischen 75 und 95 Wörtern pro Folie** liegt.
+* **Dachzeilen-Limit:** Jede Folien-Hauptüberschrift ist eine vollständige, datengetriebene Kernaussage mit **maximal 14 Wörtern**.
+* **Verbotene Buzzwords:** Verwende **weder auf den Folien noch in den Sprechernotizen** eines der folgenden Wörter (auch nicht in Zusammensetzungen oder flektiert): *Gamechanger, revolutionär, Synergie, zukunftsorientiert, nachhaltig, bahnbrechend, innovativ, einzigartig, Vision*.
+* **Keine Abkürzungen im Code:** Gib die gesamte HTML-Datei zu 100 % vollständig und lauffähig aus. **Keine** Kommentare wie `<!-- Folien 4-11 analog -->` oder `// TODO`.
+* **Reine Code-Ausgabe:** Beginne deine Antwort direkt mit `<!DOCTYPE html>` und beende sie mit `</html>`. Kein einleitender Text, kein Fazit, keine Erklärungen außerhalb des Codes.

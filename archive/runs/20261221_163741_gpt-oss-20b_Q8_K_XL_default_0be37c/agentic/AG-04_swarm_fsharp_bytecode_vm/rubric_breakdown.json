@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "fsharp_multi_module_build",
+    "name": "F# 10 6-Module Integration Build",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "Pipeline.fs(70,218): error FS0010: Unerwartetes Zeichen \u0022\\\u0022. in Ausdruck. \u0022\u0022]\u0022\u0022 oder ein anderes Token wurde erwartet."
+  },
+  {
+    "checkId": "parallel_swarm_delegation",
+    "name": "Parallel 4-Worker Swarm Delegation (np=4)",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "maxConcurrent=0, workersSpawned=0, workerFiles=0, slots=4, speedup=0.00x"
+  },
+  {
+    "checkId": "lexer_and_pratt_parser",
+    "name": "Lexer, Comments, Escapes \u0026 Precedence Parser",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/4"
+  },
+  {
+    "checkId": "static_type_and_scope_checker",
+    "name": "Static Type, Immutability \u0026 Dead-Branch Checker",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/4"
+  },
+  {
+    "checkId": "closures_recursion_and_gas_vm",
+    "name": "Closures, Recursion, While \u0026 OutOfGas VM",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "passed=0/5"
+  }
+]

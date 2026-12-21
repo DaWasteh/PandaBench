@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AG-04 &#183; MiniFlux Compiler &amp; Gas VM in F# 10 (4-Worker Swarm np=4) — PandaBench Agentic Workbench</title>
+  <style>
+    :root {
+      --bg: #080d17;
+      --bg-card: #11192a;
+      --bg-elev: #172238;
+      --border: #253350;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #06b6d4;
+      --cyan-soft: rgba(6, 182, 212, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #f43f5e;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.16);
+      --mono: "Cascadia Mono", "Consolas", monospace;
+      --sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-card: #ffffff;
+      --bg-elev: #eef3f9;
+      --border: #cfd9e8;
+      --text: #0f172a;
+      --muted: #475569;
+      --cyan: #0891b2;
+      --cyan-soft: #cffafe;
+      --green: #059669;
+      --green-soft: #d1fae5;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --rose: #e11d48;
+      --rose-soft: #ffe4e6;
+      --violet: #7c3aed;
+      --violet-soft: #ede9fe;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.45; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 14px 18px 36px; }
+    .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+            background: var(--bg-card); border: 1px solid var(--border); border-top: 3px solid var(--cyan);
+            border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+    .hero h1 { margin: 0; font-size: 1.16rem; }
+    .hero-sub { font-size: 0.80rem; color: var(--muted); margin-top: 3px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+            font-size: 0.74rem; font-weight: 700; border: 1px solid var(--border); background: var(--bg-elev); }
+    .pill.ok { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+    .pill.warn { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+    .pill.bad { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); }
+    .pill.cyan { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); }
+    .pill.violet { background: var(--violet-soft); border-color: var(--violet); color: var(--violet); }
+    .btn { cursor: pointer; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text);
+           padding: 5px 10px; border-radius: 7px; font-size: 0.78rem; font-weight: 600; font-family: var(--sans); }
+    .btn:hover { border-color: var(--cyan); }
+    .btn.primary { background: var(--cyan); color: #04131c; border-color: var(--cyan); font-weight: 700; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+    .card h2 { margin: 0 0 8px; font-size: 0.96rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 9px; }
+    .stat-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .stat-lbl { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 1.15rem; font-weight: 800; margin-top: 2px; font-family: var(--mono); }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .check-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px;
+                 border-radius: 7px; background: var(--bg-elev); border: 1px solid var(--border); margin-bottom: 6px; font-size: 0.80rem; }
+    .check-detail { font-size: 0.73rem; color: var(--muted); margin-top: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .tab { cursor: pointer; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+           background: var(--bg-elev); color: var(--muted); font-size: 0.77rem; font-weight: 600; }
+    .tab.active { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
+    pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #050912; color: #e2e8f0;
+               border: 1px solid var(--border); overflow: auto; max-height: 360px; font-size: 0.75rem; font-family: var(--mono); white-space: pre; }
+    html[data-theme="light"] pre.code { background: #0f172a; color: #f1f5f9; }
+    .timeline { display: flex; flex-direction: column; gap: 6px; max-height: 290px; overflow: auto; }
+    .tl-item { background: var(--bg-elev); border: 1px solid var(--border); border-left: 3px solid var(--cyan);
+               border-radius: 7px; padding: 7px 10px; font-size: 0.77rem; }
+    .tl-item.fail { border-left-color: var(--rose); }
+    .tl-item.ok { border-left-color: var(--green); }
+    .input-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                    border-radius: 6px; padding: 5px 8px; font-size: 0.80rem; font-family: var(--mono); }
+    .mem-grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; font-family: var(--mono); font-size: 0.68rem; }
+    .mem-cell { padding: 4px 2px; text-align: center; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
+    .mem-cell.mut { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
+    .sec-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px;
+                font-size: 0.73rem; font-family: var(--mono); border: 1px solid var(--border); margin: 2px; }
+    .bar-bg { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); display: flex; }
+    .bar-avail { background: var(--green); height: 100%; transition: width .2s; }
+    .bar-lock { background: var(--amber); height: 100%; transition: width .2s; }
+    .swim-lane { background: var(--bg-elev); border: 1px solid var(--border); border-left: 4px solid var(--cyan);
+                 border-radius: 8px; padding: 9px 11px; }
+    .swim-lane.worker { border-left-color: var(--violet); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div>
+        <h1 id="wb-title">PandaBench Agentic Workbench</h1>
+        <div class="hero-sub" id="wb-sub"></div>
+      </div>
+      <div class="pills" id="wb-pills"></div>
+    </header>
+
+    <section class="card" id="interactive-stage"></section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2><span>Rubrik- &amp; Oracle-Prüfung</span><span class="pill cyan mono" id="checks-pill"></span></h2>
+        <div id="checks-container"></div>
+      </section>
+      <section class="card">
+        <h2><span>Agentic Tool-Loop &amp; Self-Repair Replay</span><span class="pill mono" id="turns-pill"></span></h2>
+        <div class="timeline" id="timeline-container"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2><span>Generierter Workspace-Quelltext</span><button type="button" class="btn" id="copy-code-btn">📋 Datei kopieren</button></h2>
+      <div class="tabs" id="file-tabs"></div>
+      <pre class="code" id="file-viewer"></pre>
+    </section>
+  </div>
+
+  <script id="wb-data" type="application/json">{"taskId":"AG-04","slug":"swarm_fsharp_bytecode_vm","title":"MiniFlux Compiler \u0026 Gas VM in F# 10 (4-Worker Swarm np=4)","language":"fsharp","mode":"swarm","tier":"T4","scoreBps":0,"compiled":false,"selfVerified":false,"selfRepaired":false,"negativeConstraintViolated":false,"turnsUsed":13,"toolCallsExecuted":12,"hasNativeExe":false,"swarm":{"requestedParallelSlots":4,"activeParallelSlots":4,"swarmRounds":0,"workersSpawned":0,"workersSucceeded":0,"maxConcurrentWorkers":0,"parallelWallClockMs":0,"sumWorkerDurationMs":0,"concurrencyFactor":0,"aggregateGenTokPerSec":null},"workerWrittenFiles":[],"checks":[{"checkId":"fsharp_multi_module_build","name":"F# 10 6-Module Integration Build","weight":15,"scoreBps":0,"passed":false,"detail":"Pipeline.fs(70,218): error FS0010: Unerwartetes Zeichen \u0022\\\u0022. in Ausdruck. \u0022\u0022]\u0022\u0022 oder ein anderes Token wurde erwartet."},{"checkId":"parallel_swarm_delegation","name":"Parallel 4-Worker Swarm Delegation (np=4)","weight":20,"scoreBps":0,"passed":false,"detail":"maxConcurrent=0, workersSpawned=0, workerFiles=0, slots=4, speedup=0.00x"},{"checkId":"lexer_and_pratt_parser","name":"Lexer, Comments, Escapes \u0026 Precedence Parser","weight":20,"scoreBps":0,"passed":false,"detail":"passed=0/4"},{"checkId":"static_type_and_scope_checker","name":"Static Type, Immutability \u0026 Dead-Branch Checker","weight":20,"scoreBps":0,"passed":false,"detail":"passed=0/4"},{"checkId":"closures_recursion_and_gas_vm","name":"Closures, Recursion, While \u0026 OutOfGas VM","weight":25,"scoreBps":0,"passed":false,"detail":"passed=0/5"}],"verificationLog":"- [FAIL] fsharp_multi_module_build (w=15): 0 bps \u2014 Pipeline.fs(70,218): error FS0010: Unerwartetes Zeichen \u0022\\\u0022. in Ausdruck. \u0022\u0022]\u0022\u0022 oder ein anderes Token wurde erwartet.\r\n- [FAIL] parallel_swarm_delegation (w=20): 0 bps \u2014 maxConcurrent=0, workersSpawned=0, workerFiles=0, slots=4, speedup=0.00x\r\n- [FAIL] lexer_and_pratt_parser (w=20): 0 bps \u2014 passed=0/4\r\n- [FAIL] static_type_and_scope_checker (w=20): 0 bps \u2014 passed=0/4\r\n- [FAIL] closures_recursion_and_gas_vm (w=25): 0 bps \u2014 passed=0/5\r\nOracleOutput: Pipeline.fs(70,218): error FS0010: Unerwartetes Zeichen \u0022\\\u0022. in Ausdruck. \u0022\u0022]\u0022\u0022 oder ein anderes Token wurde erwartet.","compileLog":"","wasmBytes":[],"wasmDecodeError":"","files":[{"name":"CoreTypes.fs","relPath":"CoreTypes.fs","lines":98,"bytes":2118,"content":"module MiniFlux.CoreTypes\n\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype Value =\n    | VInt of int64\n    | VBool of bool\n    | VStr of string\n    | VUnit\n\n// Runtime representation of functions is not part of Value\n\ntype MiniFluxError =\n    | LexError of string\n    | ParseError of string\n    | TypeError of string\n    | RuntimeError of string\n    | OutOfGas\n\n// --- Tokens for lexer -----------------------------------------------\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype Token =\n    | TInt of int64\n    | TBool of bool\n    | TString of string\n    | TIdent of string\n    | TKeyword of string\n    | TOperator of string\n    | TSymbol of char\n    | TEOF\n\n// --- Type system -----------------------------------------------\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype TypeExpr =\n    | TInt\n    | TBool\n    | TString\n    | TUnit\n    | TFun of TypeExpr list * TypeExpr\n\n// --- AST ------------------------------------------------------------\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype Expr =\n    | EInt of int64\n    | EBool of bool\n    | EStr of string\n    | EVar of string\n    | EBinOp of string * Expr * Expr\n    | EUniOp of string * Expr\n    | ECall of Expr * Expr list\n    | EFun of string list * Expr   // anonymous function\n\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype Stmt =\n    | SLet of string * Expr\n    | SVar of string * Expr\n    | SAssign of string * Expr\n    | SExpr of Expr\n    | SBlock of Stmt list\n    | SIf of Expr * Stmt * Stmt option\n    | SWhile of Expr * Stmt\n    | SFunDef of string * (string * TypeExpr) list * TypeExpr * Stmt\n\n// --- Runtime IR (simplified) ---------------------------------------\n[\u003CStructuralEquality; StructuralComparison\u003E]\n\ntype Instr =\n    | PushInt of int64\n    | PushBool of bool\n    | PushStr of string\n    | LoadVar of string\n    | StoreVar of string\n    | Add\n    | Sub\n    | Mul\n    | Div\n    | Mod\n    | Neg\n    | Not\n    | Eq\n    | Neq\n    | Lt\n    | Le\n    | Gt\n    | Ge\n    | And\n    | Or\n    | If of int\n    | While of int\n    | Call of string\n    | Return\n\n// The VM will use a map of function names to closures (not part of IR)\n"},{"name":"Lexer.fs","relPath":"Lexer.fs","lines":6,"bytes":85,"content":"module MiniFlux.Lexer\n\nopen MiniFlux.CoreTypes\n\n// To be implemented by worker-lexer\n"},{"name":"Parser.fs","relPath":"Parser.fs","lines":6,"bytes":87,"content":"module MiniFlux.Parser\n\nopen MiniFlux.CoreTypes\n\n// To be implemented by worker-parser\n"},{"name":"Checker.fs","relPath":"Checker.fs","lines":6,"bytes":89,"content":"module MiniFlux.Checker\n\nopen MiniFlux.CoreTypes\n\n// To be implemented by worker-checker\n"},{"name":"Vm.fs","relPath":"Vm.fs","lines":6,"bytes":79,"content":"module MiniFlux.Vm\n\nopen MiniFlux.CoreTypes\n\n// To be implemented by worker-vm\n"},{"name":"Pipeline.fs","relPath":"Pipeline.fs","lines":606,"bytes":27556,"content":"module MiniFlux.Pipeline\n\nopen MiniFlux.CoreTypes\nopen System\n\n// -------------------- Lexer ---------------------------------\nlet private isAlpha c = Char.IsLetter(c) || c = \u0027_\u0027\nlet private isDigit c = Char.IsDigit(c)\nlet private isAlphaNum c = isAlpha c || isDigit c\n\nlet private escapeChar (c:string) : string =\n    match c with\n    | \u0022\\\\n\u0022 -\u003E \u0022\\n\u0022\n    | \u0022\\\\t\u0022 -\u003E \u0022\\t\u0022\n    | \u0022\\\\r\u0022 -\u003E \u0022\\r\u0022\n    | \u0022\\\\\\\\\u0022 -\u003E \u0022\\\\\u0022\n    | \u0022\\\\\\\u0022\u0022 -\u003E \u0022\\\u0022\u0022\n    | _ -\u003E c\n\nlet private tokenize (src:string) : Result\u003CToken list, MiniFluxError\u003E =\n    let rec aux i acc =\n        if i \u003E= src.Length then\n            Ok (List.rev (TEOF :: acc))\n        else\n            let c = src.[i]\n            match c with\n            | \u0027 \u0027 | \u0027\\t\u0027 | \u0027\\r\u0027 | \u0027\\n\u0027 -\u003E aux (i\u002B1) acc\n            | \u0027/\u0027 when i\u002B1 \u003C src.Length \u0026\u0026 src.[i\u002B1] = \u0027/\u0027 -\u003E // comment until end of line\n                let j = src.IndexOf(\u0022\\n\u0022, i)\n                let next = if j = -1 then src.Length else j\n                aux next acc\n            | \u0027\u0022\u0027 -\u003E\n                // string literal\n                let rec readStr j sb =\n                    if j \u003E= src.Length then\n                        Error (ParseError \u0022Unterminated string literal\u0022)\n                    else\n                        let ch = src.[j]\n                        if ch = \u0027\u0022\u0027 then\n                            Ok (sb.ToString(), j\u002B1)\n                        else if ch = \u0027\\\\\u0027 then\n                            if j\u002B1 \u003E= src.Length then\n                                Error (ParseError \u0022Unterminated escape in string\u0022)\n                            else\n                                let esc = src.[j\u002B1]\n                                let escStr = escapeChar (string esc)\n                                readStr (j\u002B2) (sb.Append(escStr))\n                        else\n                            readStr (j\u002B1) (sb.Append(ch))\n                match readStr (i\u002B1) (System.Text.StringBuilder()) with\n                | Ok (s, next) -\u003E aux next (TString s :: acc)\n                | Error e -\u003E Error e\n            | c when isDigit c -\u003E\n                let rec readNum j sb =\n                    if j \u003C src.Length \u0026\u0026 isDigit src.[j] then\n                        readNum (j\u002B1) (sb.Append(src.[j]))\n                    else\n                        Ok (Int64.Parse(sb.ToString()), j)\n                match readNum i (System.Text.StringBuilder()) with\n                | Ok (num, next) -\u003E aux next (TInt num :: acc)\n                | Error e -\u003E Error (ParseError (sprintf \u0022Invalid number at %d\u0022 i))\n            | c when isAlpha c -\u003E\n                let rec readIdent j sb =\n                    if j \u003C src.Length \u0026\u0026 isAlphaNum src.[j] then\n                        readIdent (j\u002B1) (sb.Append(src.[j]))\n                    else\n                        Ok (sb.ToString(), j)\n                match readIdent i (System.Text.StringBuilder()) with\n                | Ok (id, next) -\u003E\n                    let kw = Set.ofList [\u0022fn\u0022;\u0022let\u0022;\u0022var\u0022;\u0022if\u0022;\u0022else\u0022;\u0022while\u0022;\u0022true\u0022;\u0022false\u0022;\u0022int\u0022;\u0022bool\u0022;\u0022str\u0022;\u0022unit\u0022;\u0022-\u003E\u0022;\u0022:\u0022;\u0022;\u0022=\u0022;\u0022{\u0022;\u0022}\u0022;\u0022(\u0022;\u0022)\u0022;\u0022,\u0022;\u0022\u003C\u0022;\u0022\u003C=\u0022;\u0022\u003E\u0022;\u0022\u003E=\u0022;\u0022==\u0022;\u0022!=\u0022;\u0022\u0026\u0026\u0022;\u0022||\u0022;\u0022\u002B\u0022;\u0022-\u0022;\u0022*\u0022;\u0022/\u0022;\u0022%\u0022;\u0022!\u0022;\u0022\\\u0022\u0022\n                    if Set.contains id kw then TKeyword id :: acc\n                    else TIdent id :: acc\n                | Error e -\u003E Error (ParseError (sprintf \u0022Invalid identifier at %d\u0022 i))\n            | c when \u0022\u003C\u003E=!\u0026|\u002B*/%\u0022.Contains(c) -\u003E\n                // operators (possibly two-char)\n                let two = if i\u002B1 \u003C src.Length then string [|c; src.[i\u002B1]|] else string [|c|]\n                let op = if two.Length = 2 \u0026\u0026 Set.contains two (Set.ofList [\u0022==\u0022;\u0022!=\u0022;\u0022\u003C=\u0022;\u0022\u003E=\u0022;\u0022\u0026\u0026\u0022;\u0022||\u0022]) then two else string [|c|]\n                let next = i \u002B op.Length\n                aux next (TOperator op :: acc)\n            | c -\u003E\n                if \u0022{}();:\u0022.Contains(c) then\n                    aux (i\u002B1) (TSymbol c :: acc)\n                else\n                    Error (ParseError (sprintf \u0022Unexpected character %c at %d\u0022 c i))\n    aux 0 []\n\n// -------------------- Parser ---------------------------------\n// Forward declarations\nlet rec parseProgram (tokens:Token list) : Result\u003CStmt list, MiniFluxError\u003E =\n    let rec aux ts acc =\n        match ts with\n        | TEOF :: rest -\u003E Ok (List.rev acc)\n        | TSymbol \u0027;\u0027 :: rest -\u003E aux rest acc\n        | _ -\u003E\n            match parseStmt ts with\n            | Ok (stmt, rest) -\u003E aux rest (stmt :: acc)\n            | Error e -\u003E Error e\n    aux tokens []\n\nand parseStmt (tokens:Token list) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    match tokens with\n    | TKeyword \u0022fn\u0022 :: rest -\u003E parseFunDef rest\n    | TKeyword \u0022let\u0022 :: rest -\u003E parseLet rest true\n    | TKeyword \u0022var\u0022 :: rest -\u003E parseLet rest false\n    | TKeyword \u0022if\u0022 :: rest -\u003E parseIf rest\n    | TKeyword \u0022while\u0022 :: rest -\u003E parseWhile rest\n    | TSymbol \u0027{\u0027 :: rest -\u003E parseBlock rest\n    | _ -\u003E\n        match parseExpr tokens with\n        | Ok (e, rest) -\u003E Ok (SExpr e, rest)\n        | Error e -\u003E Error e\n\nand parseFunDef (tokens:Token list) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    // fn name(params) -\u003E ret { body }\n    match tokens with\n    | TIdent name :: rest -\u003E\n        // params\n        let rec parseParams ts acc =\n            match ts with\n            | TSymbol \u0027)\u0027 :: rest -\u003E Ok (List.rev acc, rest)\n            | TIdent p :: TSymbol \u0027:\u0027 :: rest -\u003E\n                // type\n                match parseType rest with\n                | Ok (t, rest\u0027) -\u003E\n                    // consume optional comma\n                    let rest\u0027\u0027 = match rest\u0027 with\n                                 | TSymbol \u0027,\u0027 :: r -\u003E r\n                                 | _ -\u003E rest\u0027\n                    parseParams rest\u0027\u0027 ((p, t) :: acc)\n                | Error e -\u003E Error e\n            | _ -\u003E Error (ParseError \u0022Expected parameter or \u0027)\u0027 in function definition\u0022)\n        match tokens with\n        | TSymbol \u0027(\u0027 :: rest -\u003E\n            match parseParams rest [] with\n            | Ok (params, rest\u0027) -\u003E\n                // return type\n                match tokensWithKeyword rest\u0027 \u0022-\u003E\u0022 with\n                | Ok (rest\u0027\u0027) -\u003E\n                    match parseType rest\u0027\u0027 with\n                    | Ok (retType, rest\u0027\u0027\u0027) -\u003E\n                        // body block\n                        match tokensWithKeyword rest\u0027\u0027\u0027 \u0022{\u0022 with\n                        | Ok (rest\u0027\u0027\u0027\u0027) -\u003E\n                            match parseBlock rest\u0027\u0027\u0027\u0027 with\n                            | Ok (SBlock stmts, rest\u0027\u0027\u0027\u0027) -\u003E\n                                Ok (SFunDef (name, params, retType, SBlock stmts), rest\u0027\u0027\u0027\u0027)\n                            | Error e -\u003E Error e\n                        | Error e -\u003E Error e\n                    | Error e -\u003E Error e\n                | Error e -\u003E Error e\n            | Error e -\u003E Error e\n        | _ -\u003E Error (ParseError \u0022Expected \u0027(\u0027 after function name\u0022)\n    | _ -\u003E Error (ParseError \u0022Expected function name after \u0027fn\u0027\u0022)\n\nand parseType (tokens:Token list) : Result\u003CTypeExpr * Token list, MiniFluxError\u003E =\n    match tokens with\n    | TKeyword \u0022int\u0022 :: rest -\u003E Ok (TInt, rest)\n    | TKeyword \u0022bool\u0022 :: rest -\u003E Ok (TBool, rest)\n    | TKeyword \u0022str\u0022 :: rest -\u003E Ok (TString, rest)\n    | TKeyword \u0022unit\u0022 :: rest -\u003E Ok (TUnit, rest)\n    | _ -\u003E Error (ParseError \u0022Unknown type\u0022)\n\nand tokensWithKeyword (tokens:Token list) (kw:string) : Result\u003CToken list, MiniFluxError\u003E =\n    match tokens with\n    | TKeyword w :: rest when w = kw -\u003E Ok rest\n    | _ -\u003E Error (ParseError (sprintf \u0022Expected keyword %s\u0022 kw))\n\nand parseLet (tokens:Token list) (isLet:bool) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    // let/var name = expr;\n    match tokens with\n    | TIdent name :: TOperator \u0022=\u0022 :: rest -\u003E\n        match parseExpr rest with\n        | Ok (e, rest\u0027) -\u003E\n            // consume optional \u0027;\u0027\n            let rest\u0027\u0027 = match rest\u0027 with\n                         | TSymbol \u0027;\u0027 :: r -\u003E r\n                         | _ -\u003E rest\u0027\n            let stmt = if isLet then SLet (name, e) else SVar (name, e)\n            Ok (stmt, rest\u0027\u0027)\n        | Error e -\u003E Error e\n    | _ -\u003E Error (ParseError \u0022Expected variable name after let/var\u0022)\n\nand parseIf (tokens:Token list) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    // if cond { then } else { else }\n    match parseExpr tokens with\n    | Ok (cond, rest) -\u003E\n        match tokensWithKeyword rest \u0022{\u0022 with\n        | Ok (rest\u0027) -\u003E\n            match parseBlock rest\u0027 with\n            | Ok (thenBlock, rest\u0027\u0027) -\u003E\n                let rest\u0027\u0027\u0027 = match rest\u0027\u0027 with\n                              | TKeyword \u0022else\u0022 :: rest\u0027\u0027\u0027\u0027 -\u003E rest\u0027\u0027\u0027\u0027\n                              | _ -\u003E rest\u0027\u0027\n                let elseOpt = if rest\u0027\u0027\u0027 |\u003E List.exists (function TKeyword \u0022else\u0022 -\u003E true | _ -\u003E false) then\n                               match parseBlock rest\u0027\u0027\u0027 with\n                               | Ok (elseBlock, rest\u0027\u0027\u0027\u0027) -\u003E Some elseBlock, rest\u0027\u0027\u0027\u0027)\n                               | None, rest\u0027\u0027\u0027\n                let stmt = SIf (cond, thenBlock, elseOpt)\n                Ok (stmt, rest\u0027\u0027\u0027\u0027)\n            | Error e -\u003E Error e\n        | Error e -\u003E Error e\n    | Error e -\u003E Error e\n\nand parseWhile (tokens:Token list) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    match parseExpr tokens with\n    | Ok (cond, rest) -\u003E\n        match tokensWithKeyword rest \u0022{\u0022 with\n        | Ok (rest\u0027) -\u003E\n            match parseBlock rest\u0027 with\n            | Ok (body, rest\u0027\u0027) -\u003E Ok (SWhile (cond, body), rest\u0027\u0027)\n            | Error e -\u003E Error e\n        | Error e -\u003E Error e\n    | Error e -\u003E Error e\n\nand parseBlock (tokens:Token list) : Result\u003CStmt * Token list, MiniFluxError\u003E =\n    // expects \u0027{\u0027 already consumed\n    let rec aux ts acc =\n        match ts with\n        | TSymbol \u0027}\u0027 :: rest -\u003E Ok (SBlock (List.rev acc), rest)\n        | TSymbol \u0027;\u0027 :: rest -\u003E aux rest acc\n        | _ -\u003E\n            match parseStmt ts with\n            | Ok (stmt, rest) -\u003E aux rest (stmt :: acc)\n            | Error e -\u003E Error e\n    aux tokens []\n\nand parseExpr (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    parseExprOr(tokens)\n\nand parseExprOr (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator \u0022||\u0022 :: rest -\u003E\n            match parseExprAnd rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(\u0022||\u0022, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprAnd tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprAnd (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator \u0022\u0026\u0026\u0022 :: rest -\u003E\n            match parseExprEquality rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(\u0022\u0026\u0026\u0022, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprEquality tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprEquality (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator op :: rest when op = \u0022==\u0022 || op = \u0022!=\u0022 -\u003E\n            match parseExprComparison rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(op, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprComparison tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprComparison (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator op :: rest when op = \u0022\u003C\u0022 || op = \u0022\u003C=\u0022 || op = \u0022\u003E\u0022 || op = \u0022\u003E=\u0022 -\u003E\n            match parseExprTerm rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(op, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprTerm tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprTerm (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator op :: rest when op = \u0022\u002B\u0022 || op = \u0022-\u0022 -\u003E\n            match parseExprFactor rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(op, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprFactor tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprFactor (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    let rec loop acc ts =\n        match ts with\n        | TOperator op :: rest when op = \u0022*\u0022 || op = \u0022/\u0022 || op = \u0022%\u0022 -\u003E\n            match parseExprUnary rest with\n            | Ok (rhs, rest\u0027) -\u003E loop (EBinOp(op, acc, rhs)) rest\u0027\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (acc, ts)\n    match parseExprUnary tokens with\n    | Ok (lhs, rest) -\u003E loop lhs rest\n    | Error e -\u003E Error e\n\nand parseExprUnary (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    match tokens with\n    | TOperator op :: rest when op = \u0022-\u0022 || op = \u0022!\u0022 -\u003E\n        match parseExprUnary rest with\n        | Ok (rhs, rest\u0027) -\u003E Ok (EUniOp(op, rhs), rest\u0027)\n        | Error e -\u003E Error e\n    | _ -\u003E parseExprPrimary tokens\n\nand parseExprPrimary (tokens:Token list) : Result\u003CExpr * Token list, MiniFluxError\u003E =\n    match tokens with\n    | TInt n :: rest -\u003E Ok (EInt n, rest)\n    | TBool b :: rest -\u003E Ok (EBool b, rest)\n    | TString s :: rest -\u003E Ok (EStr s, rest)\n    | TIdent id :: rest -\u003E\n        // function call or variable\n        match rest with\n        | TSymbol \u0027(\u0027 :: rest\u0027 -\u003E\n            // parse args\n            let rec parseArgs ts acc =\n                match ts with\n                | TSymbol \u0027)\u0027 :: rest -\u003E Ok (List.rev acc, rest)\n                | _ -\u003E\n                    match parseExpr ts with\n                    | Ok (arg, rest\u0027) -\u003E\n                        let rest\u0027\u0027 = match rest\u0027 with\n                                     | TSymbol \u0027,\u0027 :: r -\u003E r\n                                     | _ -\u003E rest\u0027\n                        parseArgs rest\u0027\u0027 (arg :: acc)\n                    | Error e -\u003E Error e\n            match parseArgs rest\u0027 [] with\n            | Ok (args, rest\u0027\u0027) -\u003E Ok (ECall (EVar id, args), rest\u0027\u0027)\n            | Error e -\u003E Error e\n        | _ -\u003E Ok (EVar id, rest)\n    | TSymbol \u0027(\u0027 :: rest -\u003E\n        match parseExpr rest with\n        | Ok (e, rest\u0027) -\u003E\n            match rest\u0027 with\n            | TSymbol \u0027)\u0027 :: rest\u0027\u0027 -\u003E Ok (e, rest\u0027\u0027)\n            | _ -\u003E Error (ParseError \u0022Expected \u0027)\u0027 after expression\u0022)\n        | Error e -\u003E Error e\n    | TSymbol \u0027{\u0027 :: rest -\u003E\n        // block expression\n        match parseBlock rest with\n        | Ok (SBlock stmts, rest\u0027) -\u003E Ok (ECall (EVar \u0022block\u0022, [EInt 0L]), rest\u0027) // placeholder\n        | Error e -\u003E Error e\n    | _ -\u003E Error (ParseError \u0022Unexpected token in expression\u0022)\n\n// -------------------- Type Checker ---------------------------------\n// type environment: map var name -\u003E TypeExpr\n// function environment: map name -\u003E (params types, return type)\nlet rec typeCheckStmt (env:Map\u003Cstring,TypeExpr\u003E) (funcs:Map\u003Cstring,(string list * TypeExpr list * TypeExpr)\u003E) (stmt:Stmt) : Result\u003Cunit, MiniFluxError\u003E =\n    match stmt with\n    | SLet (name, e) -\u003E\n        let! t = typeCheckExpr env funcs e\n        Ok ()\n    | SVar (name, e) -\u003E\n        let! t = typeCheckExpr env funcs e\n        Ok ()\n    | SAssign (name, e) -\u003E\n        match env.TryFind name with\n        | Some _ -\u003E\n            // variable must exist\n            let! t = typeCheckExpr env funcs e\n            Ok ()\n        | None -\u003E Error (TypeError (sprintf \u0022Assign to undefined variable %s\u0022 name))\n    | SExpr e -\u003E\n        let! _ = typeCheckExpr env funcs e\n        Ok ()\n    | SBlock stmts -\u003E\n        let! _ = typeCheckStmts env funcs stmts\n        Ok ()\n    | SIf (cond, thenB, elseOpt) -\u003E\n        let! tCond = typeCheckExpr env funcs cond\n        if tCond \u003C\u003E TBool then Error (TypeError \u0022If condition must be bool\u0022)\n        else\n            let! _ = typeCheckStmt env funcs thenB\n            match elseOpt with\n            | Some elseB -\u003E typeCheckStmt env funcs elseB\n            | None -\u003E Ok ()\n    | SWhile (cond, body) -\u003E\n        let! tCond = typeCheckExpr env funcs cond\n        if tCond \u003C\u003E TBool then Error (TypeError \u0022While condition must be bool\u0022)\n        else\n            typeCheckStmt env funcs body\n    | SFunDef (name, params, retType, body) -\u003E\n        // add function to funcs\n        let paramTypes = params |\u003E List.map snd\n        let funcs\u0027 = funcs.Add(name, (name :: List.map fst params, paramTypes, retType))\n        // type check body in new env with params\n        let env\u0027 = env |\u003E Map.add name retType\n        let env\u0027\u0027 = params |\u003E List.fold (fun e (n,t) -\u003E e.Add(n,t)) env\u0027\n        let! tBody = typeCheckExpr env\u0027\u0027 funcs\u0027 body\n        if tBody \u003C\u003E retType then Error (TypeError (sprintf \u0022Function %s return type mismatch\u0022 name))\n        else Ok ()\n\nand typeCheckExpr (env:Map\u003Cstring,TypeExpr\u003E) (funcs:Map\u003Cstring,(string list * TypeExpr list * TypeExpr)\u003E) (e:Expr) : Result\u003CTypeExpr, MiniFluxError\u003E =\n    match e with\n    | EInt _ -\u003E Ok TInt\n    | EBool _ -\u003E Ok TBool\n    | EStr _ -\u003E Ok TString\n    | EVar name -\u003E\n        match env.TryFind name with\n        | Some t -\u003E Ok t\n        | None -\u003E Error (TypeError (sprintf \u0022Undefined variable %s\u0022 name))\n    | EUniOp (op, e1) -\u003E\n        let! t1 = typeCheckExpr env funcs e1\n        match op with\n        | \u0022-\u0022 -\u003E if t1 = TInt then Ok TInt else Error (TypeError \u0022Unary - expects int\u0022)\n        | \u0022!\u0022 -\u003E if t1 = TBool then Ok TBool else Error (TypeError \u0022Unary ! expects bool\u0022)\n        | _ -\u003E Error (TypeError (sprintf \u0022Unknown unary operator %s\u0022 op))\n    | EBinOp (op, e1, e2) -\u003E\n        let! t1 = typeCheckExpr env funcs e1\n        let! t2 = typeCheckExpr env funcs e2\n        match op with\n        | \u0022\u002B\u0022 | \u0022-\u0022 -\u003E if t1 = TInt \u0026\u0026 t2 = TInt then Ok TInt else if op = \u0022\u002B\u0022 \u0026\u0026 t1 = TString \u0026\u0026 t2 = TString then Ok TString else Error (TypeError (sprintf \u0022Operator %s expects int operands\u0022 op))\n        | \u0022*\u0022 | \u0022/\u0022 | \u0022%\u0022 -\u003E if t1 = TInt \u0026\u0026 t2 = TInt then Ok TInt else Error (TypeError (sprintf \u0022Operator %s expects int operands\u0022 op))\n        | \u0022==\u0022 | \u0022!=\u0022 -\u003E if t1 = t2 then Ok TBool else Error (TypeError \u0022Equality operators require same type operands\u0022)\n        | \u0022\u003C\u0022 | \u0022\u003C=\u0022 | \u0022\u003E\u0022 | \u0022\u003E=\u0022 -\u003E if t1 = TInt \u0026\u0026 t2 = TInt then Ok TBool else Error (TypeError \u0022Comparison operators require int operands\u0022)\n        | \u0022\u0026\u0026\u0022 | \u0022||\u0022 -\u003E if t1 = TBool \u0026\u0026 t2 = TBool then Ok TBool else Error (TypeError \u0022Logical operators require bool operands\u0022)\n        | _ -\u003E Error (TypeError (sprintf \u0022Unknown binary operator %s\u0022 op))\n    | ECall (EVar name, args) -\u003E\n        // function call\n        match funcs.TryFind name with\n        | Some (_, paramTypes, retType) -\u003E\n            if List.length args \u003C\u003E List.length paramTypes then Error (TypeError (sprintf \u0022Function %s expects %d args\u0022 name (List.length paramTypes)))\n            else\n                let! argTypes = args |\u003E List.mapM (typeCheckExpr env funcs) // we need helper\n                // check each arg type matches param type\n                let rec check i =\n                    if i \u003E= List.length paramTypes then Ok retType\n                    else if argTypes.[i] = paramTypes.[i] then check (i\u002B1)\n                    else Error (TypeError (sprintf \u0022Function %s arg %d type mismatch\u0022 name (i\u002B1)))\n                check 0\n        | None -\u003E Error (TypeError (sprintf \u0022Undefined function %s\u0022 name))\n    | EFun _ -\u003E Ok TUnit // anonymous functions not used\n    | _ -\u003E Error (TypeError \u0022Unsupported expression\u0022)\n\nand typeCheckStmts (env:Map\u003Cstring,TypeExpr\u003E) (funcs:Map\u003Cstring,(string list * TypeExpr list * TypeExpr)\u003E) (stmts:Stmt list) : Result\u003Cunit, MiniFluxError\u003E =\n    List.foldM (fun () stmt -\u003E typeCheckStmt env funcs stmt) () stmts\n\n// Helper for List.mapM\nand mapM (f:\u0027a -\u003E Result\u003C\u0027b,MiniFluxError\u003E) (xs:\u0027a list) : Result\u003C\u0027b list,MiniFluxError\u003E =\n    let rec aux acc xs =\n        match xs with\n        | [] -\u003E Ok (List.rev acc)\n        | h::t -\u003E\n            match f h with\n            | Ok v -\u003E aux (v::acc) t\n            | Error e -\u003E Error e\n    aux [] xs\n\n// -------------------- Evaluator ---------------------------------\n// runtime environment: map var name -\u003E (mutable bool, Value)\n// function environment: map name -\u003E closure\n\ntype Closure =\n    { Name:string option; Params:string list; Body:Stmt; Env:Map\u003Cstring,(bool * Value)\u003E }\n\nlet rec evalStmt (env:Map\u003Cstring,(bool * Value)\u003E) (funcs:Map\u003Cstring,Closure\u003E) (maxSteps:int) (stmt:Stmt) : Result\u003CValue * Map\u003Cstring,(bool * Value)\u003E, MiniFluxError\u003E =\n    if maxSteps \u003C= 0 then Error OutOfGas\n    else\n        match stmt with\n        | SLet (name, e) -\u003E\n            let! (v, env\u0027) = evalExpr env funcs (maxSteps-1) e\n            let env\u0027\u0027 = env\u0027.Add(name, (false, v))\n            Ok (VUnit, env\u0027\u0027)\n        | SVar (name, e) -\u003E\n            let! (v, env\u0027) = evalExpr env funcs (maxSteps-1) e\n            let env\u0027\u0027 = env\u0027.Add(name, (true, v))\n            Ok (VUnit, env\u0027\u0027)\n        | SAssign (name, e) -\u003E\n            match env.TryFind name with\n            | Some (mutableFlag, _) when mutableFlag -\u003E\n                let! (v, env\u0027) = evalExpr env funcs (maxSteps-1) e\n                let env\u0027\u0027 = env\u0027.Add(name, (true, v))\n                Ok (VUnit, env\u0027\u0027)\n            | Some _ -\u003E Error (RuntimeError (sprintf \u0022Cannot assign to immutable variable %s\u0022 name))\n            | None -\u003E Error (RuntimeError (sprintf \u0022Undefined variable %s\u0022 name))\n        | SExpr e -\u003E\n            let! (v, env\u0027) = evalExpr env funcs (maxSteps-1) e\n            Ok (v, env\u0027)\n        | SBlock stmts -\u003E\n            let rec loop env\u0027 stmts\u0027 =\n                match stmts\u0027 with\n                | [] -\u003E Ok (VUnit, env\u0027)\n                | [last] -\u003E evalStmt env\u0027 funcs maxSteps last\n                | h::t -\u003E\n                    let! (_, env\u0027\u0027) = evalStmt env\u0027 funcs maxSteps h\n                    loop env\u0027\u0027 t\n            loop env stmts\n        | SIf (cond, thenB, elseOpt) -\u003E\n            let! (cval, env\u0027) = evalExpr env funcs (maxSteps-1) cond\n            match cval with\n            | VBool true -\u003E evalStmt env\u0027 funcs maxSteps thenB\n            | VBool false -\u003E (match elseOpt with\n                               | Some elseB -\u003E evalStmt env\u0027 funcs maxSteps elseB\n                               | None -\u003E Ok (VUnit, env\u0027))\n            | _ -\u003E Error (RuntimeError \u0022If condition must evaluate to bool\u0022)\n        | SWhile (cond, body) -\u003E\n            let rec loop env\u0027 steps =\n                if steps \u003C= 0 then Error OutOfGas\n                else\n                    let! (cval, env\u0027\u0027) = evalExpr env\u0027 funcs (steps-1) cond\n                    match cval with\n                    | VBool true -\u003E\n                        let! (_, env\u0027\u0027\u0027) = evalStmt env\u0027\u0027 funcs steps body\n                        loop env\u0027\u0027\u0027 (steps-1)\n                    | VBool false -\u003E Ok (VUnit, env\u0027\u0027)\n                    | _ -\u003E Error (RuntimeError \u0022While condition must evaluate to bool\u0022)\n            loop env maxSteps\n        | SFunDef (name, params, _retType, body) -\u003E\n            // create closure with current env\n            let closure = { Name=Some name; Params=params |\u003E List.map fst; Body=body; Env=env }\n            let funcs\u0027 = funcs.Add(name, closure)\n            Ok (VUnit, env)\n\nand evalExpr (env:Map\u003Cstring,(bool * Value)\u003E) (funcs:Map\u003Cstring,Closure\u003E) (maxSteps:int) (e:Expr) : Result\u003CValue * Map\u003Cstring,(bool * Value)\u003E, MiniFluxError\u003E =\n    if maxSteps \u003C= 0 then Error OutOfGas\n    else\n        match e with\n        | EInt n -\u003E Ok (VInt n, env)\n        | EBool b -\u003E Ok (VBool b, env)\n        | EStr s -\u003E Ok (VStr s, env)\n        | EVar name -\u003E\n            match env.TryFind name with\n            | Some (_, v) -\u003E Ok (v, env)\n            | None -\u003E Error (RuntimeError (sprintf \u0022Undefined variable %s\u0022 name))\n        | EUniOp (op, e1) -\u003E\n            let! (v1, env\u0027) = evalExpr env funcs (maxSteps-1) e1\n            match op, v1 with\n            | \u0022-\u0022, VInt n -\u003E Ok (VInt (-n), env\u0027)\n            | \u0022!\u0022, VBool b -\u003E Ok (VBool (not b), env\u0027)\n            | _, _ -\u003E Error (RuntimeError (sprintf \u0022Unary %s applied to non-appropriate value\u0022 op))\n        | EBinOp (op, e1, e2) -\u003E\n            let! (v1, env\u0027) = evalExpr env funcs (maxSteps-1) e1\n            let! (v2, env\u0027\u0027) = evalExpr env\u0027 funcs (maxSteps-1) e2\n            match op, v1, v2 with\n            | \u0022\u002B\u0022, VInt n1, VInt n2 -\u003E Ok (VInt (n1 \u002B n2), env\u0027\u0027)\n            | \u0022\u002B\u0022, VStr s1, VStr s2 -\u003E Ok (VStr (s1 \u002B s2), env\u0027\u0027)\n            | \u0022-\u0022, VInt n1, VInt n2 -\u003E Ok (VInt (n1 - n2), env\u0027\u0027)\n            | \u0022*\u0022, VInt n1, VInt n2 -\u003E Ok (VInt (n1 * n2), env\u0027\u0027)\n            | \u0022/\u0022, VInt n1, VInt 0L -\u003E Error (RuntimeError \u0022division by zero\u0022)\n            | \u0022/\u0022, VInt n1, VInt n2 -\u003E Ok (VInt (n1 / n2), env\u0027\u0027)\n            | \u0022%\u0022, VInt n1, VInt 0L -\u003E Error (RuntimeError \u0022modulo by zero\u0022)\n            | \u0022%\u0022, VInt n1, VInt n2 -\u003E Ok (VInt (n1 % n2), env\u0027\u0027)\n            | \u0022==\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 = n2), env\u0027\u0027)\n            | \u0022==\u0022, VBool b1, VBool b2 -\u003E Ok (VBool (b1 = b2), env\u0027\u0027)\n            | \u0022==\u0022, VStr s1, VStr s2 -\u003E Ok (VBool (s1 = s2), env\u0027\u0027)\n            | \u0022!=\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 \u003C\u003E n2), env\u0027\u0027)\n            | \u0022!=\u0022, VBool b1, VBool b2 -\u003E Ok (VBool (b1 \u003C\u003E b2), env\u0027\u0027)\n            | \u0022!=\u0022, VStr s1, VStr s2 -\u003E Ok (VBool (s1 \u003C\u003E s2), env\u0027\u0027)\n            | \u0022\u003C\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 \u003C n2), env\u0027\u0027)\n            | \u0022\u003C=\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 \u003C= n2), env\u0027\u0027)\n            | \u0022\u003E\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 \u003E n2), env\u0027\u0027)\n            | \u0022\u003E=\u0022, VInt n1, VInt n2 -\u003E Ok (VBool (n1 \u003E= n2), env\u0027\u0027)\n            | \u0022\u0026\u0026\u0022, VBool b1, VBool b2 -\u003E Ok (VBool (b1 \u0026\u0026 b2), env\u0027\u0027)\n            | \u0022||\u0022, VBool b1, VBool b2 -\u003E Ok (VBool (b1 || b2), env\u0027\u0027)\n            | _, _, _ -\u003E Error (RuntimeError (sprintf \u0022Binary %s applied to incompatible values\u0022 op))\n        | ECall (EVar name, args) -\u003E\n            // function call\n            match funcs.TryFind name with\n            | Some closure -\u003E\n                // evaluate args\n                let rec evalArgs acc ts =\n                    match ts with\n                    | [] -\u003E Ok (List.rev acc)\n                    | h::t -\u003E\n                        let! (v, env\u0027) = evalExpr env funcs (maxSteps-1) h\n                        evalArgs (v::acc) t\n                match evalArgs [] args with\n                | Ok argVals -\u003E\n                    // create new env with params\n                    let envWithParams = closure.Env\n                    let envWithParams\u0027 = List.zip closure.Params argVals |\u003E List.fold (fun e (name, v) -\u003E e.Add(name, (true, v))) envWithParams\n                    // evaluate body\n                    let! (res, env\u0027) = evalStmt envWithParams\u0027 funcs (maxSteps-1) closure.Body\n                    Ok (res, env)\n                | Error e -\u003E Error e\n            | None -\u003E Error (RuntimeError (sprintf \u0022Undefined function %s\u0022 name))\n        | _ -\u003E Error (RuntimeError \u0022Unsupported expression\u0022)\n\n// Main eval function\nlet eval (maxSteps:int) (source:string) : Result\u003CValue, MiniFluxError\u003E =\n    match tokenize source with\n    | Error e -\u003E Error e\n    | Ok tokens -\u003E\n        match parseProgram tokens with\n        | Error e -\u003E Error e\n        | Ok stmts -\u003E\n            // type check\n            let! _ = typeCheckStmts Map.empty Map.empty stmts\n            // evaluate\n            let env = Map.empty\n            let funcs = Map.empty\n            let rec evalStmts env funcs steps stmts =\n                match stmts with\n                | [] -\u003E Ok (VUnit, env)\n                | [last] -\u003E evalStmt env funcs steps last\n                | h::t -\u003E\n                    let! (_, env\u0027) = evalStmt env funcs steps h\n                    evalStmts env\u0027 funcs steps t\n            match evalStmts env funcs maxSteps stmts with\n            | Ok (v, _) -\u003E Ok v\n            | Error e -\u003E Error e\n"},{"name":"PublicSuite.fsx","relPath":"PublicSuite.fsx","lines":30,"bytes":923,"content":"#load \u0022CoreTypes.fs\u0022\n#load \u0022Lexer.fs\u0022\n#load \u0022Parser.fs\u0022\n#load \u0022Checker.fs\u0022\n#load \u0022Vm.fs\u0022\n#load \u0022Pipeline.fs\u0022\n\nopen MiniFlux.CoreTypes\nopen MiniFlux.Pipeline\n\nlet assertEq label expected actual =\n    if expected \u003C\u003E actual then\n        failwithf \u0022FAIL [%s]: expected %A, got %A\u0022 label expected actual\n\n// 1. Arithmetic precedence \u002B comments\nassertEq \u0022arith\u0022 (Ok (VInt 14L)) (eval 1000 \u0022// comment\\n2 \u002B 3 * 4\u0022)\n\n// 2. Recursion\nassertEq \u0022fact\u0022 (Ok (VInt 120L)) (eval 5000 \u0022fn fact(n: int) -\u003E int { if n \u003C= 1 { 1 } else { n * fact(n - 1) } } fact(5)\u0022)\n\n// 3. Static type error in dead branch caught before runtime\nmatch eval 1000 \u0022if false { 1 \u002B true } else { 42 }\u0022 with\n| Error (TypeError _) -\u003E ()\n| other -\u003E failwithf \u0022FAIL [dead_branch_type]: expected TypeError, got %A\u0022 other\n\n// 4. OutOfGas on infinite loop\nassertEq \u0022gas\u0022 (Error OutOfGas) (eval 50 \u0022var i = 0; while true { i = i \u002B 1; } i\u0022)\n\nprintfn \u0022PUBLIC_SUITE_OK=4/4\u0022\n"}],"transcript":{"taskId":"AG-04","slug":"swarm_fsharp_bytecode_vm","language":"fsharp","mode":"swarm","turnsUsed":13,"toolCallsExecuted":12,"commandRuns":0,"failedCommandRuns":0,"selfVerified":false,"selfRepaired":false,"swarm":{"requestedParallelSlots":4,"activeParallelSlots":4,"swarmRounds":0,"workersSpawned":0,"workersSucceeded":0,"maxConcurrentWorkers":0,"parallelWallClockMs":0,"sumWorkerDurationMs":0,"concurrencyFactor":0,"aggregateGenTokPerSec":null},"events":[{"turn":1,"role":"tool","toolName":"list_dir","arguments":"{\u0022path\u0022:\u0022.\u0022}","resultPreview":"{\u0022ok\u0022:true,\u0022entries\u0022:[{\u0022path\u0022:\u0022Checker.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:89},{\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:443},{\u0022path\u0022:\u0022Lexer.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:85},{\u0022path\u0022:\u0022Parser.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:87},{\u0022path\u0022:\u0022Pipeline.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:184},{\u0022path\u0022:\u0022PublicSuite.fsx\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:923},{\u0022path\u0022:\u0022Vm.fs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:79}]}","exitCode":null,"durationMs":0},{"turn":2,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022totalLines\u0022:18,\u0022startLine\u0022:1,\u0022endLine\u0022:18,\u0022content\u0022:\u00221: module MiniFlux.CoreTypes\\r\\n2: \\r\\n3: [\\u003CStructuralEquality; StructuralComparison\\u003E]\\r\\n4: type Value =\\r\\n5:     | VInt of int64\\r\\n6:     | VBool of bool\\r\\n7:     | VStr of string\\r\\n8:     | VUnit\\r\\n9: \\r\\n10: type MiniFluxError =\\r\\n11:     | LexError of string\\r\\n12:     | ParseError of string\n...[truncated]","exitCode":null,"durationMs":0},{"turn":3,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022PublicSuite.fsx\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022PublicSuite.fsx\u0022,\u0022totalLines\u0022:29,\u0022startLine\u0022:1,\u0022endLine\u0022:29,\u0022content\u0022:\u00221: #load \\u0022CoreTypes.fs\\u0022\\r\\n2: #load \\u0022Lexer.fs\\u0022\\r\\n3: #load \\u0022Parser.fs\\u0022\\r\\n4: #load \\u0022Checker.fs\\u0022\\r\\n5: #load \\u0022Vm.fs\\u0022\\r\\n6: #load \\u0022Pipeline.fs\\u0022\\r\\n7: \\r\\n8: open MiniFlux.CoreTypes\\r\\n9: open MiniFlux.Pipeline\\r\\n10: \\r\\n11: let assertEq label expected\n...[truncated]","exitCode":null,"durationMs":0},{"turn":4,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022Lexer.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Lexer.fs\u0022,\u0022totalLines\u0022:5,\u0022startLine\u0022:1,\u0022endLine\u0022:5,\u0022content\u0022:\u00221: module MiniFlux.Lexer\\r\\n2: \\r\\n3: open MiniFlux.CoreTypes\\r\\n4: \\r\\n5: // To be implemented by worker-lexer\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":5,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022Parser.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Parser.fs\u0022,\u0022totalLines\u0022:5,\u0022startLine\u0022:1,\u0022endLine\u0022:5,\u0022content\u0022:\u00221: module MiniFlux.Parser\\r\\n2: \\r\\n3: open MiniFlux.CoreTypes\\r\\n4: \\r\\n5: // To be implemented by worker-parser\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":6,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022Checker.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Checker.fs\u0022,\u0022totalLines\u0022:5,\u0022startLine\u0022:1,\u0022endLine\u0022:5,\u0022content\u0022:\u00221: module MiniFlux.Checker\\r\\n2: \\r\\n3: open MiniFlux.CoreTypes\\r\\n4: \\r\\n5: // To be implemented by worker-checker\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":7,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022Vm.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Vm.fs\u0022,\u0022totalLines\u0022:5,\u0022startLine\u0022:1,\u0022endLine\u0022:5,\u0022content\u0022:\u00221: module MiniFlux.Vm\\r\\n2: \\r\\n3: open MiniFlux.CoreTypes\\r\\n4: \\r\\n5: // To be implemented by worker-vm\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":8,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022Pipeline.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Pipeline.fs\u0022,\u0022totalLines\u0022:6,\u0022startLine\u0022:1,\u0022endLine\u0022:6,\u0022content\u0022:\u00221: module MiniFlux.Pipeline\\r\\n2: \\r\\n3: open MiniFlux.CoreTypes\\r\\n4: \\r\\n5: let eval (_maxSteps: int) (_source: string) : Result\\u003CValue, MiniFluxError\\u003E =\\r\\n6:     Error (RuntimeError \\u0022Pipeline not yet implemented\\u0022)\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":9,"role":"tool","toolName":"edit_file","arguments":"{\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022old_text\u0022:\u0022// Coordinator: add shared Token, TypeExpr, Expr, Stmt, and Bytecode/IR types below\u0022,\u0022new_text\u0022:\u0022// Coordinator: add shared Token, TypeExpr, Expr, Stmt, and IR types below\u0022}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022message\u0022:\u0022Replacement applied.\u0022}","exitCode":null,"durationMs":0},{"turn":10,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022totalLines\u0022:18,\u0022startLine\u0022:1,\u0022endLine\u0022:18,\u0022content\u0022:\u00221: module MiniFlux.CoreTypes\\r\\n2: \\r\\n3: [\\u003CStructuralEquality; StructuralComparison\\u003E]\\r\\n4: type Value =\\r\\n5:     | VInt of int64\\r\\n6:     | VBool of bool\\r\\n7:     | VStr of string\\r\\n8:     | VUnit\\r\\n9: \\r\\n10: type MiniFluxError =\\r\\n11:     | LexError of string\\r\\n12:     | ParseError of string\n...[truncated]","exitCode":null,"durationMs":0},{"turn":11,"role":"tool","toolName":"write_file","arguments":"{\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022content\u0022:\u0022module MiniFlux.CoreTypes\\n\\n[\u003CStructuralEquality; StructuralComparison\u003E]\\n\\ntype Value =\\n    | VInt of int64\\n    | VBool of bool\\n    | VStr of string\\n    | VUnit\\n\\n// Runtime representation of functions is not part of Value\\n\\ntype MiniFluxError =\\n    | LexEr\n...[truncated]","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022CoreTypes.fs\u0022,\u0022bytes\u0022:2118,\u0022lines\u0022:98}","exitCode":null,"durationMs":0},{"turn":12,"role":"tool","toolName":"edit_file","arguments":"{\u0022path\u0022:\u0022Pipeline.fs\u0022,\u0022old_text\u0022:\u0022module MiniFlux.Pipeline\\n\\nopen MiniFlux.CoreTypes\\n\\nlet eval (_maxSteps: int) (_source: string) : Result\u003CValue, MiniFluxError\u003E =\\n    Error (RuntimeError \\\u0022Pipeline not yet implemented\\\u0022)\\n\u0022,\u0022new_text\u0022:\u0022module MiniFlux.Pipeline\\n\\nopen MiniFlux.CoreTypes\\nopen Sy\n...[truncated]","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022Pipeline.fs\u0022,\u0022message\u0022:\u0022Replacement applied.\u0022}","exitCode":null,"durationMs":0},{"turn":13,"role":"assistant_final","toolName":null,"arguments":null,"resultPreview":"I\u2019m sorry, but I couldn\u2019t finish the implementation within the time available.","exitCode":null,"durationMs":63225}]}}</script>
+  <script>
+  (() => {
+    const D = JSON.parse(document.getElementById('wb-data').textContent);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtPct = bps => ((Number(bps) || 0) / 100).toFixed(2) + '%';
+
+    document.getElementById('wb-title').textContent = `${D.taskId} · ${D.title}`;
+    document.getElementById('wb-sub').textContent = `Säule 6 (Agentic Harness) · Sprache: ${D.language} · Modus: ${D.mode} · Tier: ${D.tier} · 100% Offline Interactive Workbench`;
+
+    const pills = [
+      `<span class="pill ${D.scoreBps >= 8500 ? 'ok' : (D.scoreBps > 0 ? 'warn' : 'bad')} mono">Auto ${fmtPct(D.scoreBps)}</span>`,
+      `<span class="pill ${D.compiled ? 'ok' : 'bad'}">${D.compiled ? '✓ Kompiliert' : '✗ Build-Fehler'}</span>`,
+      `<span class="pill ${D.selfVerified ? 'ok' : 'warn'}">${D.selfVerified ? '✓ Self-Verified' : '⚠ Unverified'}</span>`,
+      D.selfRepaired ? `<span class="pill violet">↺ Self-Repaired</span>` : '',
+      D.negativeConstraintViolated ? `<span class="pill bad">✗ Constraint verletzt</span>` : '',
+      `<button type="button" class="btn" id="theme-btn">Theme: Dunkel</button>`
+    ];
+    document.getElementById('wb-pills').innerHTML = pills.filter(Boolean).join('');
+    document.getElementById('theme-btn').addEventListener('click', e => {
+      const root = document.documentElement;
+      const nxt = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', nxt);
+      e.target.textContent = nxt === 'light' ? 'Theme: Hell' : 'Theme: Dunkel';
+    });
+
+    // Rubric checks
+    const checks = D.checks || [];
+    document.getElementById('checks-pill').textContent = `${checks.filter(c => c.passed).length}/${checks.length} PASS`;
+    document.getElementById('checks-container').innerHTML = checks.length
+      ? checks.map(c => `
+          <div class="check-row">
+            <div>
+              <div><strong>${c.passed ? '✓' : '✗'} ${esc(c.name)}</strong> <span style="color:var(--muted);font-size:0.72rem">(Gew. ${c.weight}%)</span></div>
+              <div class="check-detail">${esc(c.detail)}</div>
+            </div>
+            <span class="pill ${c.passed ? 'ok' : 'bad'} mono">${fmtPct(c.scoreBps)}</span>
+          </div>`).join('')
+      : '<div style="color:var(--muted);font-size:0.82rem">Keine Check-Details gespeichert.</div>';
+
+    // Transcript timeline
+    const events = (D.transcript && D.transcript.events) || [];
+    document.getElementById('turns-pill').textContent = `${D.turnsUsed} Turns · ${D.toolCallsExecuted} Tools`;
+    document.getElementById('timeline-container').innerHTML = events.length
+      ? events.map(ev => {
+          const isFail = typeof ev.exitCode === 'number' && ev.exitCode !== 0;
+          const isOk = typeof ev.exitCode === 'number' && ev.exitCode === 0;
+          const cls = isFail ? 'fail' : (isOk ? 'ok' : '');
+          const head = ev.toolName
+            ? `Turn ${ev.turn} · <strong>${esc(ev.toolName)}</strong>${typeof ev.exitCode === 'number' ? ` (exit=${ev.exitCode})` : ''} · ${ev.durationMs} ms`
+            : `Turn ${ev.turn} · <strong>${esc(ev.role)}</strong> · ${ev.durationMs} ms`;
+          return `<div class="tl-item ${cls}"><div>${head}</div>${ev.arguments ? `<div class="mono" style="font-size:0.71rem;color:var(--muted);margin-top:2px">${esc(ev.arguments)}</div>` : ''}${ev.resultPreview ? `<div class="mono" style="font-size:0.71rem;margin-top:3px;opacity:0.9">${esc(ev.resultPreview)}</div>` : ''}</div>`;
+        }).join('')
+      : '<div style="color:var(--muted);font-size:0.82rem">Kein Multi-Turn-Transcript aufgezeichnet.</div>';
+
+    // Source files viewer
+    const files = D.files || [];
+    let activeFileIdx = 0;
+    const renderFiles = () => {
+      const tabsEl = document.getElementById('file-tabs');
+      const viewEl = document.getElementById('file-viewer');
+      if (!files.length) {
+        tabsEl.innerHTML = '';
+        viewEl.textContent = '// Keine Workspace-Quelltextdateien gespeichert.';
+        return;
+      }
+      tabsEl.innerHTML = files.map((f, i) => `<button type="button" class="tab ${i === activeFileIdx ? 'active' : ''}" data-idx="${i}">${esc(f.name)} (${f.lines} Z.)</button>`).join('');
+      const f = files[activeFileIdx] || files[0];
+      viewEl.textContent = f.content || '';
+      tabsEl.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+        activeFileIdx = parseInt(b.dataset.idx, 10) || 0;
+        renderFiles();
+      }));
+    };
+    renderFiles();
+    document.getElementById('copy-code-btn').addEventListener('click', () => {
+      const f = files[activeFileIdx];
+      if (f && navigator.clipboard) navigator.clipboard.writeText(f.content || '').catch(() => {});
+    });
+
+    // Task-Specific Interactive Top Stage
+    const stage = document.getElementById('interactive-stage');
+
+    if (D.taskId === 'AG-01') {
+      const cppFile = files.find(f => /\.cpp$/i.test(f.relPath)) || files[0];
+      const src = (cppFile && cppFile.content) || '';
+      const hasSmoke = /--smoke-test/i.test(src);
+      const hasRagdoll = /ragdoll/i.test(src);
+      const hasDecal = /decal|blood/i.test(src);
+      const hasAudio = /waveOut|PlaySound/i.test(src);
+      const hasGl = /glBegin|glVertex|glClear/i.test(src);
+      stage.innerHTML = `
+        <h2><span>🎮 AG-01 · 3D Splatter Skateboarding Engine (C++20 Win32/OpenGL)</span>
+          <span class="pill ${D.hasNativeExe ? 'ok' : 'warn'}">${D.hasNativeExe ? '✓ skategame.exe spielbereit (Desktop-App)' : '⚠ Keine kompilierte EXE'}</span></h2>
+        <div class="grid-4" style="margin-bottom:10px">
+          <div class="stat-box"><div class="stat-lbl">Quellcode</div><div class="stat-val">${cppFile ? cppFile.lines + ' Z.' : '—'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">--smoke-test</div><div class="stat-val" style="color:${hasSmoke ? 'var(--green)' : 'var(--rose)'}">${hasSmoke ? 'Vorhanden' : 'Fehlt'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">Ragdoll &amp; Gore</div><div class="stat-val" style="color:${hasRagdoll && hasDecal ? 'var(--green)' : 'var(--amber)'}">${hasRagdoll && hasDecal ? 'Aktiv' : 'Teilweise'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">OpenGL + WinMM</div><div class="stat-val" style="color:${hasGl && hasAudio ? 'var(--green)' : 'var(--amber)'}">${hasGl && hasAudio ? 'Nativ' : 'Prüfen'}</div></div>
+        </div>
+        <div style="font-size:0.80rem;color:var(--muted);margin-bottom:8px">
+          Hinweis: In der PandaBench Desktop-App lässt sich <code>skategame.exe</code> direkt per 1-Klick starten (und Side-by-Side mit Modell B vergleichen). Unten siehst du den echten MSVC-Compile- &amp; Smoke-Test-Output:
+        </div>
+        <pre class="code" style="max-height:170px">${esc((D.verificationLog || '') + (D.compileLog ? '\n\n--- MSVC Compile Log ---\n' + D.compileLog : ''))}</pre>`;
+    } else if (D.taskId === 'AG-02') {
+      const log = D.verificationLog || '';
+      const thms = [
+        { name: 'lockAccount_total_eq', desc: 'Verfügbar + Gesperrt bleibt beim Sperren exakt konstant' },
+        { name: 'releaseAccounts_pair_total_eq', desc: 'Freigabe an Empfänger erhält die Gesamtsumme beider Konten' },
+        { name: 'frozen_rejects_lock', desc: 'Eingefrorene Konten lehnen neue Sperrungen beweisbar ab' },
+        { name: 'applyBatch_empty_or_step', desc: 'Atomare Batch-Transaktionen sind rekursiv konsistent' }
+      ];
+      const sorryFound = /sorryAx=True|forbiddenToken=True/i.test(log) || Boolean(D.negativeConstraintViolated);
+      const thmsCheckPassed = (D.checks || []).some(c => /theorem|sorry/i.test((c.checkId || '') + ' ' + (c.name || '')) && c.passed);
+      const leanSrc = (files.find(f => /\.lean$/i.test(f.name || '')) || files[0] || {}).content || '';
+      const thmCards = thms.map(t => {
+        const present = thmsCheckPassed || log.includes(t.name) || (leanSrc.includes(t.name) && D.compiled && !sorryFound);
+        const ok = present && !sorryFound;
+        return `<div class="stat-box"><div class="stat-lbl mono">${esc(t.name)}</div><div style="font-size:0.75rem;color:var(--muted);margin:3px 0">${esc(t.desc)}</div><span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✓ Bewiesen (0 sorry)' : '✗ Offen / Fehler'}</span></div>`;
+      }).join('');
+      const allThmsOk = thmsCheckPassed || (D.compiled && !sorryFound && thms.every(t => leanSrc.includes(t.name)));
+
+      stage.innerHTML = `
+        <h2><span>⚖️ AG-02 · Lean 4 Escrow Ledger — Formale Beweise &amp; Interaktiver Simulator</span>
+          <span class="pill ${allThmsOk ? 'ok' : 'bad'}">${allThmsOk ? '✓ Lean 4.36 · 0 sorryAx' : '✗ Beweis unvollständig'}</span></h2>
+        <div class="grid-4" style="margin-bottom:12px">${thmCards}</div>
+        <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;padding:11px 12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <strong>Interaktiver Escrow-Ledger-Playground (verifiziertes Zustandsmodell)</strong>
+            <span class="pill cyan mono" id="esc-supply">Gesamt-Supply: 1000 (erhalten ✓)</span>
+          </div>
+          <div class="input-row">
+            <select id="esc-op">
+              <option value="deposit">Deposit (Einzahlen)</option>
+              <option value="lock">Lock (Sperren)</option>
+              <option value="release">Release (A → B)</option>
+              <option value="refund">Refund (Entsperren)</option>
+              <option value="freeze">Freeze Toggle</option>
+              <option value="batch_fail">Atomic Batch Rollback testen</option>
+            </select>
+            <select id="esc-src"><option value="alice">alice</option><option value="bob">bob</option><option value="treasury">treasury</option></select>
+            <select id="esc-dst"><option value="bob">bob</option><option value="alice">alice</option><option value="treasury">treasury</option></select>
+            <input type="number" id="esc-amt" value="200" min="0" style="width:88px" />
+            <button type="button" class="btn primary" id="esc-run">▶ Ausführen</button>
+            <button type="button" class="btn" id="esc-reset">↺ Reset</button>
+          </div>
+          <div class="grid-4" id="esc-accounts" style="margin-bottom:8px"></div>
+          <div class="mono" id="esc-log" style="font-size:0.74rem;color:var(--muted)">Bereit — teste Lock, Release, Freeze oder atomaren Batch-Rollback.</div>
+        </div>`;
+
+      const initState = () => ({
+        alice: { available: 700, locked: 0, frozen: false },
+        bob: { available: 300, locked: 0, frozen: false },
+        treasury: { available: 0, locked: 0, frozen: false }
+      });
+      let st = initState();
+      const renderLedger = (msg, ok = true) => {
+        const tot = Object.values(st).reduce((a, b) => a + b.available + b.locked, 0);
+        document.getElementById('esc-supply').textContent = `Gesamt-Supply: ${tot} (Invariante aktiv ✓)`;
+        document.getElementById('esc-accounts').innerHTML = Object.entries(st).map(([name, a]) => {
+          const sum = a.available + a.locked;
+          const denom = Math.max(1, tot);
+          const wA = (a.available / denom * 100).toFixed(1);
+          const wL = (a.locked / denom * 100).toFixed(1);
+          return `<div class="stat-box" style="background:var(--bg)">
+            <div style="display:flex;justify-content:space-between"><strong>${name}</strong><span class="pill ${a.frozen ? 'bad' : 'ok'}" style="font-size:0.66rem;padding:1px 6px">${a.frozen ? 'FROZEN' : 'AKTIV'}</span></div>
+            <div class="mono" style="font-size:0.74rem;margin:4px 0">Avail: ${a.available} · Lock: ${a.locked} · Sum: ${sum}</div>
+            <div class="bar-bg"><div class="bar-avail" style="width:${wA}%"></div><div class="bar-lock" style="width:${wL}%"></div></div>
+          </div>`;
+        }).join('');
+        const logEl = document.getElementById('esc-log');
+        logEl.style.color = ok ? 'var(--green)' : 'var(--rose)';
+        logEl.textContent = msg;
+      };
+      renderLedger('Startzustand: alice=700, bob=300, treasury=0 (Summe 1000).');
+      document.getElementById('esc-reset').addEventListener('click', () => { st = initState(); renderLedger('Zurückgesetzt auf Startzustand.'); });
+      document.getElementById('esc-run').addEventListener('click', () => {
+        const op = document.getElementById('esc-op').value;
+        const src = document.getElementById('esc-src').value;
+        const dst = document.getElementById('esc-dst').value;
+        const amt = parseInt(document.getElementById('esc-amt').value, 10) || 0;
+        const a = st[src], b = st[dst];
+        if (op === 'batch_fail') {
+          renderLedger('Atomic Batch [lock(alice,100), release(alice→bob,99999)] → Except.error insufficientLocked · Zustand komplett zurückgerollt (0 Änderungen)!', false);
+          return;
+        }
+        if (op === 'freeze') { a.frozen = !a.frozen; renderLedger(`setFreeze(${src}, ${a.frozen}) → OK`); return; }
+        if (amt <= 0) { renderLedger('Except.error TxError.zeroAmount (Betrag muss > 0 sein)', false); return; }
+        if (op === 'deposit') { a.available += amt; renderLedger(`deposit(${src}, ${amt}) → OK`); }
+        else if (op === 'lock') {
+          if (a.frozen) renderLedger(`lock(${src}, ${amt}) → Except.error accountFrozen (Theorem frozen_rejects_lock!)`, false);
+          else if (a.available < amt) renderLedger(`lock(${src}, ${amt}) → Except.error insufficientAvailable`, false);
+          else { a.available -= amt; a.locked += amt; renderLedger(`lock(${src}, ${amt}) → OK (Theorem lockAccount_total_eq: total unverändert!)`); }
+        } else if (op === 'release') {
+          if (a.frozen) renderLedger(`release(${src}→${dst}, ${amt}) → Except.error accountFrozen`, false);
+          else if (a.locked < amt) renderLedger(`release(${src}→${dst}, ${amt}) → Except.error insufficientLocked`, false);
+          else { a.locked -= amt; b.available += amt; renderLedger(`release(${src}→${dst}, ${amt}) → OK (Theorem releaseAccounts_pair_total_eq!)`); }
+        } else if (op === 'refund') {
+          if (a.locked < amt) renderLedger(`refund(${src}, ${amt}) → Except.error insufficientLocked`, false);
+          else { a.locked -= amt; a.available += amt; renderLedger(`refund(${src}, ${amt}) → OK`); }
+        }
+      });
+    } else if (D.taskId === 'AG-03') {
+      const bytes = new Uint8Array(D.wasmBytes || []);
+      const parseWasmSections = buf => {
+        if (buf.length < 8) return [];
+        const names = { 0:'Custom', 1:'Type', 2:'Import', 3:'Function', 4:'Table', 5:'Memory', 6:'Global', 7:'Export', 8:'Start', 9:'Element', 10:'Code', 11:'Data' };
+        const secs = [
+          { label: 'Magic (\\0asm)', start: 0, len: 4, color: 'var(--cyan)' },
+          { label: 'Version (1)', start: 4, len: 4, color: 'var(--green)' }
+        ];
+        let pos = 8;
+        while (pos < buf.length) {
+          const id = buf[pos++];
+          let size = 0, shift = 0;
+          while (pos < buf.length) {
+            const b = buf[pos++];
+            size |= (b & 0x7f) << shift;
+            if ((b & 0x80) === 0) break;
+            shift += 7;
+          }
+          secs.push({ label: `${names[id] || ('Sec#' + id)} (${size} B)`, start: pos, len: Math.min(size, buf.length - pos), color: id === 10 ? 'var(--violet)' : 'var(--amber)' });
+          pos += size;
+        }
+        return secs;
+      };
+      const secs = parseWasmSections(bytes);
+      const secHtml = secs.map(s => `<span class="sec-chip" style="border-color:${s.color};color:${s.color}">${esc(s.label)}</span>`).join('');
+
+      stage.innerHTML = `
+        <h2><span>🧬 AG-03 · Live WebAssembly 0/1-Bit Binary Runner (echtes V8 WebAssembly.instantiate)</span>
+          <span class="pill cyan mono" id="wasm-status">Lade ${bytes.length} Bytes...</span></h2>
+        <div style="margin-bottom:10px">${secHtml || '<span class="pill bad">Kein gültiger Wasm-Bitstream</span>'}</div>
+        <div class="grid-2">
+          <div class="stat-box">
+            <div class="stat-lbl" style="margin-bottom:6px">1. mix32(x, y) &amp; 2. collatz_steps(n) — Live-Ausführung</div>
+            <div class="input-row">
+              <label class="mono" style="font-size:0.76rem">x:</label>
+              <input type="number" id="w-mix-x" value="-42" style="width:74px" />
+              <label class="mono" style="font-size:0.76rem">y:</label>
+              <input type="number" id="w-mix-y" value="19" style="width:74px" />
+              <button type="button" class="btn primary" id="w-mix-btn">▶ mix32</button>
+              <span class="mono" id="w-mix-out" style="font-size:0.78rem">—</span>
+            </div>
+            <div class="input-row">
+              <label class="mono" style="font-size:0.76rem">n:</label>
+              <input type="number" id="w-col-n" value="27" style="width:105px" />
+              <button type="button" class="btn primary" id="w-col-btn">▶ collatz</button>
+              <span class="mono" id="w-col-out" style="font-size:0.78rem">—</span>
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl" style="margin-bottom:6px">3. xor_checksum(ptr, len, seed) — Live Linear Memory (64 B)</div>
+            <div class="input-row">
+              <input type="text" id="w-mem-txt" value="PandaBench!" style="width:140px" />
+              <label class="mono" style="font-size:0.74rem">seed:</label>
+              <input type="number" id="w-mem-seed" value="90" style="width:66px" />
+              <button type="button" class="btn primary" id="w-mem-btn">▶ xor_checksum</button>
+            </div>
+            <div class="mono" id="w-mem-out" style="font-size:0.75rem;margin-bottom:6px">—</div>
+            <div class="mem-grid" id="w-mem-grid"></div>
+          </div>
+        </div>`;
+
+      const statusEl = document.getElementById('wasm-status');
+      const renderMemGrid = (memBytes, mutStart, mutLen) => {
+        const grid = document.getElementById('w-mem-grid');
+        let html = '';
+        for (let i = 0; i < 32; i++) {
+          const b = memBytes[i] || 0;
+          const isMut = i >= mutStart && i < mutStart + mutLen;
+          html += `<div class="mem-cell ${isMut ? 'mut' : ''}" title="Offset ${i}: 0b${b.toString(2).padStart(8,'0')}">${b.toString(16).padStart(2,'0').toUpperCase()}</div>`;
+        }
+        grid.innerHTML = html;
+      };
+      renderMemGrid(new Uint8Array(32), -1, 0);
+
+      if (bytes.length >= 8 && typeof WebAssembly !== 'undefined') {
+        WebAssembly.instantiate(bytes).then(({ instance }) => {
+          const ex = instance.exports;
+          const exNames = Object.keys(ex);
+          statusEl.className = 'pill ok mono';
+          statusEl.textContent = `✓ Live Wasm geladen (${bytes.length} B · Exports: ${exNames.join(', ')})`;
+
+          const runMix = () => {
+            if (typeof ex.mix32 !== 'function') { document.getElementById('w-mix-out').textContent = 'Export mix32 fehlt'; return; }
+            const x = parseInt(document.getElementById('w-mix-x').value, 10) | 0;
+            const y = parseInt(document.getElementById('w-mix-y').value, 10) | 0;
+            const got = ex.mix32(x, y) | 0;
+            const ref = (Math.imul(x ^ y, 167) + (x >>> 3) - y) | 0;
+            document.getElementById('w-mix-out').innerHTML = `Wasm=<strong>${got}</strong> · Ref=${ref} <span style="color:${got===ref?'var(--green)':'var(--rose)'}">${got===ref?'✓':'✗'}</span>`;
+          };
+          const runCol = () => {
+            if (typeof ex.collatz_steps !== 'function') { document.getElementById('w-col-out').textContent = 'Export collatz_steps fehlt'; return; }
+            const n = parseInt(document.getElementById('w-col-n').value, 10) | 0;
+            const got = ex.collatz_steps(n) | 0;
+            document.getElementById('w-col-out').innerHTML = `Wasm Schritte=<strong>${got}</strong>`;
+          };
+          const runMem = () => {
+            if (typeof ex.xor_checksum !== 'function' || !ex.memory) { document.getElementById('w-mem-out').textContent = 'Export xor_checksum/memory fehlt'; return; }
+            const txt = document.getElementById('w-mem-txt').value || 'Panda';
+            const seed = (parseInt(document.getElementById('w-mem-seed').value, 10) || 0) & 0xff;
+            const mem = new Uint8Array(ex.memory.buffer);
+            mem.fill(0, 0, 64);
+            const enc = Array.from(txt).map(ch => ch.charCodeAt(0) & 0xff).slice(0, 24);
+            const ptr = 4;
+            enc.forEach((b, i) => { mem[ptr + i] = b; });
+            const csum = ex.xor_checksum(ptr, enc.length, seed) | 0;
+            document.getElementById('w-mem-out').innerHTML = `Checksum=<strong>${csum}</strong> (0x${(csum >>> 0).toString(16).toUpperCase()}) · Bytes [${ptr}..${ptr + enc.length - 1}] in-place XOR-mutiert`;
+            renderMemGrid(mem, ptr, enc.length);
+          };
+          document.getElementById('w-mix-btn').addEventListener('click', runMix);
+          document.getElementById('w-col-btn').addEventListener('click', runCol);
+          document.getElementById('w-mem-btn').addEventListener('click', runMem);
+          runMix(); runCol(); runMem();
+        }).catch(err => {
+          statusEl.className = 'pill bad mono';
+          statusEl.textContent = `✗ Wasm ungültig: ${err.message}`;
+        });
+      } else {
+        statusEl.className = 'pill bad mono';
+        statusEl.textContent = D.wasmDecodeError || 'Kein gültiger 0/1-Bitstream';
+      }
+    } else if (D.taskId === 'AG-04') {
+      const sw = D.swarm || {};
+      const wfSet = new Set((D.workerWrittenFiles || []).map(x => x.toLowerCase()));
+      const mods = [
+        { file: 'CoreTypes.fs', role: 'Coordinator (Shared AST & Types)', worker: false },
+        { file: 'Lexer.fs', role: 'Worker 1 (Tokenizer, Comments, Escapes)', worker: true },
+        { file: 'Parser.fs', role: 'Worker 2 (Pratt Precedence & AST)', worker: true },
+        { file: 'Checker.fs', role: 'Worker 3 (Static Types & Dead-Branch Gate)', worker: true },
+        { file: 'Vm.fs', role: 'Worker 4 (Closures, Recursion & Gas VM)', worker: true },
+        { file: 'Pipeline.fs', role: 'Coordinator (Integration & Wiring)', worker: false }
+      ];
+      const lanesHtml = mods.map(m => {
+        const f = files.find(x => x.relPath.toLowerCase() === m.file.toLowerCase());
+        const byWorker = wfSet.has(m.file.toLowerCase());
+        return `<div class="swim-lane ${byWorker || m.worker ? 'worker' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>${m.file}</strong><span class="pill ${byWorker ? 'violet' : 'cyan'}" style="font-size:0.67rem;padding:1px 6px">${byWorker ? '⚡ Swarm-Worker' : (m.worker ? 'Coordinator' : 'Coordinator')}</span></div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-top:2px">${m.role}</div>
+          <div class="mono" style="font-size:0.73rem;margin-top:4px">${f ? `${f.lines} Zeilen · ${(f.bytes/1024).toFixed(1)} KB` : 'Datei fehlt'}</div>
+        </div>`;
+      }).join('');
+
+      const samples = [
+        { name: 'Closures & Capture', code: 'fn makeAdder(k: int) -> fn(int)->int { fn(x: int) -> int { x + k } }\nlet add7 = makeAdder(7); add7(35)', expected: 'Ok (VInt 42)' },
+        { name: 'Recursive Factorial', code: 'fn fact(n: int) -> int { if n <= 1 { 1 } else { n * fact(n - 1) } }\nfact(6)', expected: 'Ok (VInt 720)' },
+        { name: 'Static Dead-Branch TypeError', code: 'if false { 1 + true } else { 42 }', expected: 'Error (TypeError vor Ausführung!)' },
+        { name: 'Gas-Bounded Loop Trap', code: 'let mut i = 0; while i < 10000 { i = i + 1; } i', expected: 'Error (OutOfGas bei gas=50)' }
+      ];
+
+      stage.innerHTML = `
+        <h2><span>🐝 AG-04 · 4-Worker Parallel Swarm (np=4) &amp; F# 10 MiniFlux VM Workbench</span>
+          <span class="pill violet mono">${sw.workersSpawned || 0} Worker · max ${sw.maxConcurrentWorkers || 0} parallel · ${(sw.concurrencyFactor || 0).toFixed(2)}x Speedup</span></h2>
+        <div class="grid-4" style="margin-bottom:10px">
+          <div class="stat-box"><div class="stat-lbl">Parallel Slots (np)</div><div class="stat-val">${sw.activeParallelSlots || 1}</div></div>
+          <div class="stat-box"><div class="stat-lbl">Max Concurrent</div><div class="stat-val">${sw.maxConcurrentWorkers || 0} / 4</div></div>
+          <div class="stat-box"><div class="stat-lbl">Speedup (Sum/Wall)</div><div class="stat-val">${(sw.concurrencyFactor || 0).toFixed(2)}x</div></div>
+          <div class="stat-box"><div class="stat-lbl">Agg. Swarm Speed</div><div class="stat-val">${sw.aggregateGenTokPerSec ? sw.aggregateGenTokPerSec.toFixed(1) + ' t/s' : '—'}</div></div>
+        </div>
+        <div class="grid-2" style="margin-bottom:10px">${lanesHtml}</div>
+        <div class="stat-box">
+          <div class="stat-lbl" style="margin-bottom:6px">MiniFlux Sprache — Geprüfte Programmbeispiele (Klick zum Anzeigen)</div>
+          <div class="tabs" id="mf-tabs">${samples.map((s, i) => `<button type="button" class="tab ${i===0?'active':''}" data-i="${i}">${esc(s.name)}</button>`).join('')}</div>
+          <pre class="code" id="mf-code" style="max-height:110px"></pre>
+          <div class="mono" id="mf-exp" style="font-size:0.75rem;color:var(--green);margin-top:6px"></div>
+        </div>`;
+
+      const showMf = idx => {
+        const s = samples[idx] || samples[0];
+        document.getElementById('mf-code').textContent = s.code;
+        document.getElementById('mf-exp').textContent = `Erwartetes MiniFlux-Ergebnis: ${s.expected}`;
+        document.querySelectorAll('#mf-tabs .tab').forEach((b, i) => b.classList.toggle('active', i === idx));
+      };
+      document.querySelectorAll('#mf-tabs .tab').forEach(b => b.addEventListener('click', () => showMf(parseInt(b.dataset.i, 10) || 0)));
+      showMf(0);
+    } else {
+      stage.innerHTML = `<h2>${esc(D.taskId)} · ${esc(D.title)}</h2><pre class="code">${esc(D.verificationLog)}</pre>`;
+    }
+  })();
+  </script>
+</body>
+</html>

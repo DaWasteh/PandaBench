@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "modular_offline_project_and_tests",
+    "name": "Modular Offline Architecture, README \u0026 Passing Logic Tests",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "jsFiles=10, cssFiles=1, readme=False, testsPassed=False, badUrls=0"
+  },
+  {
+    "checkId": "canvas_atmosphere_lighting_and_controls",
+    "name": "16:9 Canvas Presentation, Lighting/Particles \u0026 Full Controls",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "canvasNonBlank=True, contextMenuBlocked=True, lightingParticles=True"
+  },
+  {
+    "checkId": "town_hub_economy_and_quests",
+    "name": "Starting Town, Merchant, Persistent Chest \u0026 Procedural Quests",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "townChestMerchantQuestPortal=True"
+  },
+  {
+    "checkId": "endless_seeded_procedural_dungeon",
+    "name": "Endless Seeded Floors, Reachability \u0026 Enemy/Boss Variety",
+    "weight": 25,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "seededDungeonBossMinimap=True"
+  },
+  {
+    "checkId": "combat_persistence_and_browser_loop",
+    "name": "Combat, Loot/Equipment, localStorage Persistence \u0026 Clean Playloop",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "localStorageAndEquip=True, runtimeErrors=0"
+  }
+]

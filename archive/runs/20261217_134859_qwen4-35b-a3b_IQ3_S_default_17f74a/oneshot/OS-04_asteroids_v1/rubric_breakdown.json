@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "single_file_html_and_audio",
+    "name": "Zero-Dependency HTML5 Canvas \u0026 Web Audio API",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "canvas=True, webAudio=True, badUrls=0"
+  },
+  {
+    "checkId": "title_physics_fuel_and_hud",
+    "name": "Title Screen, Thrust/Fuel Physics \u0026 HUD",
+    "weight": 20,
+    "scoreBps": 5000,
+    "passed": false,
+    "detail": "fuelLogic=True, canvasActive=False, framesProgressed=False"
+  },
+  {
+    "checkId": "four_weapons_and_unlock_mechanics",
+    "name": "4 Distinct Weapons, Overheat, Homing \u0026 Durability Mechanics",
+    "weight": 30,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "fourWeapons=True"
+  },
+  {
+    "checkId": "asteroids_ufos_and_rare_drops",
+    "name": "Splitting Asteroids, UFOs \u0026 Rare Drops",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "ufoAndDrops=True"
+  },
+  {
+    "checkId": "gameover_clean_restart_and_runtime",
+    "name": "Game Over \u0026 Clean Full-State Restart",
+    "weight": 15,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "restart=True, runtimeErrors=1"
+  }
+]

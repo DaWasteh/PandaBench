@@ -5,9 +5,18 @@ artifacts/
 publish/
 public/
 verification/.lake/
+.fallow/
 .vs/
 *.user
 *.suo
 *.log
 /PandaBench.exe
 /PandaBench.pdb
+
+# Generated comparison reports & temporary build caches inside archive/.
+# Scorecards under archive/pandabench-v1/*.json and public showcase/workbench artifacts
+# under archive/runs/ ARE tracked in Git so new completed runs can be committed & pushed
+# directly from VS Code to trigger the GitHub Pages HTML dashboard build.
+archive/_reports/
+archive/**/.lake/
+archive/.archive-sync.lock

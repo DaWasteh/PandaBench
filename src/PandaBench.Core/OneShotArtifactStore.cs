@@ -642,6 +642,7 @@ public static class OneShotArtifactStore
         }
 
         ArchiveStore.SaveOrReplace(updatedRec, paths.ArchiveRoot);
+        ArchiveStore.MirrorRecordToRepositoryArchive(updatedRec, paths, runDir);
         if (regenerateHtml)
         {
             var allRecords = ArchiveStore.LoadAll(paths);
@@ -706,6 +707,7 @@ public static class OneShotArtifactStore
         }
 
         ArchiveStore.SaveOrReplace(updatedRec, paths.ArchiveRoot);
+        ArchiveStore.MirrorRecordToRepositoryArchive(updatedRec, paths, runDir);
         if (regenerateHtml)
         {
             var allRecords = ArchiveStore.LoadAll(paths);

@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "single_file_html_structure",
+    "name": "Standalone HTML Structure \u0026 Zero JS/CSS Frameworks",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "htmlBounds=True, forbiddenFw=False, badUrls=0"
+  },
+  {
+    "checkId": "visual_design_and_svg",
+    "name": "Responsive Dark Magical Styling \u0026 Inline SVGs",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "cssVars=True, flexGrid=True, keyframes=True, svgs=3(prims=9), noOverflow=True, styledBg=True"
+  },
+  {
+    "checkId": "creative_copy_three_profiles",
+    "name": "German Creative Copy \u0026 3 Interdimensional Cat Profiles",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "adoptButtons=3, cardHeadings=4, leckerlis=True, headline=True"
+  },
+  {
+    "checkId": "interactive_adoption_modal",
+    "name": "Interactive Adoption Modal with 0-100% Progress \u0026 Stage Messages",
+    "weight": 30,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "modalOpened=True, reached100=True, alertCalled=False"
+  },
+  {
+    "checkId": "browser_runtime_cleanliness",
+    "name": "Zero Runtime or Console Errors",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "browserOk=True, runtimeErrors=0"
+  }
+]

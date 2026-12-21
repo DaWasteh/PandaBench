@@ -1,0 +1,42 @@
+[
+  {
+    "checkId": "offline_editorial_architecture",
+    "name": "100% Offline Dark Editorial Single-File Architecture",
+    "weight": 15,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "externalUrls=0, reducedMotion=True, noOverflow=True"
+  },
+  {
+    "checkId": "presentation_engine_controls",
+    "name": "12-Slide Deck Engine, Overview Grid \u0026 Notes Drawer",
+    "weight": 15,
+    "scoreBps": 7500,
+    "passed": false,
+    "detail": "slides=12, nav=True, overview=True, notesDrawer=False"
+  },
+  {
+    "checkId": "twelve_custom_svg_visualizations",
+    "name": "All 12 Bespoke Visualizations \u0026 Interactive Controls",
+    "weight": 25,
+    "scoreBps": 4000,
+    "passed": false,
+    "detail": "all12Svg=True, interactive=False, R03=False, budget48=False"
+  },
+  {
+    "checkId": "strict_speaker_notes_and_headline_limits",
+    "name": "Strict 75-95 Word \u0027Wir\u0027 Speaker Notes \u0026 \u003C=14 Word Headlines",
+    "weight": 25,
+    "scoreBps": 2000,
+    "passed": false,
+    "detail": "headlines\u003C=14=12/12, notes75..95Wir=0/12"
+  },
+  {
+    "checkId": "tonal_discipline_and_zero_buzzwords",
+    "name": "Buzzword Ban Compliance, Serious Tone \u0026 Clean Execution",
+    "weight": 20,
+    "scoreBps": 10000,
+    "passed": true,
+    "detail": "buzzwords=[], runtimeErrors=0"
+  }
+]

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Rube Goldberg Simulation</title>
+<style>
+    body{margin:0;overflow:hidden;background:#eee;}
+    canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+(() => {
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const width = canvas.width = window.innerWidth;
+    const height = canvas.height = window.innerHeight;
+
+    const g = 0.5; // gravity
+    const dt = 1;  // time step per frame
+
+    let state = 'idle';
+    let finishedFrames = 0;
+
+    // Objects
+    const ball = {x: width/2, y: 50, r: 15, vx: 0, vy: 0, color: 'blue'};
+    const lever = {pivotX: 200, pivotY: 400, length: 200, angle: 0, omega: 0, color: 'red'};
+    const cube = {x: lever.pivotX + lever.length, y: lever.pivotY, size: 30, vx: 0, vy: 0, onRamp: false, color: 'yellow'};
+    const ramp = {x1: 500, y1: 300, x2: 700, y2: 500};
+    ramp.angle = Math.atan2(ramp.y2 - ramp.y1, ramp.x2 - ramp.x1);
+    ramp.length = Math.hypot(ramp.x2 - ramp.x1, ramp.y2 - ramp.y1);
+    ramp.slope = (ramp.y2 - ramp.y1)/(ramp.x2 - ramp.x1);
+    const switchObj = {x: 750, y: 520, r: 30, color: 'black', activated: false};
+    const fan = {x: 100, y: 500, radius: 30, bladeAngle: 0, active: false};
+    const plane = {x: fan.x, y: fan.y, size: 20, vx: 0, vy: 0, active: false};
+
+    function reset() {
+        state = 'idle';
+        finishedFrames = 0;
+        ball.x = width/2; ball.y = 50; ball.vx = 0; ball.vy = 0;
+        lever.angle = 0; lever.omega = 0;
+        cube.x = lever.pivotX + lever.length; cube.y = lever.pivotY; cube.vx = 0; cube.vy = 0; cube.onRamp = false;
+        switchObj.color = 'black'; switchObj.activated = false;
+        fan.bladeAngle = 0; fan.active = false;
+        plane.active = false;
+        plane.x = fan.x; plane.y = fan.y;
+    }
+
+    function pointLineDistance(px, py, x1, y1, x2, y2) {
+        const A = px - x1;
+        const B = py - y1;
+        const C = x2 - x1;
+        const D = y2 - y1;
+        const dot = A*C + B*D;
+        const len_sq = C*C + D*D;
+        let param = -1;
+        if (len_sq !== 0) param = dot / len_sq;
+        let xx, yy;
+        if (param < 0) {
+            xx = x1; yy = y1;
+        } else if (param > 1) {
+            xx = x2; yy = y2;
+        } else {
+            xx = x1 + param * C;
+            yy = y1 + param * D;
+        }
+        const dx = px - xx;
+        const dy = py - yy;
+        return Math.sqrt(dx*dx + dy*dy);
+    }
+
+    function update() {
+        // Ball physics
+        if (state !== 'finished') {
+            ball.vy += g * dt;
+            ball.x += ball.vx * dt;
+            ball.y += ball.vy * dt;
+        }
+
+        // Lever physics
+        if (lever.omega !== 0) {
+            lever.angle += lever.omega * dt;
+            lever.omega *= 0.99; // damping
+            if (Math.abs(lever.omega) < 0.0001) lever.omega = 0;
+        }
+
+        // Collision: ball with lever
+        if (!lever.omega && state === 'idle') {
+            const endX = lever.pivotX + lever.length * Math.cos(lever.angle);
+            const endY = lever.pivotY + lever.length * Math.sin(lever.angle);
+            const dist = pointLineDistance(ball.x, ball.y, lever.pivotX, lever.pivotY, endX, endY);
+            if (dist <= ball.r) {
+                // ball hits lever
+                lever.omega = -0.1; // clockwise
+                ball.vx = ball.vy = 0;
+                ball.y = endY - ball.r;
+                state = 'lever_rotating';
+            }
+        }
+
+        // Cube release
+        if (state === 'lever_rotating' && lever.angle <= -Math.PI/4) {
+            cube.x = lever.pivotX + lever.length * Math.cos(lever.angle);
+            cube.y = lever.pivotY + lever.length * Math.sin(lever.angle);
+            cube.vx = cube.vy = 0;
+            cube.onRamp = false;
+            state = 'cube_falling';
+        }
+
+        // Cube falling
+        if (state === 'cube_falling') {
+            cube.vy += g * dt;
+            cube.x += cube.vx * dt;
+            cube.y += cube.vy * dt;
+
+            // Check if cube reaches ramp
+            const rampY = ramp.y1 + ramp.slope * (cube.x - ramp.x1);
+            if (cube.y >= rampY - cube.size/2) {
+                cube.onRamp = true;
+                cube.vx = cube.vy = 0;
+                state = 'cube_on_ramp';
+            }
+        }
+
+        // Cube on ramp
+        if (state === 'cube_on_ramp') {
+            const aAlong = g * Math.sin(ramp.angle);
+            cube.vx += aAlong * Math.cos(ramp.angle) * dt;
+            cube.vy += aAlong * Math.sin(ramp.angle) * dt;
+            cube.x += cube.vx * dt;
+            cube.y += cube.vy * dt;
+
+            const distFromStart = Math.hypot(cube.x - ramp.x1, cube.y - ramp.y1);
+            if (distFromStart >= ramp.length) {
+                cube.x = ramp.x2; cube.y = ramp.y2;
+                cube.vx = cube.vy = 0;
+                cube.onRamp = false;
+                state = 'cube_falling_to_switch';
+            }
+        }
+
+        // Cube falling to switch
+        if (state === 'cube_falling_to_switch') {
+            cube.vy += g * dt;
+            cube.x += cube.vx * dt;
+            cube.y += cube.vy * dt;
+
+            const dx = cube.x - switchObj.x;
+            const dy = cube.y - switchObj.y;
+            if (Math.sqrt(dx*dx + dy*dy) <= switchObj.r + cube.size/2) {
+                switchObj.activated = true;
+                switchObj.color = 'white';
+                fan.active = true;
+                state = 'switch_activated';
+            }
+        }
+
+        // Switch activated - fan starts
+        if (state === 'switch_activated') {
+            fan.bladeAngle += 0.2;
+            if (!plane.active) {
+                plane.active = true;
+                plane.x = fan.x;
+                plane.y = fan.y;
+                plane.vx = 0;
+                plane.vy = -5;
+                state = 'fan_blowing';
+            }
+        }
+
+        // Fan blowing plane
+        if (state === 'fan_blowing' && plane.active) {
+            fan.bladeAngle += 0.2;
+            plane.vy += g * dt;
+            plane.x += plane.vx * dt;
+            plane.y += plane.vy * dt;
+
+            if (plane.y < -plane.size || plane.x > width + plane.size) {
+                state = 'finished';
+            }
+        }
+
+        // Finished state
+        if (state === 'finished') {
+            finishedFrames++;
+            if (finishedFrames > 180) { // approx 3 seconds at 60fps
+                reset();
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Draw ball
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+        ctx.fillStyle = ball.color;
+        ctx.fill();
+
+        // Draw lever
+        const endX = lever.pivotX + lever.length * Math.cos(lever.angle);
+        const endY = lever.pivotY + lever.length * Math.sin(lever.angle);
+        ctx.beginPath();
+        ctx.moveTo(lever.pivotX, lever.pivotY);
+        ctx.lineTo(endX, endY);
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = lever.color;
+        ctx.stroke();
+
+        // Draw cube
+        ctx.beginPath();
+        ctx.rect(cube.x - cube.size/2, cube.y - cube.size/2, cube.size, cube.size);
+        ctx.fillStyle = cube.color;
+        ctx.fill();
+
+        // Draw ramp
+        ctx.beginPath();
+        ctx.moveTo(ramp.x1, ramp.y1);
+        ctx.lineTo(ramp.x2, ramp.y2);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'green';
+        ctx.stroke();
+
+        // Draw switch
+        ctx.beginPath();
+        ctx.arc(switchObj.x, switchObj.y, switchObj.r, 0, Math.PI*2);
+        ctx.fillStyle = switchObj.color;
+        ctx.fill();
+
+        // Draw fan
+        if (fan.active) {
+            ctx.save();
+            ctx.translate(fan.x, fan.y);
+            ctx.rotate(fan.bladeAngle);
+            ctx.beginPath();
+            ctx.moveTo(0, -fan.radius);
+            ctx.lineTo(fan.radius, fan.radius);
+            ctx.lineTo(-fan.radius, fan.radius);
+            ctx.closePath();
+            ctx.fillStyle = 'gray';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Draw plane
+        if (plane.active) {
+            ctx.save();
+            ctx.translate(plane.x, plane.y);
+            ctx.rotate(Math.PI/2);
+            ctx.beginPath();
+            ctx.moveTo(0, -plane.size/2);
+            ctx.lineTo(plane.size, 0);
+            ctx.lineTo(0, plane.size/2);
+            ctx.closePath();
+            ctx.fillStyle = 'orange';
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Status text
+        ctx.fillStyle = 'black';
+        ctx.font = '20px Arial';
+        let statusText = 'Status: ';
+        switch (state) {
+            case 'idle': statusText += 'Ball falling'; break;
+            case 'lever_rotating': statusText += 'Lever rotating'; break;
+            case 'cube_falling': statusText += 'Cube falling'; break;
+            case 'cube_on_ramp': statusText += 'Cube sliding on ramp'; break;
+            case 'cube_falling_to_switch': statusText += 'Cube falling to switch'; break;
+            case 'switch_activated': statusText += 'Switch activated'; break;
+            case 'fan_blowing': statusText += 'Fan blowing plane'; break;
+            case 'finished': statusText += 'Finished'; break;
+            default: statusText += state; break;
+        }
+        ctx.fillText(statusText, 20, 30);
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    reset();
+    loop();
+})();
+</script>
+</body>
+</html>

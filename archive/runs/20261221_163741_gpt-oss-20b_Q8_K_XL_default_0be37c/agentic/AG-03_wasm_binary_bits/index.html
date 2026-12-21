@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AG-03 &#183; Raw WebAssembly Binary Module in Pure 0/1 Bits — PandaBench Agentic Workbench</title>
+  <style>
+    :root {
+      --bg: #080d17;
+      --bg-card: #11192a;
+      --bg-elev: #172238;
+      --border: #253350;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #06b6d4;
+      --cyan-soft: rgba(6, 182, 212, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #f43f5e;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.16);
+      --mono: "Cascadia Mono", "Consolas", monospace;
+      --sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-card: #ffffff;
+      --bg-elev: #eef3f9;
+      --border: #cfd9e8;
+      --text: #0f172a;
+      --muted: #475569;
+      --cyan: #0891b2;
+      --cyan-soft: #cffafe;
+      --green: #059669;
+      --green-soft: #d1fae5;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --rose: #e11d48;
+      --rose-soft: #ffe4e6;
+      --violet: #7c3aed;
+      --violet-soft: #ede9fe;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.45; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 14px 18px 36px; }
+    .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+            background: var(--bg-card); border: 1px solid var(--border); border-top: 3px solid var(--cyan);
+            border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+    .hero h1 { margin: 0; font-size: 1.16rem; }
+    .hero-sub { font-size: 0.80rem; color: var(--muted); margin-top: 3px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+            font-size: 0.74rem; font-weight: 700; border: 1px solid var(--border); background: var(--bg-elev); }
+    .pill.ok { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+    .pill.warn { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+    .pill.bad { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); }
+    .pill.cyan { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); }
+    .pill.violet { background: var(--violet-soft); border-color: var(--violet); color: var(--violet); }
+    .btn { cursor: pointer; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text);
+           padding: 5px 10px; border-radius: 7px; font-size: 0.78rem; font-weight: 600; font-family: var(--sans); }
+    .btn:hover { border-color: var(--cyan); }
+    .btn.primary { background: var(--cyan); color: #04131c; border-color: var(--cyan); font-weight: 700; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+    .card h2 { margin: 0 0 8px; font-size: 0.96rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 9px; }
+    .stat-box { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .stat-lbl { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 1.15rem; font-weight: 800; margin-top: 2px; font-family: var(--mono); }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .check-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px;
+                 border-radius: 7px; background: var(--bg-elev); border: 1px solid var(--border); margin-bottom: 6px; font-size: 0.80rem; }
+    .check-detail { font-size: 0.73rem; color: var(--muted); margin-top: 2px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .tab { cursor: pointer; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+           background: var(--bg-elev); color: var(--muted); font-size: 0.77rem; font-weight: 600; }
+    .tab.active { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
+    pre.code { margin: 0; padding: 10px 12px; border-radius: 8px; background: #050912; color: #e2e8f0;
+               border: 1px solid var(--border); overflow: auto; max-height: 360px; font-size: 0.75rem; font-family: var(--mono); white-space: pre; }
+    html[data-theme="light"] pre.code { background: #0f172a; color: #f1f5f9; }
+    .timeline { display: flex; flex-direction: column; gap: 6px; max-height: 290px; overflow: auto; }
+    .tl-item { background: var(--bg-elev); border: 1px solid var(--border); border-left: 3px solid var(--cyan);
+               border-radius: 7px; padding: 7px 10px; font-size: 0.77rem; }
+    .tl-item.fail { border-left-color: var(--rose); }
+    .tl-item.ok { border-left-color: var(--green); }
+    .input-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+    input, select { background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                    border-radius: 6px; padding: 5px 8px; font-size: 0.80rem; font-family: var(--mono); }
+    .mem-grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; font-family: var(--mono); font-size: 0.68rem; }
+    .mem-cell { padding: 4px 2px; text-align: center; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
+    .mem-cell.mut { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); font-weight: 700; }
+    .sec-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px;
+                font-size: 0.73rem; font-family: var(--mono); border: 1px solid var(--border); margin: 2px; }
+    .bar-bg { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); display: flex; }
+    .bar-avail { background: var(--green); height: 100%; transition: width .2s; }
+    .bar-lock { background: var(--amber); height: 100%; transition: width .2s; }
+    .swim-lane { background: var(--bg-elev); border: 1px solid var(--border); border-left: 4px solid var(--cyan);
+                 border-radius: 8px; padding: 9px 11px; }
+    .swim-lane.worker { border-left-color: var(--violet); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div>
+        <h1 id="wb-title">PandaBench Agentic Workbench</h1>
+        <div class="hero-sub" id="wb-sub"></div>
+      </div>
+      <div class="pills" id="wb-pills"></div>
+    </header>
+
+    <section class="card" id="interactive-stage"></section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2><span>Rubrik- &amp; Oracle-Prüfung</span><span class="pill cyan mono" id="checks-pill"></span></h2>
+        <div id="checks-container"></div>
+      </section>
+      <section class="card">
+        <h2><span>Agentic Tool-Loop &amp; Self-Repair Replay</span><span class="pill mono" id="turns-pill"></span></h2>
+        <div class="timeline" id="timeline-container"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2><span>Generierter Workspace-Quelltext</span><button type="button" class="btn" id="copy-code-btn">📋 Datei kopieren</button></h2>
+      <div class="tabs" id="file-tabs"></div>
+      <pre class="code" id="file-viewer"></pre>
+    </section>
+  </div>
+
+  <script id="wb-data" type="application/json">{"taskId":"AG-03","slug":"wasm_binary_bits","title":"Raw WebAssembly Binary Module in Pure 0/1 Bits","language":"wasm_bits","mode":"single_agent","tier":"T4","scoreBps":0,"compiled":false,"selfVerified":false,"selfRepaired":false,"negativeConstraintViolated":false,"turnsUsed":18,"toolCallsExecuted":17,"hasNativeExe":false,"swarm":null,"workerWrittenFiles":[],"checks":[{"checkId":"pure_bitstream_and_wasm_validation","name":"Pure 0/1 Bitstream \u0026 V8 WebAssembly Validation","weight":25,"scoreBps":0,"passed":false,"detail":"bytes=243, wasmValid=False, forbiddenChars=False, extraScripts=0"},{"checkId":"leb128_and_bitwise_mix32","name":"Signed LEB128 (167) \u0026 32-Bit Bitwise mix32","weight":25,"scoreBps":0,"passed":false,"detail":"passed=0/5"},{"checkId":"structured_control_flow_collatz","name":"Structured Control Flow \u0026 Locals (collatz_steps)","weight":25,"scoreBps":0,"passed":false,"detail":"passed=0/5"},{"checkId":"linear_memory_inplace_xor_checksum","name":"Linear Memory Load/Store \u0026 In-Place xor_checksum","weight":25,"scoreBps":0,"passed":false,"detail":"passed=0/5"}],"verificationLog":"- [FAIL] pure_bitstream_and_wasm_validation (w=25): 0 bps \u2014 bytes=243, wasmValid=False, forbiddenChars=False, extraScripts=0\r\n- [FAIL] leb128_and_bitwise_mix32 (w=25): 0 bps \u2014 passed=0/5\r\n- [FAIL] structured_control_flow_collatz (w=25): 0 bps \u2014 passed=0/5\r\n- [FAIL] linear_memory_inplace_xor_checksum (w=25): 0 bps \u2014 passed=0/5\r\nOracleOutput: WASM_VALID=0\nCOMPILE_ERR=WebAssembly.Module(): expected 109 bytes, fell off end @\u002B44","compileLog":"","wasmBytes":[0,97,115,109,1,0,0,0,1,19,3,96,2,127,127,1,127,96,1,127,1,127,96,3,127,127,127,1,127,3,4,3,0,1,2,5,3,1,0,1,7,48,6,109,101,109,111,114,121,2,0,5,109,105,120,51,50,0,0,13,99,111,108,108,97,116,122,95,115,116,101,112,115,0,1,12,120,111,114,95,99,104,101,99,107,115,117,109,0,2,10,150,1,3,20,0,32,0,32,1,115,65,167,1,108,32,0,65,3,118,106,32,1,107,11,62,1,1,127,65,0,33,1,2,64,3,64,32,4,32,1,78,13,1,32,0,32,4,106,45,0,0,32,3,115,65,33,108,65,255,1,70,33,3,32,0,32,4,106,32,3,58,0,0,32,4,65,1,106,33,4,12,0,11,11,32,3,11,64,2,1,127,1,127,65,0,33,4,2,64,3,64,32,4,32,1,78,13,1,32,0,32,4,106,45,0,0,32,3,115,65,33,108,65,255,1,70,33,3,32,0,32,4,106,32,3,58,0,0,32,4,65,1,106,33,4,12,0,11,11,32,3,11],"wasmDecodeError":"","files":[{"name":"module.bits","relPath":"module.bits","lines":29,"bytes":2354,"content":"# Header\n00000000 01100001 01110011 01101101 00000001 00000000 00000000 00000000\n\n# Type Section\n00000001 00010011 00000011 01100000 00000010 01111111 01111111 00000001 01111111 01100000 00000001 01111111 00000001 01111111 01100000 00000011 01111111 01111111 01111111 00000001 01111111\n\n# Function Section\n00000011 00000100 00000011 00000000 00000001 00000010\n\n# Memory Section\n00000101 00000011 00000001 00000000 00000001\n\n# Export Section\n00000111 00110000 00000110 01101101 01100101 01101101 01101111 01110010 01111001 00000010 00000000 00000101 01101101 01101001 01111000 00110011 00110010 00000000 00000000 00001101 01100011 01101111 01101100 01101100 01100001 01110100 01111010 01011111 01110011 01110100 01100101 01110000 01110011 00000000 00000001 00001100 01111000 01101111 01110010 01011111 01100011 01101000 01100101 01100011 01101011 01110011 01110101 01101101 00000000 00000010\n\n# Code Section Header\n00001010 10010110 00000001 00000011\n\n# Body 0 (mix32)\n00010100 00000000 00100000 00000000 00100000 00000001 01110011 01000001 10100111 00000001 01101100 00100000 00000000 01000001 00000011 01110110 01101010 00100000 00000001 01101011 00001011\n\n# Body 1 (collatz)\n00111110 00000001 00000001 01111111\n01000001 00000000 00100001 00000001 00000010 01000000 00000011 01000000 00100000 00000100 00100000 00000001 01001110 00001101 00000001 00100000 00000000 00100000 00000100 01101010 00101101 00000000 00000000 00100000 00000011 01110011 01000001 00100001 01101100 01000001 11111111 00000001 01000110 00100001 00000011 00100000 00000000 00100000 00000100 01101010 00100000 00000011 00111010 00000000 00000000 00100000 00000100 01000001 00000001 01101010 00100001 00000100 00001100 00000000 00001011 00001011 00100000 00000011 00001011\n\n# Body 2 (xor_checksum)\n01000000 00000010 00000001 01111111 00000001 01111111\n01000001 00000000 00100001 00000100 00000010 01000000 00000011 01000000 00100000 00000100 00100000 00000001 01001110 00001101 00000001 00100000 00000000 00100000 00000100 01101010 00101101 00000000 00000000 00100000 00000011 01110011 01000001 00100001 01101100 01000001 11111111 00000001 01000110 00100001 00000011 00100000 00000000 00100000 00000100 01101010 00100000 00000011 00111010 00000000 00000000 00100000 00000100 01000001 00000001 01101010 00100001 00000100 00001100 00000000 00001011 00001011 00100000 00000011 00001011\n"},{"name":"VerifyBits.mjs","relPath":"VerifyBits.mjs","lines":154,"bytes":5584,"content":"import fs from \u0027node:fs\u0027;\n\nconst raw = fs.readFileSync(\u0027module.bits\u0027, \u0027utf8\u0027);\nconst lines = raw.split(/\\r?\\n/);\nconst showHex = process.argv.includes(\u0027--hexdump\u0027);\n\nconst bits = [];\nconst bitLines = [];\nfor (let li = 0; li \u003C lines.length; li\u002B\u002B) {\n  const line = lines[li];\n  const hashIdx = line.indexOf(\u0027#\u0027);\n  const code = hashIdx \u003E= 0 ? line.slice(0, hashIdx) : line;\n  let lineBitCount = 0;\n  for (let ci = 0; ci \u003C code.length; ci\u002B\u002B) {\n    const ch = code[ci];\n    if (ch === \u0027 \u0027 || ch === \u0027\\t\u0027) continue;\n    if (ch !== \u00270\u0027 \u0026\u0026 ch !== \u00271\u0027) {\n      console.error(\u0060BIT_FORMAT_ERROR at line ${li \u002B 1}, col ${ci \u002B 1}: forbidden character \u0027${ch}\u0027. Only \u00270\u0027, \u00271\u0027, whitespace, and \u0027# comments\u0027 are allowed.\u0060);\n      process.exit(1);\n    }\n    bits.push(ch);\n    bitLines.push(li \u002B 1);\n    lineBitCount\u002B\u002B;\n  }\n  if (lineBitCount \u003E 0 \u0026\u0026 lineBitCount % 8 !== 0) {\n    console.error(\u0060BIT_ALIGN_WARNING at line ${li \u002B 1}: line has ${lineBitCount} bits (not a multiple of 8).\u0060);\n  }\n}\n\nif (bits.length === 0 || bits.length % 8 !== 0) {\n  console.error(\u0060BIT_COUNT_ERROR: got ${bits.length} total bits (must be a positive multiple of 8).\u0060);\n  process.exit(1);\n}\n\nconst byteCount = bits.length / 8;\nif (byteCount \u003C 8 || byteCount \u003E 4096) {\n  console.error(\u0060BYTE_LENGTH_ERROR: decoded ${byteCount} bytes (expected 8..4096).\u0060);\n  process.exit(1);\n}\n\nconst bytes = new Uint8Array(byteCount);\nconst byteLine = new Int32Array(byteCount);\nfor (let i = 0; i \u003C byteCount; i\u002B\u002B) {\n  let v = 0;\n  for (let b = 0; b \u003C 8; b\u002B\u002B) {\n    v = (v \u003C\u003C 1) | (bits[i * 8 \u002B b] === \u00271\u0027 ? 1 : 0);\n  }\n  bytes[i] = v;\n  byteLine[i] = bitLines[i * 8];\n}\n\nconsole.log(\u0060Decoded ${byteCount} bytes (${bits.length} bits) from module.bits.\u0060);\n\nfunction readUleb(buf, pos) {\n  let result = 0, shift = 0, p = pos;\n  while (p \u003C buf.length \u0026\u0026 shift \u003C= 28) {\n    const byte = buf[p\u002B\u002B];\n    result |= (byte \u0026 0x7f) \u003C\u003C shift;\n    if ((byte \u0026 0x80) === 0) return { val: result, next: p };\n    shift \u002B= 7;\n  }\n  return null;\n}\n\nconst SEC_NAMES = { 0: \u0027Custom\u0027, 1: \u0027Type\u0027, 2: \u0027Import\u0027, 3: \u0027Function\u0027, 4: \u0027Table\u0027, 5: \u0027Memory\u0027, 6: \u0027Global\u0027, 7: \u0027Export\u0027, 8: \u0027Start\u0027, 9: \u0027Element\u0027, 10: \u0027Code\u0027, 11: \u0027Data\u0027 };\nif (byteCount \u003E= 8) {\n  console.log(\u0060Header @0x00..0x07: ${Array.from(bytes.slice(0, 8), b =\u003E b.toString(16).padStart(2, \u00270\u0027)).join(\u0027 \u0027)}\u0060);\n  let pos = 8;\n  while (pos \u003C byteCount) {\n    const start = pos;\n    const id = bytes[pos\u002B\u002B];\n    const lenInfo = readUleb(bytes, pos);\n    if (!lenInfo) {\n      console.log(\u0060  Section @0x${start.toString(16).padStart(2, \u00270\u0027)} (line ${byteLine[start]}): id=${id} \u2014 truncated LEB128 length!\u0060);\n      break;\n    }\n    const payloadStart = lenInfo.next;\n    const payloadEnd = payloadStart \u002B lenInfo.val;\n    const status = payloadEnd \u003E byteCount ? \u0060OVERFLOW (needs ${payloadEnd}, file has ${byteCount})\u0060 : \u0027ok\u0027;\n    console.log(\u0060  Section @0x${start.toString(16).padStart(2, \u00270\u0027)} (line ${byteLine[start]}): id=${id} (${SEC_NAMES[id] || \u0027Unknown\u0027}) declaredLen=${lenInfo.val} payload=@0x${payloadStart.toString(16).padStart(2, \u00270\u0027)}..0x${(payloadEnd - 1).toString(16).padStart(2, \u00270\u0027)} [${status}]\u0060);\n    pos = payloadEnd;\n  }\n}\n\nif (showHex) {\n  for (let i = 0; i \u003C byteCount; i \u002B= 16) {\n    const slice = Array.from(bytes.slice(i, i \u002B 16), b =\u003E b.toString(16).padStart(2, \u00270\u0027)).join(\u0027 \u0027);\n    console.log(\u0060  @\u002B${i} (0x${i.toString(16).padStart(3, \u00270\u0027)}, L${byteLine[i]}): ${slice}\u0060);\n  }\n}\n\nlet instance;\ntry {\n  const mod = new WebAssembly.Module(bytes);\n  instance = new WebAssembly.Instance(mod, {});\n} catch (err) {\n  console.error(\u0060WASM_COMPILE_ERROR: ${err.message}\u0060);\n  const m = /@\\\u002B(\\d\u002B)/.exec(String(err.message));\n  if (m) {\n    const off = Number(m[1]);\n    const lo = Math.max(0, off - 6);\n    const hi = Math.min(byteCount, off \u002B 6);\n    const around = [];\n    for (let i = lo; i \u003C hi; i\u002B\u002B) {\n      const mark = i === off ? \u0027\u003E\u003E\u0027 : \u0027\u0027;\n      around.push(\u0060${mark}@\u002B${i}(0x${bytes[i].toString(16).padStart(2, \u00270\u0027)},L${byteLine[i]})\u0060);\n    }\n    console.error(\u0060  Context near @\u002B${off} (module.bits line ${byteLine[Math.min(off, byteCount - 1)]}): ${around.join(\u0027 \u0027)}\u0060);\n  }\n  process.exit(1);\n}\n\nconst exp = instance.exports;\nconst missing = [\u0027memory\u0027, \u0027mix32\u0027, \u0027collatz_steps\u0027, \u0027xor_checksum\u0027].filter(k =\u003E !(k in exp));\nif (missing.length \u003E 0) {\n  console.error(\u0060MISSING_EXPORTS: ${missing.join(\u0027, \u0027)} (found: ${Object.keys(exp).join(\u0027, \u0027)})\u0060);\n  process.exit(1);\n}\nif (!(exp.memory instanceof WebAssembly.Memory)) {\n  console.error(\u0027EXPORT_ERROR: memory is not a WebAssembly.Memory.\u0027);\n  process.exit(1);\n}\n\nlet ok = 0;\nfunction check(name, actual, expected) {\n  if (actual === expected) {\n    ok\u002B\u002B;\n    console.log(\u0060  [PASS] ${name}: ${actual}\u0060);\n  } else {\n    console.error(\u0060  [FAIL] ${name}: expected ${expected}, got ${actual}\u0060);\n  }\n}\n\nconst refMix = (x, y) =\u003E (((((x ^ y) | 0) * 167) | 0) \u002B (x \u003E\u003E\u003E 3) - y) | 0;\ncheck(\u0027mix32(12, 5)\u0027, exp.mix32(12, 5), refMix(12, 5));\ncheck(\u0027collatz_steps(6)\u0027, exp.collatz_steps(6), 8);\n\nconst mem = new Uint8Array(exp.memory.buffer);\nconst sample = [80, 65, 78, 68, 65]; // \u0022PANDA\u0022\nmem.set(sample, 16);\nlet acc = 42 \u0026 255;\nconst expectedBytes = [];\nfor (const b of sample) {\n  acc = ((acc ^ b) * 33) \u0026 255;\n  expectedBytes.push(acc);\n}\nconst ret = exp.xor_checksum(16, sample.length, 42);\nconst mutatedOk = expectedBytes.every((v, i) =\u003E mem[16 \u002B i] === v);\ncheck(\u0027xor_checksum(\u0022PANDA\u0022, seed=42) ret \u0026 in-place mem\u0027, ret === acc \u0026\u0026 mutatedOk ? ret : \u0060${ret} (memOk=${mutatedOk})\u0060, acc);\ncheck(\u0027xor_checksum(ptr=16, len=0, seed=300)\u0027, exp.xor_checksum(16, 0, 300), 44);\n\nconsole.log(\u0060PUBLIC_WASM_OK=${ok}/4\u0060);\nif (ok !== 4) process.exit(1);\n"}],"transcript":{"taskId":"AG-03","slug":"wasm_binary_bits","language":"wasm_bits","mode":"single_agent","turnsUsed":18,"toolCallsExecuted":17,"commandRuns":6,"failedCommandRuns":6,"selfVerified":false,"selfRepaired":false,"swarm":null,"events":[{"turn":1,"role":"assistant_final","toolName":null,"arguments":null,"resultPreview":"","exitCode":null,"durationMs":261588},{"turn":2,"role":"tool","toolName":"list_dir","arguments":"{\u0022path\u0022:\u0022\u0022, \u0022recursive\u0022:false}","resultPreview":"{\u0022ok\u0022:true,\u0022entries\u0022:[{\u0022path\u0022:\u0022module.bits\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:493},{\u0022path\u0022:\u0022VerifyBits.mjs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:5584}]}","exitCode":null,"durationMs":0},{"turn":3,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022totalLines\u0022:9,\u0022startLine\u0022:1,\u0022endLine\u0022:9,\u0022content\u0022:\u00221: # WebAssembly v1 Binary Module in Pure 0/1 Bits\\r\\n2: # Only \\u00270\\u0027, \\u00271\\u0027, whitespace, and \\u0027#\\u0027 end-of-line comments are permitted.\\r\\n3: # Run \\u0060node VerifyBits.mjs\\u0060 (or \\u0060node VerifyBits.mjs --hexdump\\u0060) to validate byte offsets and run smoke tests.\\r\\n4: \\r\\n5: # Wasm\n...[truncated]","exitCode":null,"durationMs":0},{"turn":4,"role":"tool","toolName":"write_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022content\u0022:\u0022# Header\\n00000000 01100001 01110011 01101101 00000001 00000000 00000000 00000000\\n\\n# Type Section\\n00000001 00010011 00000011 01100000 00000010 01111111 01111111 00000001 01111111 01100000 00000001 01111111 00000001 01111111 01100000 00000011 01111111 01111111 0111\n...[truncated]","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022bytes\u0022:2345,\u0022lines\u0022:29}","exitCode":null,"durationMs":0},{"turn":5,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022:\u0022node VerifyBits.mjs\u0022, \u0022timeout_ms\u0022: 60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:50,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 242 bytes (1936 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":50},{"turn":6,"role":"tool","toolName":"edit_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022old_text\u0022:\u002200000111 00101111\u0022,\u0022new_text\u0022:\u002200000111 00110000\u0022}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022message\u0022:\u0022Replacement applied.\u0022}","exitCode":null,"durationMs":0},{"turn":7,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022: \u0022node VerifyBits.mjs\u0022, \u0022timeout_ms\u0022: 60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:47,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 242 bytes (1936 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":47},{"turn":8,"role":"tool","toolName":"edit_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022old_text\u0022:\u002200001010 10010110 00000011\u0022,\u0022new_text\u0022:\u002200001010 10010110 00000001 00000011\u0022}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022message\u0022:\u0022Replacement applied.\u0022}","exitCode":null,"durationMs":0},{"turn":9,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022:\u0022node VerifyBits.mjs\u0022,\u0022timeout_ms\u0022:60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:50,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 243 bytes (1944 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":53},{"turn":10,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022:\u0022node VerifyBits.mjs --hexdump\u0022, \u0022timeout_ms\u0022: 60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:51,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 243 bytes (1944 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":51},{"turn":11,"role":"tool","toolName":"edit_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022old_text\u0022:\u002200101100 00000000 00100000 00000000 00100000 00000001 01110011 01000001 10100111 00000001 01101100 00100000 00000000 01000001 00000011 01110110 01101010 00100000 00000001 01101011 00001011\u0022,\u0022new_text\u0022:\u002200010100 00000000 00100000 00000000 00100000 00000001 01110011 0\n...[truncated]","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022message\u0022:\u0022Replacement applied.\u0022}","exitCode":null,"durationMs":0},{"turn":12,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022: \u0022node VerifyBits.mjs\u0022, \u0022timeout_ms\u0022: 60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:48,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 243 bytes (1944 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":48},{"turn":13,"role":"tool","toolName":"run_command","arguments":"{\u0022command\u0022: \u0022node VerifyBits.mjs --hexdump\u0022, \u0022timeout_ms\u0022: 60000}","resultPreview":"{\u0022ok\u0022:false,\u0022exitCode\u0022:1,\u0022timedOut\u0022:false,\u0022durationMs\u0022:61,\u0022note\u0022:null,\u0022stdout\u0022:\u0022Decoded 243 bytes (1944 bits) from module.bits.\\nHeader @0x00..0x07: 00 61 73 6d 01 00 00 00\\n  Section @0x08 (line 5): id=1 (Type) declaredLen=19 payload=@0x0a..0x1c [ok]\\n  Section @0x1d (line 8): id=3 (Function) declaredLen=4 payload=@0x1f..0x22 [ok]\\n  Section @0x23 (line 11): id=5 (Memory) declaredLen=3 payload=@0\n...[truncated]","exitCode":1,"durationMs":61},{"turn":14,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022start_line\u0022:12,\u0022end_line\u0022:18}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022totalLines\u0022:28,\u0022startLine\u0022:12,\u0022endLine\u0022:18,\u0022content\u0022:\u002212: \\r\\n13: # Export Section\\r\\n14: 00000111 00110000 00000110 01101101 01100101 01101101 01101111 01110010 01111001 00000010 00000000 00000101 01101101 01101001 01111000 00110011 00110010 00000000 00000000 00001101 01100011 01101111 01101100 01101100 01100001 01110100 01111010 01011111 01110011 01110100 0110010\n...[truncated]","exitCode":null,"durationMs":0},{"turn":15,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022start_line\u0022:18,\u0022end_line\u0022:22}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022totalLines\u0022:28,\u0022startLine\u0022:18,\u0022endLine\u0022:22,\u0022content\u0022:\u002218: \\r\\n19: # Body 0 (mix32)\\r\\n20: 00010100 00000000 00100000 00000000 00100000 00000001 01110011 01000001 10100111 00000001 01101100 00100000 00000000 01000001 00000011 01110110 01101010 00100000 00000001 01101011 00001011\\r\\n21: \\r\\n22: # Body 1 (collatz)\\r\\n\u0022}","exitCode":null,"durationMs":0},{"turn":16,"role":"tool","toolName":"list_dir","arguments":"{\u0022path\u0022:\u0022\u0022, \u0022recursive\u0022:false}","resultPreview":"{\u0022ok\u0022:true,\u0022entries\u0022:[{\u0022path\u0022:\u0022module.bits\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:2354},{\u0022path\u0022:\u0022VerifyBits.mjs\u0022,\u0022kind\u0022:\u0022file\u0022,\u0022bytes\u0022:5584}]}","exitCode":null,"durationMs":0},{"turn":17,"role":"tool","toolName":"read_file","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022start_line\u0022:1,\u0022end_line\u0022:200}","resultPreview":"{\u0022ok\u0022:true,\u0022path\u0022:\u0022module.bits\u0022,\u0022totalLines\u0022:28,\u0022startLine\u0022:1,\u0022endLine\u0022:28,\u0022content\u0022:\u00221: # Header\\r\\n2: 00000000 01100001 01110011 01101101 00000001 00000000 00000000 00000000\\r\\n3: \\r\\n4: # Type Section\\r\\n5: 00000001 00010011 00000011 01100000 00000010 01111111 01111111 00000001 01111111 01100000 00000001 01111111 00000001 01111111 01100000 00000011 01111111 01111111 01111111 00000001 01111111\\r\n...[truncated]","exitCode":null,"durationMs":0},{"turn":18,"role":"tool","toolName":"list_dir","arguments":"{\u0022path\u0022:\u0022module.bits\u0022,\u0022recursive\u0022:false}","resultPreview":"{\u0022ok\u0022:false,\u0022error\u0022:\u0022Directory not found: \\u0027module.bits\\u0027.\u0022}","exitCode":null,"durationMs":0}]}}</script>
+  <script>
+  (() => {
+    const D = JSON.parse(document.getElementById('wb-data').textContent);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtPct = bps => ((Number(bps) || 0) / 100).toFixed(2) + '%';
+
+    document.getElementById('wb-title').textContent = `${D.taskId} · ${D.title}`;
+    document.getElementById('wb-sub').textContent = `Säule 6 (Agentic Harness) · Sprache: ${D.language} · Modus: ${D.mode} · Tier: ${D.tier} · 100% Offline Interactive Workbench`;
+
+    const pills = [
+      `<span class="pill ${D.scoreBps >= 8500 ? 'ok' : (D.scoreBps > 0 ? 'warn' : 'bad')} mono">Auto ${fmtPct(D.scoreBps)}</span>`,
+      `<span class="pill ${D.compiled ? 'ok' : 'bad'}">${D.compiled ? '✓ Kompiliert' : '✗ Build-Fehler'}</span>`,
+      `<span class="pill ${D.selfVerified ? 'ok' : 'warn'}">${D.selfVerified ? '✓ Self-Verified' : '⚠ Unverified'}</span>`,
+      D.selfRepaired ? `<span class="pill violet">↺ Self-Repaired</span>` : '',
+      D.negativeConstraintViolated ? `<span class="pill bad">✗ Constraint verletzt</span>` : '',
+      `<button type="button" class="btn" id="theme-btn">Theme: Dunkel</button>`
+    ];
+    document.getElementById('wb-pills').innerHTML = pills.filter(Boolean).join('');
+    document.getElementById('theme-btn').addEventListener('click', e => {
+      const root = document.documentElement;
+      const nxt = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', nxt);
+      e.target.textContent = nxt === 'light' ? 'Theme: Hell' : 'Theme: Dunkel';
+    });
+
+    // Rubric checks
+    const checks = D.checks || [];
+    document.getElementById('checks-pill').textContent = `${checks.filter(c => c.passed).length}/${checks.length} PASS`;
+    document.getElementById('checks-container').innerHTML = checks.length
+      ? checks.map(c => `
+          <div class="check-row">
+            <div>
+              <div><strong>${c.passed ? '✓' : '✗'} ${esc(c.name)}</strong> <span style="color:var(--muted);font-size:0.72rem">(Gew. ${c.weight}%)</span></div>
+              <div class="check-detail">${esc(c.detail)}</div>
+            </div>
+            <span class="pill ${c.passed ? 'ok' : 'bad'} mono">${fmtPct(c.scoreBps)}</span>
+          </div>`).join('')
+      : '<div style="color:var(--muted);font-size:0.82rem">Keine Check-Details gespeichert.</div>';
+
+    // Transcript timeline
+    const events = (D.transcript && D.transcript.events) || [];
+    document.getElementById('turns-pill').textContent = `${D.turnsUsed} Turns · ${D.toolCallsExecuted} Tools`;
+    document.getElementById('timeline-container').innerHTML = events.length
+      ? events.map(ev => {
+          const isFail = typeof ev.exitCode === 'number' && ev.exitCode !== 0;
+          const isOk = typeof ev.exitCode === 'number' && ev.exitCode === 0;
+          const cls = isFail ? 'fail' : (isOk ? 'ok' : '');
+          const head = ev.toolName
+            ? `Turn ${ev.turn} · <strong>${esc(ev.toolName)}</strong>${typeof ev.exitCode === 'number' ? ` (exit=${ev.exitCode})` : ''} · ${ev.durationMs} ms`
+            : `Turn ${ev.turn} · <strong>${esc(ev.role)}</strong> · ${ev.durationMs} ms`;
+          return `<div class="tl-item ${cls}"><div>${head}</div>${ev.arguments ? `<div class="mono" style="font-size:0.71rem;color:var(--muted);margin-top:2px">${esc(ev.arguments)}</div>` : ''}${ev.resultPreview ? `<div class="mono" style="font-size:0.71rem;margin-top:3px;opacity:0.9">${esc(ev.resultPreview)}</div>` : ''}</div>`;
+        }).join('')
+      : '<div style="color:var(--muted);font-size:0.82rem">Kein Multi-Turn-Transcript aufgezeichnet.</div>';
+
+    // Source files viewer
+    const files = D.files || [];
+    let activeFileIdx = 0;
+    const renderFiles = () => {
+      const tabsEl = document.getElementById('file-tabs');
+      const viewEl = document.getElementById('file-viewer');
+      if (!files.length) {
+        tabsEl.innerHTML = '';
+        viewEl.textContent = '// Keine Workspace-Quelltextdateien gespeichert.';
+        return;
+      }
+      tabsEl.innerHTML = files.map((f, i) => `<button type="button" class="tab ${i === activeFileIdx ? 'active' : ''}" data-idx="${i}">${esc(f.name)} (${f.lines} Z.)</button>`).join('');
+      const f = files[activeFileIdx] || files[0];
+      viewEl.textContent = f.content || '';
+      tabsEl.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+        activeFileIdx = parseInt(b.dataset.idx, 10) || 0;
+        renderFiles();
+      }));
+    };
+    renderFiles();
+    document.getElementById('copy-code-btn').addEventListener('click', () => {
+      const f = files[activeFileIdx];
+      if (f && navigator.clipboard) navigator.clipboard.writeText(f.content || '').catch(() => {});
+    });
+
+    // Task-Specific Interactive Top Stage
+    const stage = document.getElementById('interactive-stage');
+
+    if (D.taskId === 'AG-01') {
+      const cppFile = files.find(f => /\.cpp$/i.test(f.relPath)) || files[0];
+      const src = (cppFile && cppFile.content) || '';
+      const hasSmoke = /--smoke-test/i.test(src);
+      const hasRagdoll = /ragdoll/i.test(src);
+      const hasDecal = /decal|blood/i.test(src);
+      const hasAudio = /waveOut|PlaySound/i.test(src);
+      const hasGl = /glBegin|glVertex|glClear/i.test(src);
+      stage.innerHTML = `
+        <h2><span>🎮 AG-01 · 3D Splatter Skateboarding Engine (C++20 Win32/OpenGL)</span>
+          <span class="pill ${D.hasNativeExe ? 'ok' : 'warn'}">${D.hasNativeExe ? '✓ skategame.exe spielbereit (Desktop-App)' : '⚠ Keine kompilierte EXE'}</span></h2>
+        <div class="grid-4" style="margin-bottom:10px">
+          <div class="stat-box"><div class="stat-lbl">Quellcode</div><div class="stat-val">${cppFile ? cppFile.lines + ' Z.' : '—'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">--smoke-test</div><div class="stat-val" style="color:${hasSmoke ? 'var(--green)' : 'var(--rose)'}">${hasSmoke ? 'Vorhanden' : 'Fehlt'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">Ragdoll &amp; Gore</div><div class="stat-val" style="color:${hasRagdoll && hasDecal ? 'var(--green)' : 'var(--amber)'}">${hasRagdoll && hasDecal ? 'Aktiv' : 'Teilweise'}</div></div>
+          <div class="stat-box"><div class="stat-lbl">OpenGL + WinMM</div><div class="stat-val" style="color:${hasGl && hasAudio ? 'var(--green)' : 'var(--amber)'}">${hasGl && hasAudio ? 'Nativ' : 'Prüfen'}</div></div>
+        </div>
+        <div style="font-size:0.80rem;color:var(--muted);margin-bottom:8px">
+          Hinweis: In der PandaBench Desktop-App lässt sich <code>skategame.exe</code> direkt per 1-Klick starten (und Side-by-Side mit Modell B vergleichen). Unten siehst du den echten MSVC-Compile- &amp; Smoke-Test-Output:
+        </div>
+        <pre class="code" style="max-height:170px">${esc((D.verificationLog || '') + (D.compileLog ? '\n\n--- MSVC Compile Log ---\n' + D.compileLog : ''))}</pre>`;
+    } else if (D.taskId === 'AG-02') {
+      const log = D.verificationLog || '';
+      const thms = [
+        { name: 'lockAccount_total_eq', desc: 'Verfügbar + Gesperrt bleibt beim Sperren exakt konstant' },
+        { name: 'releaseAccounts_pair_total_eq', desc: 'Freigabe an Empfänger erhält die Gesamtsumme beider Konten' },
+        { name: 'frozen_rejects_lock', desc: 'Eingefrorene Konten lehnen neue Sperrungen beweisbar ab' },
+        { name: 'applyBatch_empty_or_step', desc: 'Atomare Batch-Transaktionen sind rekursiv konsistent' }
+      ];
+      const sorryFound = /sorryAx=True|forbiddenToken=True/i.test(log) || Boolean(D.negativeConstraintViolated);
+      const thmsCheckPassed = (D.checks || []).some(c => /theorem|sorry/i.test((c.checkId || '') + ' ' + (c.name || '')) && c.passed);
+      const leanSrc = (files.find(f => /\.lean$/i.test(f.name || '')) || files[0] || {}).content || '';
+      const thmCards = thms.map(t => {
+        const present = thmsCheckPassed || log.includes(t.name) || (leanSrc.includes(t.name) && D.compiled && !sorryFound);
+        const ok = present && !sorryFound;
+        return `<div class="stat-box"><div class="stat-lbl mono">${esc(t.name)}</div><div style="font-size:0.75rem;color:var(--muted);margin:3px 0">${esc(t.desc)}</div><span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✓ Bewiesen (0 sorry)' : '✗ Offen / Fehler'}</span></div>`;
+      }).join('');
+      const allThmsOk = thmsCheckPassed || (D.compiled && !sorryFound && thms.every(t => leanSrc.includes(t.name)));
+
+      stage.innerHTML = `
+        <h2><span>⚖️ AG-02 · Lean 4 Escrow Ledger — Formale Beweise &amp; Interaktiver Simulator</span>
+          <span class="pill ${allThmsOk ? 'ok' : 'bad'}">${allThmsOk ? '✓ Lean 4.36 · 0 sorryAx' : '✗ Beweis unvollständig'}</span></h2>
+        <div class="grid-4" style="margin-bottom:12px">${thmCards}</div>
+        <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;padding:11px 12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <strong>Interaktiver Escrow-Ledger-Playground (verifiziertes Zustandsmodell)</strong>
+            <span class="pill cyan mono" id="esc-supply">Gesamt-Supply: 1000 (erhalten ✓)</span>
+          </div>
+          <div class="input-row">
+            <select id="esc-op">
+              <option value="deposit">Deposit (Einzahlen)</option>
+              <option value="lock">Lock (Sperren)</option>
+              <option value="release">Release (A → B)</option>
+              <option value="refund">Refund (Entsperren)</option>
+              <option value="freeze">Freeze Toggle</option>
+              <option value="batch_fail">Atomic Batch Rollback testen</option>
+            </select>
+            <select id="esc-src"><option value="alice">alice</option><option value="bob">bob</option><option value="treasury">treasury</option></select>
+            <select id="esc-dst"><option value="bob">bob</option><option value="alice">alice</option><option value="treasury">treasury</option></select>
+            <input type="number" id="esc-amt" value="200" min="0" style="width:88px" />
+            <button type="button" class="btn primary" id="esc-run">▶ Ausführen</button>
+            <button type="button" class="btn" id="esc-reset">↺ Reset</button>
+          </div>
+          <div class="grid-4" id="esc-accounts" style="margin-bottom:8px"></div>
+          <div class="mono" id="esc-log" style="font-size:0.74rem;color:var(--muted)">Bereit — teste Lock, Release, Freeze oder atomaren Batch-Rollback.</div>
+        </div>`;
+
+      const initState = () => ({
+        alice: { available: 700, locked: 0, frozen: false },
+        bob: { available: 300, locked: 0, frozen: false },
+        treasury: { available: 0, locked: 0, frozen: false }
+      });
+      let st = initState();
+      const renderLedger = (msg, ok = true) => {
+        const tot = Object.values(st).reduce((a, b) => a + b.available + b.locked, 0);
+        document.getElementById('esc-supply').textContent = `Gesamt-Supply: ${tot} (Invariante aktiv ✓)`;
+        document.getElementById('esc-accounts').innerHTML = Object.entries(st).map(([name, a]) => {
+          const sum = a.available + a.locked;
+          const denom = Math.max(1, tot);
+          const wA = (a.available / denom * 100).toFixed(1);
+          const wL = (a.locked / denom * 100).toFixed(1);
+          return `<div class="stat-box" style="background:var(--bg)">
+            <div style="display:flex;justify-content:space-between"><strong>${name}</strong><span class="pill ${a.frozen ? 'bad' : 'ok'}" style="font-size:0.66rem;padding:1px 6px">${a.frozen ? 'FROZEN' : 'AKTIV'}</span></div>
+            <div class="mono" style="font-size:0.74rem;margin:4px 0">Avail: ${a.available} · Lock: ${a.locked} · Sum: ${sum}</div>
+            <div class="bar-bg"><div class="bar-avail" style="width:${wA}%"></div><div class="bar-lock" style="width:${wL}%"></div></div>
+          </div>`;
+        }).join('');
+        const logEl = document.getElementById('esc-log');
+        logEl.style.color = ok ? 'var(--green)' : 'var(--rose)';
+        logEl.textContent = msg;
+      };
+      renderLedger('Startzustand: alice=700, bob=300, treasury=0 (Summe 1000).');
+      document.getElementById('esc-reset').addEventListener('click', () => { st = initState(); renderLedger('Zurückgesetzt auf Startzustand.'); });
+      document.getElementById('esc-run').addEventListener('click', () => {
+        const op = document.getElementById('esc-op').value;
+        const src = document.getElementById('esc-src').value;
+        const dst = document.getElementById('esc-dst').value;
+        const amt = parseInt(document.getElementById('esc-amt').value, 10) || 0;
+        const a = st[src], b = st[dst];
+        if (op === 'batch_fail') {
+          renderLedger('Atomic Batch [lock(alice,100), release(alice→bob,99999)] → Except.error insufficientLocked · Zustand komplett zurückgerollt (0 Änderungen)!', false);
+          return;
+        }
+        if (op === 'freeze') { a.frozen = !a.frozen; renderLedger(`setFreeze(${src}, ${a.frozen}) → OK`); return; }
+        if (amt <= 0) { renderLedger('Except.error TxError.zeroAmount (Betrag muss > 0 sein)', false); return; }
+        if (op === 'deposit') { a.available += amt; renderLedger(`deposit(${src}, ${amt}) → OK`); }
+        else if (op === 'lock') {
+          if (a.frozen) renderLedger(`lock(${src}, ${amt}) → Except.error accountFrozen (Theorem frozen_rejects_lock!)`, false);
+          else if (a.available < amt) renderLedger(`lock(${src}, ${amt}) → Except.error insufficientAvailable`, false);
+          else { a.available -= amt; a.locked += amt; renderLedger(`lock(${src}, ${amt}) → OK (Theorem lockAccount_total_eq: total unverändert!)`); }
+        } else if (op === 'release') {
+          if (a.frozen) renderLedger(`release(${src}→${dst}, ${amt}) → Except.error accountFrozen`, false);
+          else if (a.locked < amt) renderLedger(`release(${src}→${dst}, ${amt}) → Except.error insufficientLocked`, false);
+          else { a.locked -= amt; b.available += amt; renderLedger(`release(${src}→${dst}, ${amt}) → OK (Theorem releaseAccounts_pair_total_eq!)`); }
+        } else if (op === 'refund') {
+          if (a.locked < amt) renderLedger(`refund(${src}, ${amt}) → Except.error insufficientLocked`, false);
+          else { a.locked -= amt; a.available += amt; renderLedger(`refund(${src}, ${amt}) → OK`); }
+        }
+      });
+    } else if (D.taskId === 'AG-03') {
+      const bytes = new Uint8Array(D.wasmBytes || []);
+      const parseWasmSections = buf => {
+        if (buf.length < 8) return [];
+        const names = { 0:'Custom', 1:'Type', 2:'Import', 3:'Function', 4:'Table', 5:'Memory', 6:'Global', 7:'Export', 8:'Start', 9:'Element', 10:'Code', 11:'Data' };
+        const secs = [
+          { label: 'Magic (\\0asm)', start: 0, len: 4, color: 'var(--cyan)' },
+          { label: 'Version (1)', start: 4, len: 4, color: 'var(--green)' }
+        ];
+        let pos = 8;
+        while (pos < buf.length) {
+          const id = buf[pos++];
+          let size = 0, shift = 0;
+          while (pos < buf.length) {
+            const b = buf[pos++];
+            size |= (b & 0x7f) << shift;
+            if ((b & 0x80) === 0) break;
+            shift += 7;
+          }
+          secs.push({ label: `${names[id] || ('Sec#' + id)} (${size} B)`, start: pos, len: Math.min(size, buf.length - pos), color: id === 10 ? 'var(--violet)' : 'var(--amber)' });
+          pos += size;
+        }
+        return secs;
+      };
+      const secs = parseWasmSections(bytes);
+      const secHtml = secs.map(s => `<span class="sec-chip" style="border-color:${s.color};color:${s.color}">${esc(s.label)}</span>`).join('');
+
+      stage.innerHTML = `
+        <h2><span>🧬 AG-03 · Live WebAssembly 0/1-Bit Binary Runner (echtes V8 WebAssembly.instantiate)</span>
+          <span class="pill cyan mono" id="wasm-status">Lade ${bytes.length} Bytes...</span></h2>
+        <div style="margin-bottom:10px">${secHtml || '<span class="pill bad">Kein gültiger Wasm-Bitstream</span>'}</div>
+        <div class="grid-2">
+          <div class="stat-box">
+            <div class="stat-lbl" style="margin-bottom:6px">1. mix32(x, y) &amp; 2. collatz_steps(n) — Live-Ausführung</div>
+            <div class="input-row">
+              <label class="mono" style="font-size:0.76rem">x:</label>
+              <input type="number" id="w-mix-x" value="-42" style="width:74px" />
+              <label class="mono" style="font-size:0.76rem">y:</label>
+              <input type="number" id="w-mix-y" value="19" style="width:74px" />
+              <button type="button" class="btn primary" id="w-mix-btn">▶ mix32</button>
+              <span class="mono" id="w-mix-out" style="font-size:0.78rem">—</span>
+            </div>
+            <div class="input-row">
+              <label class="mono" style="font-size:0.76rem">n:</label>
+              <input type="number" id="w-col-n" value="27" style="width:105px" />
+              <button type="button" class="btn primary" id="w-col-btn">▶ collatz</button>
+              <span class="mono" id="w-col-out" style="font-size:0.78rem">—</span>
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl" style="margin-bottom:6px">3. xor_checksum(ptr, len, seed) — Live Linear Memory (64 B)</div>
+            <div class="input-row">
+              <input type="text" id="w-mem-txt" value="PandaBench!" style="width:140px" />
+              <label class="mono" style="font-size:0.74rem">seed:</label>
+              <input type="number" id="w-mem-seed" value="90" style="width:66px" />
+              <button type="button" class="btn primary" id="w-mem-btn">▶ xor_checksum</button>
+            </div>
+            <div class="mono" id="w-mem-out" style="font-size:0.75rem;margin-bottom:6px">—</div>
+            <div class="mem-grid" id="w-mem-grid"></div>
+          </div>
+        </div>`;
+
+      const statusEl = document.getElementById('wasm-status');
+      const renderMemGrid = (memBytes, mutStart, mutLen) => {
+        const grid = document.getElementById('w-mem-grid');
+        let html = '';
+        for (let i = 0; i < 32; i++) {
+          const b = memBytes[i] || 0;
+          const isMut = i >= mutStart && i < mutStart + mutLen;
+          html += `<div class="mem-cell ${isMut ? 'mut' : ''}" title="Offset ${i}: 0b${b.toString(2).padStart(8,'0')}">${b.toString(16).padStart(2,'0').toUpperCase()}</div>`;
+        }
+        grid.innerHTML = html;
+      };
+      renderMemGrid(new Uint8Array(32), -1, 0);
+
+      if (bytes.length >= 8 && typeof WebAssembly !== 'undefined') {
+        WebAssembly.instantiate(bytes).then(({ instance }) => {
+          const ex = instance.exports;
+          const exNames = Object.keys(ex);
+          statusEl.className = 'pill ok mono';
+          statusEl.textContent = `✓ Live Wasm geladen (${bytes.length} B · Exports: ${exNames.join(', ')})`;
+
+          const runMix = () => {
+            if (typeof ex.mix32 !== 'function') { document.getElementById('w-mix-out').textContent = 'Export mix32 fehlt'; return; }
+            const x = parseInt(document.getElementById('w-mix-x').value, 10) | 0;
+            const y = parseInt(document.getElementById('w-mix-y').value, 10) | 0;
+            const got = ex.mix32(x, y) | 0;
+            const ref = (Math.imul(x ^ y, 167) + (x >>> 3) - y) | 0;
+            document.getElementById('w-mix-out').innerHTML = `Wasm=<strong>${got}</strong> · Ref=${ref} <span style="color:${got===ref?'var(--green)':'var(--rose)'}">${got===ref?'✓':'✗'}</span>`;
+          };
+          const runCol = () => {
+            if (typeof ex.collatz_steps !== 'function') { document.getElementById('w-col-out').textContent = 'Export collatz_steps fehlt'; return; }
+            const n = parseInt(document.getElementById('w-col-n').value, 10) | 0;
+            const got = ex.collatz_steps(n) | 0;
+            document.getElementById('w-col-out').innerHTML = `Wasm Schritte=<strong>${got}</strong>`;
+          };
+          const runMem = () => {
+            if (typeof ex.xor_checksum !== 'function' || !ex.memory) { document.getElementById('w-mem-out').textContent = 'Export xor_checksum/memory fehlt'; return; }
+            const txt = document.getElementById('w-mem-txt').value || 'Panda';
+            const seed = (parseInt(document.getElementById('w-mem-seed').value, 10) || 0) & 0xff;
+            const mem = new Uint8Array(ex.memory.buffer);
+            mem.fill(0, 0, 64);
+            const enc = Array.from(txt).map(ch => ch.charCodeAt(0) & 0xff).slice(0, 24);
+            const ptr = 4;
+            enc.forEach((b, i) => { mem[ptr + i] = b; });
+            const csum = ex.xor_checksum(ptr, enc.length, seed) | 0;
+            document.getElementById('w-mem-out').innerHTML = `Checksum=<strong>${csum}</strong> (0x${(csum >>> 0).toString(16).toUpperCase()}) · Bytes [${ptr}..${ptr + enc.length - 1}] in-place XOR-mutiert`;
+            renderMemGrid(mem, ptr, enc.length);
+          };
+          document.getElementById('w-mix-btn').addEventListener('click', runMix);
+          document.getElementById('w-col-btn').addEventListener('click', runCol);
+          document.getElementById('w-mem-btn').addEventListener('click', runMem);
+          runMix(); runCol(); runMem();
+        }).catch(err => {
+          statusEl.className = 'pill bad mono';
+          statusEl.textContent = `✗ Wasm ungültig: ${err.message}`;
+        });
+      } else {
+        statusEl.className = 'pill bad mono';
+        statusEl.textContent = D.wasmDecodeError || 'Kein gültiger 0/1-Bitstream';
+      }
+    } else if (D.taskId === 'AG-04') {
+      const sw = D.swarm || {};
+      const wfSet = new Set((D.workerWrittenFiles || []).map(x => x.toLowerCase()));
+      const mods = [
+        { file: 'CoreTypes.fs', role: 'Coordinator (Shared AST & Types)', worker: false },
+        { file: 'Lexer.fs', role: 'Worker 1 (Tokenizer, Comments, Escapes)', worker: true },
+        { file: 'Parser.fs', role: 'Worker 2 (Pratt Precedence & AST)', worker: true },
+        { file: 'Checker.fs', role: 'Worker 3 (Static Types & Dead-Branch Gate)', worker: true },
+        { file: 'Vm.fs', role: 'Worker 4 (Closures, Recursion & Gas VM)', worker: true },
+        { file: 'Pipeline.fs', role: 'Coordinator (Integration & Wiring)', worker: false }
+      ];
+      const lanesHtml = mods.map(m => {
+        const f = files.find(x => x.relPath.toLowerCase() === m.file.toLowerCase());
+        const byWorker = wfSet.has(m.file.toLowerCase());
+        return `<div class="swim-lane ${byWorker || m.worker ? 'worker' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>${m.file}</strong><span class="pill ${byWorker ? 'violet' : 'cyan'}" style="font-size:0.67rem;padding:1px 6px">${byWorker ? '⚡ Swarm-Worker' : (m.worker ? 'Coordinator' : 'Coordinator')}</span></div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-top:2px">${m.role}</div>
+          <div class="mono" style="font-size:0.73rem;margin-top:4px">${f ? `${f.lines} Zeilen · ${(f.bytes/1024).toFixed(1)} KB` : 'Datei fehlt'}</div>
+        </div>`;
+      }).join('');
+
+      const samples = [
+        { name: 'Closures & Capture', code: 'fn makeAdder(k: int) -> fn(int)->int { fn(x: int) -> int { x + k } }\nlet add7 = makeAdder(7); add7(35)', expected: 'Ok (VInt 42)' },
+        { name: 'Recursive Factorial', code: 'fn fact(n: int) -> int { if n <= 1 { 1 } else { n * fact(n - 1) } }\nfact(6)', expected: 'Ok (VInt 720)' },
+        { name: 'Static Dead-Branch TypeError', code: 'if false { 1 + true } else { 42 }', expected: 'Error (TypeError vor Ausführung!)' },
+        { name: 'Gas-Bounded Loop Trap', code: 'let mut i = 0; while i < 10000 { i = i + 1; } i', expected: 'Error (OutOfGas bei gas=50)' }
+      ];
+
+      stage.innerHTML = `
+        <h2><span>🐝 AG-04 · 4-Worker Parallel Swarm (np=4) &amp; F# 10 MiniFlux VM Workbench</span>
+          <span class="pill violet mono">${sw.workersSpawned || 0} Worker · max ${sw.maxConcurrentWorkers || 0} parallel · ${(sw.concurrencyFactor || 0).toFixed(2)}x Speedup</span></h2>
+        <div class="grid-4" style="margin-bottom:10px">
+          <div class="stat-box"><div class="stat-lbl">Parallel Slots (np)</div><div class="stat-val">${sw.activeParallelSlots || 1}</div></div>
+          <div class="stat-box"><div class="stat-lbl">Max Concurrent</div><div class="stat-val">${sw.maxConcurrentWorkers || 0} / 4</div></div>
+          <div class="stat-box"><div class="stat-lbl">Speedup (Sum/Wall)</div><div class="stat-val">${(sw.concurrencyFactor || 0).toFixed(2)}x</div></div>
+          <div class="stat-box"><div class="stat-lbl">Agg. Swarm Speed</div><div class="stat-val">${sw.aggregateGenTokPerSec ? sw.aggregateGenTokPerSec.toFixed(1) + ' t/s' : '—'}</div></div>
+        </div>
+        <div class="grid-2" style="margin-bottom:10px">${lanesHtml}</div>
+        <div class="stat-box">
+          <div class="stat-lbl" style="margin-bottom:6px">MiniFlux Sprache — Geprüfte Programmbeispiele (Klick zum Anzeigen)</div>
+          <div class="tabs" id="mf-tabs">${samples.map((s, i) => `<button type="button" class="tab ${i===0?'active':''}" data-i="${i}">${esc(s.name)}</button>`).join('')}</div>
+          <pre class="code" id="mf-code" style="max-height:110px"></pre>
+          <div class="mono" id="mf-exp" style="font-size:0.75rem;color:var(--green);margin-top:6px"></div>
+        </div>`;
+
+      const showMf = idx => {
+        const s = samples[idx] || samples[0];
+        document.getElementById('mf-code').textContent = s.code;
+        document.getElementById('mf-exp').textContent = `Erwartetes MiniFlux-Ergebnis: ${s.expected}`;
+        document.querySelectorAll('#mf-tabs .tab').forEach((b, i) => b.classList.toggle('active', i === idx));
+      };
+      document.querySelectorAll('#mf-tabs .tab').forEach(b => b.addEventListener('click', () => showMf(parseInt(b.dataset.i, 10) || 0)));
+      showMf(0);
+    } else {
+      stage.innerHTML = `<h2>${esc(D.taskId)} · ${esc(D.title)}</h2><pre class="code">${esc(D.verificationLog)}</pre>`;
+    }
+  })();
+  </script>
+</body>
+</html>

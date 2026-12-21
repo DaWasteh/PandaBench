@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Quantum Kittens Agency</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&family=Caveat&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#1e1e2e;
+  --accent:#ff77ff;
+  --accent2:#ffd700;
+  --text:#f0f0f0;
+  --warm:#ff9e80;
+}
+body{
+  margin:0;
+  font-family:'Poppins',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+}
+header{
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:white;
+  padding:2rem;
+  text-align:center;
+}
+h1{
+  font-family:'Caveat',cursive;
+  font-size:2.5rem;
+  margin:0;
+}
+section{
+  flex:1;
+  padding:1rem;
+}
+.profile-grid{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:1rem;
+}
+@media(min-width:600px){
+  .profile-grid{grid-template-columns:repeat(2,1fr);}
+}
+@media(min-width:900px){
+  .profile-grid{grid-template-columns:repeat(3,1fr);}
+}
+.card{
+  background:rgba(255,255,255,0.05);
+  border-radius:12px;
+  padding:1rem;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  transition:transform 0.3s;
+}
+.card:hover{transform:scale(1.05);}
+.cat-img{
+  width:80px;
+  height:80px;
+  margin-bottom:0.5rem;
+}
+.name{font-size:1.2rem;font-weight:600;margin:0.5rem 0;}
+.trait{font-style:italic;color:var(--accent);margin-bottom:0.5rem;}
+.price{font-weight:600;margin-bottom:1rem;}
+button{
+  background:var(--accent);
+  color:white;
+  border:none;
+  padding:0.5rem 1rem;
+  border-radius:6px;
+  cursor:pointer;
+  transition:background 0.3s;
+}
+button:hover{background:var(--accent2);}
+.modal{
+  display:none;
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background:rgba(0,0,0,0.7);
+  justify-content:center;
+  align-items:center;
+}
+.modal-content{
+  background:white;
+  color:black;
+  border-radius:10px;
+  padding:2rem;
+  width:90%;
+  max-width:400px;
+  position:relative;
+}
+.close{
+  position:absolute;
+  top:0.5rem;
+  right:0.5rem;
+  background:transparent;
+  border:none;
+  font-size:1.5rem;
+  cursor:pointer;
+}
+.progress-bar{
+  background:#eee;
+  height:10px;
+  border-radius:5px;
+  overflow:hidden;
+  margin:1rem 0;
+}
+.progress{
+  background:var(--accent);
+  height:100%;
+  width:0%;
+  transition:width 0.3s;
+}
+@keyframes glow{0%{filter:brightness(1);}50%{filter:brightness(1.5);}100%{filter:brightness(1);}}
+.cat-eye{animation:glow 2s infinite;}
+</style>
+</head>
+<body>
+<header>
+  <h1>Quantum Kittens Agency – Adopt a Dimensional Feline!</h1>
+</header>
+<section>
+  <div class="profile-grid">
+    <div class="card" data-name="Nebula Purr" data-trait="frisst Dunkelmaterie" data-price="4200 Leckerlis">
+      <svg class="cat-img cat-eye" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="32" r="30" stroke="#ff77ff" stroke-width="4"/>
+        <circle cx="32" cy="32" r="10" fill="#ff77ff"/>
+        <circle cx="32" cy="32" r="5" fill="white"/>
+      </svg>
+      <h2 class="name">Nebula Purr</h2>
+      <p class="trait">frisst Dunkelmaterie</p>
+      <p class="price">4 200 Leckerlis</p>
+      <button class="adopt-btn">Adoptieren</button>
+    </div>
+    <div class="card" data-name="Quantum Whisker" data-trait="spricht in Quanten" data-price="3850 Leckerlis">
+      <svg class="cat-img cat-eye" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="32" r="30" stroke="#ff77ff" stroke-width="4"/>
+        <circle cx="32" cy="32" r="10" fill="#ff77ff"/>
+        <circle cx="32" cy="32" r="5" fill="white"/>
+      </svg>
+      <h2 class="name">Quantum Whisker</h2>
+      <p class="trait">spricht in Quanten</p>
+      <p class="price">3 850 Leckerlis</p>
+      <button class="adopt-btn">Adoptieren</button>
+    </div>
+    <div class="card" data-name="Portal Paws" data-trait="schwebt zwischen Dimensionen" data-price="4100 Leckerlis">
+      <svg class="cat-img cat-eye" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="32" cy="32" r="30" stroke="#ff77ff" stroke-width="4"/>
+        <circle cx="32" cy="32" r="10" fill="#ff77ff"/>
+        <circle cx="32" cy="32" r="5" fill="white"/>
+      </svg>
+      <h2 class="name">Portal Paws</h2>
+      <p class="trait">schwebt zwischen Dimensionen</p>
+      <p class="price">4 100 Leckerlis</p>
+      <button class="adopt-btn">Adoptieren</button>
+    </div>
+  </div>
+</section>
+<div class="modal" id="adoptModal">
+  <div class="modal-content">
+    <button class="close">&times;</button>
+    <h2 id="modalTitle">Adoption starten</h2>
+    <p id="modalText">Bereite dich vor, das Portal zu öffnen.</p>
+    <div class="progress-bar"><div class="progress" id="progressBar"></div></div>
+  </div>
+</div>
+<script>
+const modal=document.getElementById('adoptModal');
+const modalTitle=document.getElementById('modalTitle');
+const modalText=document.getElementById('modalText');
+const progressBar=document.getElementById('progressBar');
+const adoptButtons=document.querySelectorAll('.adopt-btn');
+let currentCat=null;
+adoptButtons.forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    currentCat=btn.parentElement;
+    modalTitle.textContent='Adoption starten – '+currentCat.querySelector('.name').textContent;
+    modalText.textContent='Portal wird geöffnet…';
+    progressBar.style.width='0%';
+    modal.style.display='flex';
+    let percent=0;
+    const interval=setInterval(()=>{
+      percent+=2;
+      if(percent>=100){
+        percent=100;
+        clearInterval(interval);
+        modalText.textContent='Herzlichen Glückwunsch! '+currentCat.querySelector('.name').textContent+' ist jetzt dein Dimensionaler Begleiter!';
+      }
+      progressBar.style.width=percent+'%';
+    },100);
+  });
+});
+document.querySelector('.close').addEventListener('click',()=>{modal.style.display='none';});
+</script>
+</body>
+</html>

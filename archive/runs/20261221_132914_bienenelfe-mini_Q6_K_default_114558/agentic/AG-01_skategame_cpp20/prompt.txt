@@ -1,0 +1,39 @@
+Build a complete, self-contained 3D physics-driven splatter skateboarding game in a single C++20 source file (`skategame.cpp`) inside this empty workspace, then compile and verify it yourself before finishing.
+
+1. WORKSPACE & AGENTIC VERIFICATION REQUIREMENTS:
+- Create `skategame.cpp` in the workspace root using `write_file`.
+- Compile it yourself via `run_command` using MSVC C++20:
+  `cl /nologo /std:c++20 /O2 /EHsc skategame.cpp opengl32.lib gdi32.lib user32.lib winmm.lib /Fe:skategame.exe`
+  (or `/link /SUBSYSTEM:WINDOWS` if using `WinMain`, though standard `int main(int argc, char** argv)` is recommended so CLI flags and stdout work cleanly).
+- Support a `--smoke-test` command-line flag in addition to normal interactive gameplay:
+  - When launched **without** `--smoke-test`, open the full interactive playable Win32 + OpenGL 3D game window.
+  - When launched **with** `--smoke-test`, create a real Win32 + OpenGL context, run at least 120 fixed-timestep simulation + render frames exercising push/ollie physics, ramp collision, ragdoll bail/joint break, and blood decal stamping, print `SMOKE_OK` to stdout, clean up cleanly, and exit with status `0`.
+- Run `skategame.exe --smoke-test` via `run_command`, inspect any compiler or runtime errors, iterate with `edit_file` / `write_file` until both compilation and `--smoke-test` exit `0` cleanly, and only then finish.
+
+2. STRICT ZERO-EXTERNAL-LIBRARY CONSTRAINT:
+- Everything must live in ONE single `skategame.cpp` file with ZERO third-party or external libraries.
+- Do NOT use Raylib, SDL2, GLFW, GLEW, GLAD, GLM, Bullet, Box2D, PhysX, OpenAL, stb_image, ImGui, or any external headers/frameworks.
+- Use ONLY the C++20 Standard Library and native Windows OS APIs (`windows.h`, `mmsystem.h`, `GL/gl.h` linked with `opengl32.lib`, `gdi32.lib`, `user32.lib`, `winmm.lib`).
+- Write EVERYTHING from scratch inside `skategame.cpp`:
+  - Complete 3D math library (`Vec3`, `Mat4`, `Quaternion`, AABB/OBB/Capsule/Ray intersections).
+  - Custom fixed-timestep physics & ragdoll engine.
+  - Procedural 3D meshes, procedural surface textures, built-in bitmap/vector font renderer, and procedural PCM audio synthesizer (`waveOut` / `PlaySound`).
+
+3. REALISTIC PHYSICS ENGINE (FROM SCRATCH):
+- Deterministic fixed-timestep physics loop (120 Hz or 240 Hz with sub-stepping) decoupled from render FPS.
+- Rigid-Body Dynamics: mass, inertia, linear & angular velocity, gravity, air resistance, rolling vs. sliding friction, and restitution.
+- Skateboard Physics:
+  - Lean-based truck steering with turning radius and speed-dependent stability.
+  - Surface-normal projection and momentum conservation on curved quarter pipes, banks, and ramps.
+  - True Ollie physics (tail pop impulse + jump transfer) and independent 3D rigid-body simulation for the board during flip tricks and bails.
+- Articulated 3D Ragdoll Physics (Skater & NPCs):
+  - Multi-body constraint/Verlet ragdoll (pelvis, torso, head, arms, legs) with joint angle limits, bone constraints, ground/world collision, and stress/impulse joint snapping.
+
+4. GRAPHIC SPLATTER & GORE SYSTEM ("HALL OF MEAT" MEETS GRINDHOUSE):
+- High-speed bails, slamming rails/walls, or hitting moving traffic transitions the skater into full ragdoll physics, fractures bones (anatomical damage readout), and severs limbs at high-impulse broken joints.
+- Hundreds of ballistic blood droplets, arterial spray streams, gibs, persistent world blood splatters/pools on asphalt/ramps/walls/rails, and red wheel tracks when skating through blood pools.
+- Procedural PCM audio effects: rolling urethane wheels, tail pops, metallic rail grinds, bone snaps, wet splats, car horns, and impact thuds.
+
+5. EARLY-2000s NYC WATERFRONT WORLD, CONTROLS & FEATURES:
+- Gritty high-contrast early-2000s NYC waterfront skate block with river, distant skyline/bridge, quarter pipes, steep banks, stairs, handrails, concrete ledges, benches, fountain, fenced basketball court, storefronts, subway entrance, moving taxis/trucks, walking/sitting ragdoll-ready pedestrians, steaming manholes, spraying fire hydrant, and scattering/explodable pigeons.
+- Controls: WASD/Arrows push/carve/lean, Q/E midair pitch/spin, Space hold/release Ollie, trick keys (Kickflip/Heelflip/Shove-it/360 Flip/Grab/Manual), rail grinding balance (A/D) with sparks, B manual Ragdoll Launch/Bail, R instant respawn (keeping decals + key to clear decals), H toggleable HUD (speed, trick/combo feed, trauma readout, FPS), multiple camera modes (chase, low fisheye, orbit), and slow-motion Instant Replay mode.

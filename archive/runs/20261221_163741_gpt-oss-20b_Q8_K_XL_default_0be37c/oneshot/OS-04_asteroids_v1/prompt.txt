@@ -1,0 +1,28 @@
+Create a complete, playable, self-contained HTML5 Canvas Asteroids space shooter game in a single HTML file (HTML, CSS, and inline Vanilla JavaScript + Web Audio API only).
+
+1. ZERO-EXTERNAL-DEPENDENCY CONSTRAINT:
+- Everything must be self-contained in ONE `.html` file (`<!DOCTYPE html>` ... `</html>`).
+- Do NOT use external libraries, CDNs, Google Fonts, external images, or external audio files.
+- Synthesize all sound effects procedurally via the Web Audio API (laser/blaster shots, thruster rumble, asteroid breakup, UFO hum/hit, pickup chime, explosion).
+
+2. GAMEPLAY LOOP, CONTROLS & STATE MACHINE:
+- Title Screen: Crisp arcade vector/HUD overlay displaying controls and weapon progression; press `Enter` or click a Start button to transition cleanly into active gameplay.
+- Ship Physics & Fuel:
+  - `ArrowLeft` / `A` and `ArrowRight` / `D` rotate the ship; `ArrowUp` / `W` applies thrust with inertia, drag/damping, and screen-edge wrapping.
+  - Fuel starts at 100 and is consumed while thrusting. Running out of fuel disables thrust until a Fuel pickup restores it.
+  - `Space` fires the active weapon; `1`–`4` (or weapon cycle key) switches among unlocked weapons. Attempting to select a locked weapon must keep the current weapon active and display a brief feedback popup (e.g. `LOCKED`).
+- Four Distinct Weapons (only Blaster unlocked at start; the others unlock via rare drops):
+  1. `Blaster` (unlocked at start): Finite ammo (120 starting rounds), rapid plasma bolts.
+  2. `Energy Laser` (unlockable): Continuous/high-energy beam or pulse that generates heat per shot (`heat` rises toward `maxHeat`), cools down continuously over time, triggers an `overheated` state at max heat that blocks firing until cooled below a hysteresis threshold (e.g. 70% or 30% remaining).
+  3. `Homing Missile` (unlockable): Finite ammo, steers smoothly (`turnRate`) toward the nearest live asteroid or UFO target.
+  4. `Wearable Cannon` (unlockable): Heavy high-damage cannon with durability (`dur`) that degrades per shot; when `dur` reaches 0 it becomes broken/unusable and auto-switches to another working weapon until repaired by an ammo/repair pickup.
+- Asteroids, UFOs & Drops:
+  - Large asteroids split into medium and small fragments with increasing wave difficulty.
+  - Periodic UFOs (`large` / `small`) traverse the arena, fire at the player, drop guaranteed rare pickups (weapon unlocks, permanent stackable upgrades such as damage boost or rechargeable Quantum Shield) on destruction, and award bonus points.
+  - Standard pickups include Fuel refills and Ammo/Repair packs, plus temporary powerups (e.g. double-shot with timer expiration).
+- HUD, Lives, Game Over & Restart:
+  - Render clear live HUD for Score, Lives, Wave/Level, Fuel gauge, active weapon status (ammo / heat / durability), and unlocked weapons.
+  - Losing all lives transitions to a Game Over screen showing final score and a restart trigger (`Enter` / Restart button) that cleanly resets score, lives, fuel, upgrades, weapon locks, asteroids, projectiles, and timers with zero console errors.
+
+3. CODE OUTPUT REQUIREMENT:
+- Output ONLY the complete, runnable HTML document starting with `<!DOCTYPE html>` and ending with `</html>`, with no markdown fences or commentary outside the HTML.

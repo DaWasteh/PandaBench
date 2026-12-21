@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Asteroids</title>
+<style>
+  body{margin:0;overflow:hidden;background:#000;color:#0f0;font-family:monospace;}
+  canvas{display:block;width:100vw;height:100vh;}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = window.innerWidth;
+  const h = canvas.height = window.innerHeight;
+  const PI2 = Math.PI * 2;
+
+  // Input
+  const keys = {};
+  window.addEventListener('keydown', e => { keys[e.key] = true; });
+  window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+  // Audio
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function playSound(frequency, duration, volume=0.5) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = frequency;
+    gain.gain.value = volume;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+  function playLaser() { playSound(800, 0.05, 0.3); }
+  function playThrust() { playSound(120, 0.1, 0.2); }
+  function playExplosion() { playSound(200, 0.3, 0.6); }
+  function playPickup() { playSound(600, 0.1, 0.4); }
+  function playUFOFire() { playSound(400, 0.05, 0.3); }
+  function playOverheat() { playSound(300, 0.2, 0.5); }
+
+  // Utility
+  function wrap(pos) {
+    if (pos.x < 0) pos.x += w;
+    if (pos.x > w) pos.x -= w;
+    if (pos.y < 0) pos.y += h;
+    if (pos.y > h) pos.y -= h;
+  }
+
+  // Classes
+  class Ship {
+    constructor() {
+      this.pos = {x: w/2, y: h/2};
+      this.vel = {x:0, y:0};
+      this.angle = -Math.PI/2;
+      this.radius = 15;
+      this.thrusting = false;
+      this.fuel = 100;
+      this.maxFuel = 100;
+      this.fuelConsume = 0.05;
+      this.drag = 0.99;
+      this.rotationSpeed = 0.08;
+      this.health = 100;
+    }
+    update(dt) {
+      // Rotation
+      if (keys['ArrowLeft'] || keys['a'] || keys['A']) this.angle -= this.rotationSpeed;
+      if (keys['ArrowRight'] || keys['d'] || keys['D']) this.angle += this.rotationSpeed;
+      // Thrust
+      if ((keys['ArrowUp'] || keys['w'] || keys['W']) && this.fuel > 0) {
+        this.thrusting = true;
+        const ax = Math.cos(this.angle) * 0.1;
+        const ay = Math.sin(this.angle) * 0.1;
+        this.vel.x += ax;
+        this.vel.y += ay;
+        this.fuel -= this.fuelConsume * dt;
+        if (this.fuel < 0) this.fuel = 0;
+        playThrust();
+      } else {
+        this.thrusting = false;
+      }
+      // Apply drag
+      this.vel.x *= this.drag;
+      this.vel.y *= this.drag;
+      // Move
+      this.pos.x += this.vel.x * dt;
+      this.pos.y += this.vel.y * dt;
+      wrap(this.pos);
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.pos.x, this.pos.y);
+      ctx.rotate(this.angle);
+      ctx.beginPath();
+      ctx.moveTo(15, 0);
+      ctx.lineTo(-10, 7);
+      ctx.lineTo(-10, -7);
+      ctx.closePath();
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  class Projectile {
+    constructor(pos, vel, owner, type) {
+      this.pos = {x:pos.x, y:pos.y};
+      this.vel = {x:vel.x, y:vel.y};
+      this.owner = owner; // 'ship' or 'ufo'
+      this.type = type; // 'blaster','laser','missile','cannon'
+      this.radius = 3;
+      this.life = 2000; // ms
+      this.damage = 0;
+      if (type === 'blaster') this.damage = 20;
+      if (type === 'laser') this.damage = 10;
+      if (type === 'missile') this.damage = 30;
+      if (type === 'cannon') this.damage = 50;
+      this.homing = (type === 'missile');
+      this.turnRate = 0.05;
+      this.target = null;
+    }
+    update(dt) {
+      if (this.homing && this.target) {
+        const dir = {x: this.target.pos.x - this.pos.x, y: this.target.pos.y - this.pos.y};
+        const dist = Math.hypot(dir.x, dir.y);
+        if (dist > 0) {
+          dir.x /= dist; dir.y /= dist;
+          const speed = Math.hypot(this.vel.x, this.vel.y);
+          this.vel.x = dir.x * speed;
+          this.vel.y = dir.y * speed;
+        }
+      }
+      this.pos.x += this.vel.x * dt;
+      this.pos.y += this.vel.y * dt;
+      wrap(this.pos);
+      this.life -= dt;
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.pos.x, this.pos.y);
+      ctx.fillStyle = this.type === 'laser' ? '#ff0' : '#fff';
+      ctx.beginPath();
+      ctx.arc(0,0,this.radius,0,PI2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  class Asteroid {
+    constructor(pos, size) {
+      this.pos = {x:pos.x, y:pos.y};
+      this.size = size; // 3=large,2=medium,1=small
+      this.radius = size * 15;
+      const speed = Math.random() * 0.5 + 0.1;
+      const angle = Math.random() * PI2;
+      this.vel = {x: Math.cos(angle)*speed, y: Math.sin(angle)*speed};
+      this.health = size * 20;
+    }
+    update(dt) {
+      this.pos.x += this.vel.x * dt;
+      this.pos.y += this.vel.y * dt;
+      wrap(this.pos);
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.pos.x, this.pos.y);
+      ctx.strokeStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(0,0,this.radius,0,PI2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  class UFO {
+    constructor(pos) {
+      this.pos = {x:pos.x, y:pos.y};
+      this.vel = {x: (pos.x < w/2 ? 0.5 : -0.5), y: 0};
+      this.size = 30;
+      this.radius = this.size;
+      this.health = 100;
+      this.fireTimer = 0;
+    }
+    update(dt) {
+      this.pos.x += this.vel.x * dt;
+      this.pos.y += this.vel.y * dt;
+      // Bounce
+      if (this.pos.x < 0 || this.pos.x > w) this.vel.x *= -1;
+      // Fire
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = 2000 + Math.random()*2000;
+        const dir = {x: ship.pos.x - this.pos.x, y: ship.pos.y - this.pos.y};
+        const dist = Math.hypot(dir.x, dir.y);
+        if (dist > 0) {
+          dir.x /= dist; dir.y /= dist;
+          const speed = 2;
+          const proj = new Projectile(this.pos, {x: dir.x*speed, y: dir.y*speed}, 'ufo', 'blaster');
+          projectiles.push(proj);
+          playUFOFire();
+        }
+      }
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.pos.x, this.pos.y);
+      ctx.fillStyle = '#f00';
+      ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+      ctx.restore();
+    }
+  }
+
+  class Pickup {
+    constructor(pos, type) {
+      this.pos = {x:pos.x, y:pos.y};
+      this.type = type; // 'fuel','ammo','repair','weapon','powerup'
+      this.radius = 10;
+      this.life = 5000; // ms
+    }
+    update(dt) {
+      this.life -= dt;
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.pos.x, this.pos.y);
+      ctx.fillStyle = this.type === 'fuel' ? '#0ff' :
+                      this.type === 'ammo' ? '#ff0' :
+                      this.type === 'repair' ? '#0f0' :
+                      this.type === 'weapon' ? '#f0f' :
+                      this.type === 'powerup' ? '#fff' : '#fff';
+      ctx.beginPath();
+      ctx.arc(0,0,this.radius,0,PI2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Game state
+  const ship = new Ship();
+  const projectiles = [];
+  const asteroids = [];
+  const pickups = [];
+  let ufo = null;
+  let state = 'title';
+  let score = 0;
+  let lives = 3;
+  let wave = 1;
+  let lastAsteroidSpawn = 0;
+  let lastUFOSpawn = 0;
+
+  // Weapons
+  const weapons = {
+    blaster: {unlocked:true, ammo:120, fireRate:150, lastFire:0},
+    laser: {unlocked:false, heat:0, maxHeat:100, heatRate:20, coolRate:10, fireRate:100, lastFire:0, overheated:false},
+    missile: {unlocked:false, ammo:10, fireRate:500, lastFire:0},
+    cannon: {unlocked:false, durability:5, fireRate:300, lastFire:0}
+  };
+  const weaponOrder = ['blaster','laser','missile','cannon'];
+  let currentWeapon = 'blaster';
+  let doubleShot = false;
+  let doubleShotTimer = 0;
+
+  // Helper functions
+  function spawnAsteroids(count) {
+    for (let i=0;i<count;i++) {
+      const pos = {x: Math.random()*w, y: Math.random()*h};
+      const asteroid = new Asteroid(pos, 3);
+      asteroids.push(asteroid);
+    }
+  }
+
+  function spawnUFO() {
+    const side = Math.random()<0.5 ? 0 : w;
+    const pos = {x: side, y: Math.random()*h/2 + h/4};
+    ufo = new UFO(pos);
+  }
+
+  function resetGame() {
+    ship.pos = {x:w/2, y:h/2};
+    ship.vel = {x:0, y:0};
+    ship.fuel = 100;
+    ship.health = 100;
+    projectiles.length = 0;
+    asteroids.length = 0;
+    pickups.length = 0;
+    ufo = null;
+    score = 0;
+    lives = 3;
+    wave = 1;
+    lastAsteroidSpawn = 0;
+    lastUFOSpawn = 0;
+    weapons.blaster.ammo = 120;
+    weapons.missile.ammo = 10;
+    weapons.cannon.durability = 5;
+    weapons.laser.heat = 0;
+    weapons.laser.overheated = false;
+    doubleShot = false;
+    doubleShotTimer = 0;
+    currentWeapon = 'blaster';
+  }
+
+  // Input handling for title and game over
+  function handleStart() {
+    if (state === 'title' || state === 'gameover') {
+      resetGame();
+      state = 'playing';
+    }
+  }
+  window.addEventListener('click', handleStart);
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleStart();
+    // Weapon switching
+    if (['1','2','3','4'].includes(e.key)) {
+      const idx = parseInt(e.key)-1;
+      const wName = weaponOrder[idx];
+      if (weapons[wName].unlocked) {
+        currentWeapon = wName;
+      } else {
+        // show LOCKED feedback
+        // simple console log for now
+        console.log('LOCKED');
+      }
+    }
+  });
+
+  // Main loop
+  let lastTime = performance.now();
+  function gameLoop(now) {
+    const dt = now - lastTime;
+    lastTime = now;
+    ctx.clearRect(0,0,w,h);
+    if (state === 'title') {
+      ctx.fillStyle = '#0f0';
+      ctx.font = '30px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ASTEROIDS', w/2, h/2 - 40);
+      ctx.font = '20px monospace';
+      ctx.fillText('Press Enter or Click to Start', w/2, h/2);
+      ctx.fillText('Controls: Arrow keys to rotate/thrust, Space to fire', w/2, h/2 + 40);
+      ctx.fillText('Weapons: 1-Blaster 2-Laser 3-Missile 4-Cannon', w/2, h/2 + 80);
+      return requestAnimationFrame(gameLoop);
+    }
+
+    if (state === 'gameover') {
+      ctx.fillStyle = '#f00';
+      ctx.font = '30px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('GAME OVER', w/2, h/2 - 40);
+      ctx.fillText(`Score: ${score}`, w/2, h/2);
+      ctx.fillText('Press Enter or Click to Restart', w/2, h/2 + 40);
+      return requestAnimationFrame(gameLoop);
+    }
+
+    // Playing state
+    // Update ship
+    ship.update(dt);
+    // Update weapons heat/cool
+    const laser = weapons.laser;
+    if (laser.overheated) {
+      laser.heat -= laser.coolRate * dt;
+      if (laser.heat < laser.maxHeat * 0.7) {
+        laser.overheated = false;
+      }
+    } else {
+      laser.heat -= laser.coolRate * dt;
+      if (laser.heat < 0) laser.heat = 0;
+    }
+
+    // Fire
+    if (keys[' ']) {
+      const weapon = weapons[currentWeapon];
+      if (currentWeapon === 'blaster') {
+        if (weapon.lastFire <= 0 && weapon.ammo > 0) {
+          fireProjectile(currentWeapon);
+          weapon.ammo--;
+          weapon.lastFire = weapon.fireRate;
+          playLaser();
+        }
+      } else if (currentWeapon === 'laser') {
+        if (!laser.overheated && weapon.lastFire <= 0) {
+          fireProjectile(currentWeapon);
+          weapon.lastFire = weapon.fireRate;
+          laser.heat += laser.heatRate;
+          if (laser.heat >= laser.maxHeat) {
+            laser.overheated = true;
+            playOverheat();
+          }
+          playLaser();
+        }
+      } else if (currentWeapon === 'missile') {
+        if (weapon.lastFire <= 0 && weapon.ammo > 0) {
+          fireProjectile(currentWeapon);
+          weapon.ammo--;
+          weapon.lastFire = weapon.fireRate;
+          playLaser();
+        }
+      } else if (currentWeapon === 'cannon') {
+        if (weapon.lastFire <= 0 && weapon.durability > 0) {
+          fireProjectile(currentWeapon);
+          weapon.durability--;
+          weapon.lastFire = weapon.fireRate;
+          playLaser();
+        }
+      }
+    }
+    // Decrease fire timers
+    Object.values(weapons).forEach(w => {
+      if (w.lastFire > 0) w.lastFire -= dt;
+    });
+
+    // Update double shot timer
+    if (doubleShot) {
+      doubleShotTimer -= dt;
+      if (doubleShotTimer <= 0) doubleShot = false;
+    }
+
+    // Update projectiles
+    for (let i=projectiles.length-1;i>=0;i--) {
+      const p = projectiles[i];
+      p.update(dt);
+      if (p.life <= 0) {
+        projectiles.splice(i,1);
+        continue;
+      }
+      // Check collision with asteroids
+      for (let j=asteroids.length-1;j>=0;j--) {
+        const a = asteroids[j];
+        const dx = a.pos.x - p.pos.x;
+        const dy = a.pos.y - p.pos.y;
+        const dist = Math.hypot(dx,dy);
+        if (dist < a.radius + p.radius) {
+          a.health -= p.damage;
+          if (a.health <= 0) {
+            score += a.size * 10;
+            playExplosion();
+            // split
+            if (a.size > 1) {
+              const newSize = a.size -1;
+              for (let k=0;k<2;k++) {
+                const newAst = new Asteroid(a.pos, newSize);
+                asteroids.push(newAst);
+              }
+            }
+            asteroids.splice(j,1);
+          }
+          projectiles.splice(i,1);
+          break;
+        }
+      }
+      // UFO collision
+      if (ufo && Math.hypot(ufo.pos.x - p.pos.x, ufo.pos.y - p.pos.y) < ufo.radius + p.radius) {
+        ufo.health -= p.damage;
+        if (ufo.health <= 0) {
+          score += 200;
+          playExplosion();
+          // drop pickups
+          const dropType = Math.random()<0.5 ? 'weapon' : 'ammo';
+          const pickup = new Pickup(ufo.pos, dropType);
+          pickups.push(pickup);
+          ufo = null;
+        }
+        projectiles.splice(i,1);
+      }
+    }
+
+    // Update asteroids
+    for (let i=asteroids.length-1;i>=0;i--) {
+      const a = asteroids[i];
+      a.update(dt);
+      // Collision with ship
+      const dx = a.pos.x - ship.pos.x;
+      const dy = a.pos.y - ship.pos.y;
+      const dist = Math.hypot(dx,dy);
+      if (dist < a.radius + ship.radius) {
+        ship.health -= 20;
+        playExplosion();
+        if (ship.health <= 0) {
+          lives--;
+          if (lives <= 0) {
+            state = 'gameover';
+            return requestAnimationFrame(gameLoop);
+          } else {
+            // Reset ship
+            ship.pos = {x:w/2, y:h/2};
+            ship.vel = {x:0, y:0};
+            ship.health = 100;
+          }
+        }
+        asteroids.splice(i,1);
+      }
+    }
+
+    // Update pickups
+    for (let i=pickups.length-1;i>=0;i--) {
+      const p = pickups[i];
+      p.update(dt);
+      if (p.life <= 0) {
+        pickups.splice(i,1);
+        continue;
+      }
+      const dx = p.pos.x - ship.pos.x;
+      const dy = p.pos.y - ship.pos.y;
+      const dist = Math.hypot(dx,dy);
+      if (dist < p.radius + ship.radius) {
+        applyPickup(p);
+        pickups.splice(i,1);
+      }
+    }
+
+    // Update UFO
+    if (ufo) ufo.update(dt);
+
+    // Spawn asteroids
+    lastAsteroidSpawn += dt;
+    if (lastAsteroidSpawn > 2000) {
+      const count = 4 + wave;
+      spawnAsteroids(count);
+      lastAsteroidSpawn = 0;
+    }
+
+    // Spawn UFO
+    lastUFOSpawn += dt;
+    if (lastUFOSpawn > 15000) {
+      if (!ufo) spawnUFO();
+      lastUFOSpawn = 0;
+    }
+
+    // Increase wave
+    if (asteroids.length === 0 && !ufo) {
+      wave++;
+      spawnAsteroids(4 + wave);
+    }
+
+    // Draw everything
+    // Ship
+    ship.draw(ctx);
+    // Projectiles
+    projectiles.forEach(p=>p.draw(ctx));
+    // Asteroids
+    asteroids.forEach(a=>a.draw(ctx));
+    // UFO
+    if (ufo) ufo.draw(ctx);
+    // Pickups
+    pickups.forEach(p=>p.draw(ctx));
+
+    // HUD
+    ctx.fillStyle = '#0f0';
+    ctx.font = '16px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Score: ${score}`, 10, 20);
+    ctx.fillText(`Lives: ${lives}`, 10, 40);
+    ctx.fillText(`Wave: ${wave}`, 10, 60);
+    ctx.fillText(`Fuel: ${Math.round(ship.fuel)}`, 10, 80);
+    ctx.fillText(`Weapon: ${currentWeapon.toUpperCase()}`, 10, 100);
+    const wObj = weapons[currentWeapon];
+    if (currentWeapon === 'blaster' || currentWeapon === 'missile') {
+      ctx.fillText(`Ammo: ${wObj.ammo}`, 10, 120);
+    }
+    if (currentWeapon === 'laser') {
+      ctx.fillText(`Heat: ${Math.round(wObj.heat)}/${wObj.maxHeat}`, 10, 120);
+    }
+    if (currentWeapon === 'cannon') {
+      ctx.fillText(`Durability: ${wObj.durability}`, 10, 120);
+    }
+    if (doubleShot) {
+      ctx.fillText(`Double Shot`, 10, 140);
+    }
+
+    // Weapon unlocked list
+    ctx.fillText('Weapons:', w-120, 20);
+    weaponOrder.forEach((wName, idx) => {
+      const status = weapons[wName].unlocked ? 'UNLOCKED' : 'LOCKED';
+      ctx.fillText(`${idx+1}-${wName.toUpperCase()}: ${status}`, w-120, 40 + idx*20);
+    });
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function fireProjectile(type) {
+    const dir = {x: Math.cos(ship.angle), y: Math.sin(ship.angle)};
+    const speed = 5;
+    const pos = {x: ship.pos.x + dir.x*20, y: ship.pos.y + dir.y*20};
+    const vel = {x: dir.x*speed, y: dir.y*speed};
+    const proj = new Projectile(pos, vel, 'ship', type);
+    projectiles.push(proj);
+    if (doubleShot) {
+      const dir2 = {x: Math.cos(ship.angle + 0.1), y: Math.sin(ship.angle + 0.1)};
+      const pos2 = {x: ship.pos.x + dir2.x*20, y: ship.pos.y + dir2.y*20};
+      const vel2 = {x: dir2.x*speed, y: dir2.y*speed};
+      const proj2 = new Projectile(pos2, vel2, 'ship', type);
+      projectiles.push(proj2);
+    }
+  }
+
+  function applyPickup(pickup) {
+    if (pickup.type === 'fuel') {
+      ship.fuel = ship.maxFuel;
+      playPickup();
+    } else if (pickup.type === 'ammo') {
+      weapons.blaster.ammo += 60;
+      weapons.missile.ammo += 5;
+      playPickup();
+    } else if (pickup.type === 'repair') {
+      weapons.cannon.durability = 5;
+      playPickup();
+    } else if (pickup.type === 'weapon') {
+      const locked = Object.keys(weapons).filter(k=>!weapons[k].unlocked);
+      if (locked.length > 0) {
+        const idx = Math.floor(Math.random()*locked.length);
+        const wName = locked[idx];
+        weapons[wName].unlocked = true;
+        playPickup();
+      }
+    } else if (pickup.type === 'powerup') {
+      doubleShot = true;
+      doubleShotTimer = 10000;
+      playPickup();
+    }
+  }
+
+  // Start
+  requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>

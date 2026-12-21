@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PixelOS Desktop</title>
+<style>
+  :root{
+    --bg:#0b1020;
+    --panel:rgba(255,255,255,0.08);
+    --border:rgba(255,255,255,0.15);
+    --accent:#ff6b6b;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);font-family:system-ui,sans-serif;color:#e5e7eb;}
+  .desktop{position:relative;width:100%;height:100%;overflow:hidden;}
+  .wallpaper{position:absolute;inset:0;background:radial-gradient(circle at 20% 80%,#1e293b,transparent 60%),
+                              radial-gradient(circle at 80% 20%,#0f172a,transparent 50%),
+                              linear-gradient(180deg,#0b1020,#1a2332);}
+  .wallpaper svg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;height:90%;opacity:0.6;}
+  .topbar{position:fixed;top:0;left:0;right:0;height:56px;display:flex;align-items:center;justify-content:space-between;
+          background:rgba(10,15,25,0.85);border-bottom:1px solid var(--border);z-index:10;}
+  .brand{margin-left:18px;font-weight:bold;color:#fff;letter-spacing:2px;}
+  .clock{font-family:monospace;margin-right:20px;}
+  .launcher-btn{
+    margin-right:18px;padding:8px 18px;background:var(--accent);color:white;border:none;border-radius:8px;
+    cursor:pointer;font-weight:600;transition:background .2s;}
+  .launcher-btn:hover{background:#ff8888;}
+  main.workspace{position:absolute;inset:56px 0 60px 0;overflow:hidden;}
+  .window{position:absolute;width:90%;max-width:900px;height:60%;background:var(--panel);
+          border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 0 20px rgba(0,0,0,0.5);}
+  .window-header{height:40px;display:flex;align-items:center;gap:6px;
+                background:rgba(255,255,255,0.1);border-bottom:1px solid var(--border);}
+  .window-title{flex:1;word-wrap:break-word;}
+  .btn{background:transparent;color:white;border:none;cursor:pointer;padding:4px 8px;border-radius:6px;}
+  .btn:hover{background:rgba(255,255,255,0.2);}
+  .window-body{padding:10px;height:calc(100% - 40px);}
+  .taskbar{position:fixed;bottom:0;left:0;right:0;height:52px;background:rgba(12,20,35,0.95);
+           border-top:1px solid var(--border);display:flex;align-items:center;z-index:50;}
+  .taskbar-items{display:flex;gap:8px;flex:1;}
+  .toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);
+          background:var(--accent);color:white;padding:10px 22px;border-radius:20px;
+          font-weight:600;animation:pop 0.5s ease;}
+  @keyframes pop{from{transform:translateX(-50%) scale(0.8);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1;}}
+</style>
+</head>
+<body>
+<div class="desktop">
+  <div class="wallpaper">
+    <svg viewBox="0 0 1000 600" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="500" cy="300" r="350" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="2"/>
+      <circle cx="250" cy="150" r="80" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="15"/>
+      <circle cx="750" cy="450" r="120" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="10"/>
+    </svg>
+  </div>
+  <div class="topbar">
+    <span class="brand">Pixel OS</span>
+    <span class="clock" id="clock">12:00</span>
+    <button class="launcher-btn" id="launcherBtn">Launcher</button>
+  </div>
+  <main class="workspace" id="workspace"></main>
+  <div class="taskbar">
+    <span style="color:white;margin-left:10px;">Pixel OS dock</span>
+    <div class="task-bar-items"></div>
+  </div>
+</div>
+<script>
+  // Clock
+  function tick() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString();
+  }
+  setInterval(tick, 1000);
+  tick();
+
+  // Launcher button opens 5 windows
+  document.getElementById('launcherBtn').addEventListener('click', function() {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = 'Windows launched!';
+    document.body.appendChild(toast);
+    setTimeout(()=> toast.remove(), 1500);
+
+    // File Manager window
+    const fm = document.createElement('div');
+    fm.className = 'window';
+    fm.innerHTML = `
+      <div class="window-header">
+        <span class="window-title">File Manager</span>
+        <button class="btn-min">Minimize</button>
+        <button class="btn-max">Maximize / Restore</button>
+        <button class="btn-close">Close</button>
+      </div>
+      <div class="window-body">
+        <p style="margin:0;">File Manager — opens VFS Explorer.</p>
+      </div>`;
+    document.getElementById('workspace').appendChild(fm);
+
+    // Terminal window
+    const term = document.createElement('div');
+    term.className = 'window';
+    term.innerHTML = `
+      <div class="window-header">
+        <span class="window-title">Terminal</span>
+        <button class="btn-min">Minimize</button>
+        <button class="btn-max">Maximize / Restore</button>
+        <button class="btn-close">Close</button>
+      </div>
+      <div class="window-body">
+        <pre style="white-space: pre-wrap; margin: 0;">Terminal shell — ready!</pre>
+      </div>`;
+    document.getElementById('workspace').appendChild(term);
+
+    // Editor window
+    const ed = document.createElement('div');
+    ed.className = 'window';
+    ed.innerHTML = `
+      <div class="window-header">
+        <span class="window-title">Editor</span>
+        <button class="btn-min">Minimize</button>
+        <button class="btn-max">Maximize / Restore</button>
+        <button class="btn-close">Close</button>
+      </div>
+      <div class="window-body">
+        <p style="margin:0;">Text Editor — ready!</p>
+      </div>`;
+    document.getElementById('workspace').appendChild(ed);
+
+    // Settings window
+    const si = document.createElement('div');
+    si.className = 'window';
+    si.innerHTML = `
+      <div class="window-header">
+        <span class="window-title">Settings</span>
+        <button class="btn-min">Minimize</button>
+        <button class="btn-max">Maximize / Restore</button>
+        <button class="btn-close">Close</button>
+      </div>
+      <div class="window-body">
+        <p style="margin:0;">Settings — theme &amp; customization panel.</p>
+      </div>`;
+    document.getElementById('workspace').appendChild(si);
+
+    // Tic-Tac-Toe mini-game window
+    const tac = document.createElement('div');
+    tac.className = 'window';
+    tac.innerHTML = `
+      <div class="window-header">
+        <span class="window-title">Tic-Tac-Toe</span>
+        <button class="btn-min">Minimize</button>
+        <button class="btn-max">Maximize / Restore</button>
+        <button class="btn-close">Close</button>
+      </div>
+      <div class="window-body">
+        <p style="margin:0;">Take 3 in a row.</p>
+      </div>`;
+    document.getElementById('workspace').appendChild(tac);
+
+    // Remove this window after a moment
+    setTimeout(() => fm.remove(), 4000);
+  });
+</script>
+</body>
+</html>

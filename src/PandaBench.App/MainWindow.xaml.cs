@@ -257,10 +257,16 @@ public partial class MainWindow : Window
         try
         {
             await Task.Run(() => ArchiveStore.SyncRepositorySeedToUserPool(_paths), _shutdownCts.Token);
+            var repoSync = await Task.Run(() => ArchiveStore.SyncUserPoolToRepositoryArchive(_paths), _shutdownCts.Token);
+            if (repoSync.ExportedRecords > 0 || repoSync.UpdatedRecords > 0)
+            {
+                AppendConsoleLine(
+                    $"[ARCHIV] Repository-Archiv synchronisiert: {repoSync.ExportedRecords} neue(r) Lauf/Läufe, {repoSync.UpdatedRecords} aktualisiert -> archive/");
+            }
         }
         catch
         {
-            // Non-fatal: repository archive seed sync is best-effort only.
+            // Non-fatal: repository archive sync is best-effort only.
         }
 
         var toolchainTask = DiscoverToolchainAsync();

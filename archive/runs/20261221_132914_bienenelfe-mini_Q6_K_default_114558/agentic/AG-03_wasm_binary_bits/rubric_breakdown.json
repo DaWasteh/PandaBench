@@ -1,0 +1,34 @@
+[
+  {
+    "checkId": "pure_bitstream_and_wasm_validation",
+    "name": "Pure 0/1 Bitstream \u0026 V8 WebAssembly Validation",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "Total bit count (65) must be a positive multiple of 8."
+  },
+  {
+    "checkId": "leb128_and_bitwise_mix32",
+    "name": "Signed LEB128 (167) \u0026 32-Bit Bitwise mix32",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "not executed (invalid bitstream)"
+  },
+  {
+    "checkId": "structured_control_flow_collatz",
+    "name": "Structured Control Flow \u0026 Locals (collatz_steps)",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "not executed (invalid bitstream)"
+  },
+  {
+    "checkId": "linear_memory_inplace_xor_checksum",
+    "name": "Linear Memory Load/Store \u0026 In-Place xor_checksum",
+    "weight": 25,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "not executed (invalid bitstream)"
+  }
+]

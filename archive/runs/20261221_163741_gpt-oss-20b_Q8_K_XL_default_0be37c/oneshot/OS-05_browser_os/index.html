@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PixelOS</title>
+<style>
+:root{--bg:#1e1e2e;--accent:#ff6b6b;--text:#f0f0f0;--window-bg:#2e2e3e;--titlebar:#3e3e4e;--border:#444;--font:Arial,Helvetica,sans-serif}
+body{margin:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--text);font:14px var(--font);display:flex;flex-direction:column}
+#desktop{flex:1;position:relative;background:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="%231e1e2e"/><circle cx="100" cy="100" r="80" fill="%232e2e3e"/></svg>') no-repeat center;background-size:cover}
+.icon{width:80px;height:80px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:10px;cursor:pointer;color:var(--accent);user-select:none}
+.icon span{font-size:18px}
+#taskbar{height:40px;background:var(--titlebar);display:flex;align-items:center;padding:0 5px}
+#taskbar .winbtn{display:flex;align-items:center;margin-right:5px;background:var(--window-bg);border-radius:3px;overflow:hidden}
+#taskbar .winbtn button{background:none;border:none;color:var(--text);width:20px;height:20px;cursor:pointer}
+#taskbar .clock{margin-left:auto;color:var(--accent)}
+.window{position:absolute;box-shadow:0 0 10px rgba(0,0,0,.5);background:var(--window-bg);border:1px solid var(--border);border-radius:5px;overflow:hidden;display:flex;flex-direction:column}
+.winhead{height:30px;background:var(--titlebar);cursor:move;display:flex;align-items:center;padding:0 5px;color:var(--accent);user-select:none}
+.winhead .title{flex:1}
+.winhead .winctrl{display:flex}
+.winhead .winctrl button{background:none;border:none;color:var(--accent);width:20px;height:20px;cursor:pointer}
+.content{flex:1;overflow:auto;position:relative}
+.resizer{position:absolute;width:10px;height:10px;right:0;bottom:0;cursor:nwse-resize;background:transparent}
+#palette{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--window-bg);border:1px solid var(--border);box-shadow:0 0 10px rgba(0,0,0,.5);padding:10px;border-radius:5px;z-index:9999}
+#palette input{width:100%;margin-bottom:5px}
+#clipboard{position:absolute;bottom:50px;right:10px;background:var(--window-bg);border:1px solid var(--border);padding:5px;border-radius:5px;max-width:200px}
+#clipboard h4{margin:0 0 5px; font-size:12px;color:var(--accent)}
+.clipitem{font-size:12px;cursor:pointer}
+.clipitem:hover{background:var(--titlebar)}
+</style>
+</head>
+<body>
+<div id="desktop"></div>
+<div id="taskbar"><div id="clock"></div></div>
+
+<script>
+(() => {
+const desktop=document.getElementById('desktop');
+const taskbar=document.getElementById('taskbar');
+const clockEl=document.getElementById('clock');
+let z=1;
+
+//--- VFS ----------------------------------------------------
+const VFS_KEY='pixelos_vfs';
+let vfs={root:{type:'dir',children:{}}};
+function loadVFS(){const s=localStorage.getItem(VFS_KEY);if(s)vfs=JSON.parse(s);}
+function saveVFS(){localStorage.setItem(VFS_KEY,JSON.stringify(vfs));}
+function pathParts(p){return p.split('/').filter(Boolean);}
+function getNode(p){let node=vfs.root;for(const part of pathParts(p)){if(node.type!=='dir'||!node.children[part])return null;node=node.children[part];}return node;}
+function mkdir(p){const parts=pathParts(p);let node=vfs.root;for(const part of parts){if(!node.children[part])node.children[part]={type:'dir',children:{}};node=node.children[part];}saveVFS();}
+function touch(p){const parts=pathParts(p);const name=parts.pop();let node=vfs.root;for(const part of parts){if(!node.children[part])node.children[part]={type:'dir',children:{}};node=node.children[part];}node.children[name]={type:'file',content:''};saveVFS();}
+function writeFile(p,c){const parts=pathParts(p);const name=parts.pop();let node=vfs.root;for(const part of parts){if(!node.children[part])node.children[part]={type:'dir',children:{}};node=node.children[part];}node.children[name]={type:'file',content:c};saveVFS();}
+function readFile(p){const node=getNode(p);return node&&node.type==='file'?node.content:'';}
+function rm(p){const parts=pathParts(p);const name=parts.pop();let node=vfs.root;for(const part of parts){if(!node.children[part])return;node=node.children[part];}delete node.children[name];saveVFS();}
+function ls(p){const node=getNode(p);return node&&node.type==='dir'?Object.keys(node.children):[];}
+function cd(p){return getNode(p)?p:'/';}
+function pwd(){return '/';}
+function sysinfo(){return 'PixelOS v0.1 • '+navigator.userAgent;}
+loadVFS();if(!Object.keys(vfs.root.children).length)mkdir('/Documents');mkdir('/Documents/Notes');touch('/Documents/Notes/todo.txt');writeFile('/Documents/Notes/todo.txt','- [ ] Build OS');
+
+//--- Window Manager ------------------------------------------
+function createWindow(title,content){const win=document.createElement('div');win.className='window';win.style.zIndex=z++;win.setAttribute('data-title',title);
+const head=document.createElement('div');head.className='winhead';
+const t=document.createElement('div');t.className='title';t.textContent=title;
+const ctrl=document.createElement('div');ctrl.className='winctrl';
+['min','max','close'].forEach(c=>{
+const btn=document.createElement('button');btn.textContent=c==='close'?'✖':c==='max'?'🗖':'🗕';btn.dataset.action=c;ctrl.appendChild(btn);
+});
+head.appendChild(t);head.appendChild(ctrl);win.appendChild(head);win.appendChild(content);desktop.appendChild(win);
+const res=document.createElement('div');res.className='resizer';win.appendChild(res);
+makeDraggable(head,win);makeResizable(res,win);
+head.addEventListener('dblclick',()=>toggleMax(win));
+ctrl.addEventListener('click',e=>{
+const a=e.target.dataset.action;
+if(a==='close'){win.remove();updateTaskbar();}
+if(a==='min'){win.style.display='none';updateTaskbar();}
+if(a==='max'){toggleMax(win);}
+});
+taskbar.appendChild(createTaskbarButton(win));
+win.addEventListener('mousedown',()=>{win.style.zIndex=z++;updateTaskbar();});
+return win;}
+function makeDraggable(h,win){let ox,oy;h.addEventListener('mousedown',e=>{if(e.button!==0)return;ox=e.clientX-win.offsetLeft;oy=e.clientY-win.offsetTop;document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);});
+function move(e){win.style.left=(e.clientX-ox)+'px';win.style.top=(e.clientY-oy)+'px';}
+function up(){document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);}
+}
+function makeResizable(r,win){let startX,startY,w,h;r.addEventListener('mousedown',e=>{startX=e.clientX;startY=e.clientY;w=win.offsetWidth;h=win.offsetHeight;document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);});
+function move(e){win.style.width=(w+e.clientX-startX)+'px';win.style.height=(h+e.clientY-startY)+'px';}
+function up(){document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);}
+}
+function toggleMax(win){const h=win.querySelector('.winhead');const c=win.querySelector('.content');if(win.dataset.max==='1'){win.style.left='';win.style.top='';win.style.width='';win.style.height='';win.style.bottom='';win.style.right='';win.dataset.max='0';h.style.display='flex';c.style.display='block';}else{win.style.left='0';win.style.top='0';win.style.width='100%';win.style.height='calc(100% - 40px)';win.dataset.max='1';h.style.display='none';c.style.display='none';}}
+function createTaskbarButton(win){const btn=document.createElement('div');btn.className='winbtn';const b=document.createElement('button');b.textContent='✖';b.dataset.win=win.dataset.title;btn.appendChild(b);b.addEventListener('click',()=>{win.style.display='none';updateTaskbar();});return btn;}
+function updateTaskbar(){Array.from(taskbar.children).forEach(b=>{const win=document.querySelector(`.window[data-title="${b.dataset.win}"]`);b.style.display=win&&win.style.display!=='none'?'flex':'none';});}
+
+//--- Desktop Icons --------------------------------------------
+const apps=[{name:'File Manager',icon:'📁',app:'filemgr'},
+{name:'Terminal',icon:'🖥️',app:'terminal'},
+{name:'Editor',icon:'📝',app:'editor'},
+{name:'Settings',icon:'⚙️',app:'settings'},
+{name:'Game',icon:'🎮',app:'game'},
+{name:'Palette',icon:'🎨',app:'palette'},
+{name:'Clipboard',icon:'📋',app:'clipboard'}];
+apps.forEach(a=>{
+const ic=document.createElement('div');ic.className='icon';ic.dataset.app=a.app;
+const sp=document.createElement('span');sp.textContent=a.icon;ic.appendChild(sp);
+const lab=document.createElement('div');lab.textContent=a.name;ic.appendChild(lab);
+ic.addEventListener('dblclick',()=>openApp(a.app));
+desktop.appendChild(ic);
+});
+
+//--- Clock ----------------------------------------------------
+setInterval(()=>{const d=new Date();clockEl.textContent=d.toLocaleTimeString();},1000);
+
+//--- Apps ------------------------------------------------------
+function openApp(name){switch(name){
+case 'filemgr':openFileMgr();break;
+case 'terminal':openTerminal();break;
+case 'editor':openEditor();break;
+case 'settings':openSettings();break;
+case 'game':openGame();break;
+case 'palette':openPalette();break;
+case 'clipboard':openClipboard();break;
+}}
+function openFileMgr(){const cont=document.createElement('div');cont.style.padding='5px';updateTree(cont,'/');const win=createWindow('File Manager',cont);win.style.width='400px';win.style.height='300px';}
+function updateTree(container,path){container.innerHTML='';const ul=document.createElement('ul');ul.style.listStyle='none';ul.style.padding='0';ul.style.margin='0';
+ls(path).forEach(item=>{
+const li=document.createElement('li');li.style.cursor='pointer';
+const node=getNode(path+'/'+item);
+if(node.type==='dir'){li.textContent='📂 '+item;li.addEventListener('click',e=>{e.stopPropagation();updateTree(container,path+'/'+item);});}
+else{li.textContent='📄 '+item;li.addEventListener('dblclick',e=>{e.stopPropagation();openEditor(path+'/'+item);});}
+ul.appendChild(li);
+});
+container.appendChild(ul);
+}
+function openTerminal(){const out=document.createElement('pre');out.style.margin='0';out.style.padding='5px';out.style.flex='1';out.style.overflow='auto';
+const inp=document.createElement('input');inp.style.width='100%';inp.style.border='none';inp.style.background= 'transparent';inp.style.color='inherit';inp.style.outline='none';
+const cont=document.createElement('div');cont.style.display='flex';cont.style.flexDirection='column';cont.style.height='100%';
+cont.appendChild(out);cont.appendChild(inp);
+const win=createWindow('Terminal',cont);win.style.width='500px';win.style.height='300px';
+inp.addEventListener('keydown',e=>{
+if(e.key==='Enter'){const cmd=inp.value.trim();out.textContent+=`> ${cmd}\n`;handleCmd(cmd,out);inp.value='';}
+});
+function handleCmd(cmd,out){const parts=cmd.split(' ');const cmd0=parts[0];switch(cmd0){
+case 'help':out.textContent+='Commands: help ls cd cat touch echo rm clear sysinfo\n';break;
+case 'ls':out.textContent+=ls(pwd()).join(' ')+'\n';break;
+case 'cd':if(parts[1]){const np=cd(parts[1]);if(np)out.textContent+='Changed to '+np+'\n';else out.textContent+='No such directory\n';}break;
+case 'cat':if(parts[1]){out.textContent+=readFile(parts[1])+'\n';}break;
+case 'touch':if(parts[1]){touch(parts[1]);out.textContent+='Created '+parts[1]+'\n';}break;
+case 'echo':if(parts[1]){writeFile(parts[1],parts.slice(2).join(' '));out.textContent+='Wrote to '+parts[1]+'\n';}break;
+case 'rm':if(parts[1]){rm(parts[1]);out.textContent+='Removed '+parts[1]+'\n';}break;
+case 'clear':out.textContent='';break;
+case 'sysinfo':out.textContent+=sysinfo()+'\n';break;
+default:out.textContent+='Unknown command\n';break;
+}}
+}
+function openEditor(path){const ta=document.createElement('textarea');ta.style.width='100%';ta.style.height='100%';ta.style.border='none';ta.style.background='transparent';ta.style.color='inherit';ta.style.font='inherit';
+if(path){ta.value=readFile(path);}
+const btn=document.createElement('button');btn.textContent='Save';btn.style.position='absolute';btn.style.bottom='5px';btn.style.right='5px';
+const cont=document.createElement('div');cont.style.position='relative';cont.style.height='100%';cont.appendChild(ta);cont.appendChild(btn);
+const win=createWindow('Editor',cont);win.style.width='500px';win.style.height='300px';
+btn.addEventListener('click',()=>{if(path){writeFile(path,ta.value);}else{const n=prompt('File name:');if(n){writeFile(n,ta.value);path=n;btn.textContent='Save';}}});
+}
+function openSettings(){const cont=document.createElement('div');cont.style.padding='10px';
+const wsel=document.createElement('select');wsel.innerHTML='<option>Default</option><option>Dark</option>';
+wsel.addEventListener('change',()=>{document.body.style.setProperty('--bg',wsel.value==='Default'?'#1e1e2e':'#111');});
+cont.appendChild(document.createTextNode('Wallpaper Theme: '));cont.appendChild(wsel);
+const win=createWindow('Settings',cont);win.style.width='300px';win.style.height='200px';}
+function openGame(){const canvas=document.createElement('canvas');canvas.width=300;canvas.height=300;const ctx=canvas.getContext('2d');
+let board=[null,null,null,null,null,null,null,null,null];let turn='X';function draw(){ctx.clearRect(0,0,300,300);ctx.strokeStyle='#555';for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(i*100,0);ctx.lineTo(i*100,300);ctx.moveTo(0,i*100);ctx.lineTo(300,i*100);ctx.stroke();}
+board.forEach((c,i)=>{if(c){ctx.font='80px Arial';ctx.fillStyle=c==='X'?'#f00':'#00f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c,(i%3)*100+50,(Math.floor(i/3))*100+50);}});
+}
+function click(e){const rect=canvas.getBoundingClientRect();const x=Math.floor((e.clientX-rect.left)/100);const y=Math.floor((e.clientY-rect.top)/100);const idx=y*3+x;if(board[idx])return;board[idx]=turn;if(checkWin(turn)){alert(turn+' wins!');board=[null,null,null,null,null,null,null,null,null];}turn=turn==='X'?'O':'X';draw();}
+function checkWin(p){const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];return lines.some(l=>l.every(i=>board[i]===p));}
+canvas.addEventListener('click',click);draw();
+const win=createWindow('Tic-Tac-Toe',canvas);win.style.width='320px';win.style.height='320px';}
+function openPalette(){const cont=document.createElement('div');cont.style.display='flex';cont.style.flexDirection='column';
+const input=document.createElement('input');input.type='text';input.placeholder='Command';
+const output=document.createElement('pre');output.style.margin='0';output.style.flex='1';
+cont.appendChild(input);cont.appendChild(output);
+const win=document.createElement('div');win.id='palette';win.appendChild(cont);document.body.appendChild(win);
+input.addEventListener('keydown',e=>{
+if(e.key==='Enter'){const cmd=input.value.trim();output.textContent+=`> ${cmd}\n`;handle(cmd,output);input.value='';}
+});
+function handle(cmd,out){switch(cmd){case 'apps':out.textContent+=apps.map(a=>a.name).join(', ');break;case 'time':out.textContent+=new Date().toLocaleTimeString();break;default:out.textContent+='Unknown\n';}
+}
+}
+function openClipboard(){const cont=document.createElement('div');cont.id='clipboard';const h=document.createElement('h4');h.textContent='Clipboard';cont.appendChild(h);
+const list=document.createElement('div');list.style.maxHeight='150px';list.style.overflow='auto';
+cont.appendChild(list);
+function refresh(){list.innerHTML='';clipboard.forEach((c,i)=>{const div=document.createElement('div');div.className='clipitem';div.textContent=c;div.addEventListener('click',()=>{navigator.clipboard.writeText(c);});list.appendChild(div);});}
+const clipboard=[];navigator.clipboard.readText().then(t=>{clipboard.push(t);refresh();});
+document.body.appendChild(cont);
+}
+document.addEventListener('keydown',e=>{
+if(e.ctrlKey&&e.key==='k'){openPalette();}
+});
+})();
+</script>
+</body>
+</html>

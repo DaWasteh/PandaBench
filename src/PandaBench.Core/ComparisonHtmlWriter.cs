@@ -198,7 +198,13 @@ public static partial class ComparisonHtmlWriter
             resolvedDefaultGroupBy,
             defaultScope,
             bundleOneShotRuns);
-        var bundleJson = EscapeJsonForScriptTag(SanitizeNoHttpUrls(JsonSerializer.Serialize(bundle, JsonOptions)));
+        var serializedBundle = SanitizeNoHttpUrls(JsonSerializer.Serialize(bundle, JsonOptions));
+        if (bundleOneShotRuns)
+        {
+            serializedBundle = SanitizePublicWorkstationPaths(serializedBundle);
+        }
+
+        var bundleJson = EscapeJsonForScriptTag(serializedBundle);
 
         var faviconTag = string.IsNullOrEmpty(logoBase64)
             ? string.Empty
@@ -5753,11 +5759,6 @@ public static partial class ComparisonHtmlWriter
         };
     }
 
-    private static readonly HashSet<string> ExcludedPublicOneShotExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".exe", ".dll", ".pdb", ".obj", ".lib", ".olean", ".ilean", ".c", ".bat", ".cmd", ".vbs", ".msi"
-    };
-
     private static string? ResolveRunDirectoryForRecord(
         ArchivedRunRecord record,
         string? fullArchiveRoot,
@@ -5805,39 +5806,7 @@ public static partial class ComparisonHtmlWriter
     }
 
     private static void CopyPublicOneShotArtifacts(string sourceOneShotDir, string targetOneShotDir)
-    {
-        var fullSource = Path.GetFullPath(sourceOneShotDir);
-        var fullTarget = Path.GetFullPath(targetOneShotDir);
-        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (string.Equals(
-                Path.TrimEndingDirectorySeparator(fullSource),
-                Path.TrimEndingDirectorySeparator(fullTarget),
-                pathComparison))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
-        {
-            var fileName = Path.GetFileName(file);
-            var ext = Path.GetExtension(file);
-            if (ExcludedPublicOneShotExtensions.Contains(ext)
-                || string.Equals(fileName, "compile_log.txt", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var rel = Path.GetRelativePath(fullSource, file);
-            var dest = Path.Combine(fullTarget, rel);
-            var destDir = Path.GetDirectoryName(dest);
-            if (!string.IsNullOrWhiteSpace(destDir))
-            {
-                Directory.CreateDirectory(destDir);
-            }
-
-            File.Copy(file, dest, overwrite: true);
-        }
-    }
+        => ArchiveStore.CopyPublicRunSubfolder(sourceOneShotDir, targetOneShotDir);
 
     private static List<OneShotCatalogItem> BuildOneShotCatalog()
     {
@@ -6027,6 +5996,9 @@ public static partial class ComparisonHtmlWriter
     private static string SanitizeNoHttpUrls(string input)
         => HttpSchemeRegex().Replace(input, "[url]/");
 
+    private static string SanitizePublicWorkstationPaths(string input)
+        => WorkstationPathRegex().Replace(input, "[local-path]");
+
     private static string EscapeJsonForScriptTag(string json)
         => json
             .Replace("<", "\\u003C", StringComparison.Ordinal)
@@ -6037,6 +6009,9 @@ public static partial class ComparisonHtmlWriter
 
     [GeneratedRegex(@"https?://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HttpSchemeRegex();
+
+    [GeneratedRegex(@"(?:[A-Za-z]:(?:\\+|/)(?:Users|GitHub|Lab)(?:\\+|/)[^""\r\n]*|AppData(?:\\+|/)Local(?:\\+|/)[^""\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WorkstationPathRegex();
 
     private sealed record OneShotCatalogItem
     {

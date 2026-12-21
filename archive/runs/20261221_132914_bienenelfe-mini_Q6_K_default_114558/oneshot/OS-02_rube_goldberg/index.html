@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rube-Goldberg-Simulation</title>
+<style>
+  body {
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: #1f2937;
+  }
+  canvas {
+    border: 2px solid #4b5563;
+    border-radius: 10px;
+    background: #0f172a;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" width="1000" height="620"></canvas>
+<script>
+(function() {
+    'use strict';
+
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const leverPivot = { x: 150, y: 260 };
+    const leverLength = 260;
+    const MAX_LEVER_ANGLE = Math.PI / 4;
+    const GRAVITY = 0.5;
+
+    const ball = { x: 270, y: 80, vy: 0, r: 16 };
+
+    let phase = 'ready';
+    let leverAngle = 0;
+    let rampT = 0;
+    let switchWhite = false;
+    let fanActivated = false;
+    let startTime = 0;
+
+    const cubeSize = 44;
+    let cube = { x: 0, y: 0, vy: 0 };
+    let paperFlyer = { x: 0, y: 0, vy: 0 };
+
+    function getPointAtAngle(angle) {
+        return {
+            x: leverPivot.x + leverLength * Math.cos(angle),
+            y: leverPivot.y + leverLength * Math.sin(angle)
+        };
+    }
+
+    const rampStart = getPointAtAngle(MAX_LEVER_ANGLE);
+    const switchPos = { x: 860, y: 560 };
+    const rampEnd = switchPos;
+
+    function pointOnRamp(t) {
+        return {
+            x: rampStart.x + (rampEnd.x - rampStart.x) * t,
+            y: rampStart.y + (rampEnd.y - rampStart.y) * t
+        };
+    }
+
+    function resetMachine() {
+        phase = 'ready';
+        leverAngle = 0;
+        ball.x = 270;
+        ball.y = 80;
+        ball.vy = 0;
+        cube.x = leverPivot.x + leverLength * Math.cos(leverAngle);
+        cube.y = leverPivot.y + leverLength * Math.sin(leverAngle);
+        cube.vy = 0;
+        rampT = 0;
+        switchWhite = false;
+        fanActivated = false;
+        startTime = performance.now();
+        paperFlyer = { x: switchPos.x, y: switchPos.y, vy: 0 };
+    }
+
+    function update() {
+        if (phase === 'ready') {
+            ball.vy += GRAVITY;
+            ball.y += ball.vy;
+            if (ball.y + ball.r >= leverPivot.y && ball.x >= leverPivot.x && ball.x <= leverPivot.x + leverLength) {
+                phase = 'rolling';
+            }
+        } else if (phase === 'rolling') {
+            leverAngle += 0.06;
+            if (leverAngle >= MAX_LEVER_ANGLE) {
+                leverAngle = MAX_LEVER_ANGLE;
+                phase = 'ramp';
+            }
+            const p = getPointAtAngle(leverAngle);
+            cube.x = p.x;
+            cube.y = p.y;
+        } else if (phase === 'ramp') {
+            rampT += 0.02;
+            if (rampT >= 1) {
+                phase = 'switch';
+                switchWhite = true;
+                fanActivated = true;
+            }
+            const p = pointOnRamp(rampT);
+            cube.x = p.x;
+            cube.y = p.y;
+        } else if (phase === 'switch') {
+            fanActivated = true;
+            phase = 'fan';
+        } else if (phase === 'fan') {
+            paperFlyer.vy = -10;
+            paperFlyer.y += paperFlyer.vy;
+            paperFlyer.x += 0.5;
+            if (paperFlyer.y < -250) {
+                phase = 'done';
+            }
+        } else if (phase === 'done') {
+            if (performance.now() - startTime > 3000) {
+                resetMachine();
+                phase = 'ready';
+            }
+        }
+    }
+
+    function draw() {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '20px sans-serif';
+        ctx.fillText('Status: ' + phase, 20, 30);
+
+        // Hebel
+        ctx.save();
+        ctx.translate(leverPivot.x, leverPivot.y);
+        ctx.rotate(leverAngle);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(leverLength, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Drehpunkt
+        ctx.beginPath();
+        ctx.arc(leverPivot.x, leverPivot.y, 12, 0, 2 * Math.PI);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Ball
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, 2 * Math.PI);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Würfel
+        ctx.save();
+        ctx.translate(cube.x, cube.y);
+        ctx.rotate(leverAngle);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-cubeSize / 2, -cubeSize / 2, cubeSize, cubeSize);
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-cubeSize / 2, -cubeSize / 2, cubeSize, cubeSize);
+        ctx.restore();
+
+        // Rampe
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rampStart.x, rampStart.y);
+        ctx.lineTo(rampEnd.x, rampEnd.y);
+        ctx.stroke();
+
+        // Schalter
+        ctx.beginPath();
+        ctx.arc(switchPos.x, switchPos.y, 30, 0, 2 * Math.PI);
+        ctx.fillStyle = switchWhite ? '#f9fafb' : '#111827';
+        ctx.fill();
+        ctx.strokeStyle = '#f9fafb';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Ventilator
+        if (fanActivated) {
+            ctx.save();
+            ctx.translate(switchPos.x + 70, switchPos.y - 20);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(-20, -15, 40, 30);
+            ctx.rotate(0.6);
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Papierflieger
+        if (phase === 'fan') {
+            ctx.save();
+            ctx.translate(paperFlyer.x, paperFlyer.y);
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.moveTo(0, -25);
+            ctx.lineTo(-20, 15);
+            ctx.lineTo(20, 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#b45309';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    function loop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    resetMachine();
+    requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

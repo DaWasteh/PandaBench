@@ -1,0 +1,26 @@
+[
+  {
+    "checkId": "lean4_clean_compilation",
+    "name": "Lean 4.36 Clean Type-Check \u0026 .olean Build",
+    "weight": 20,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "EscrowLedger.lean:126:6: error: Dependent elimination failed: Failed to solve equation\n  Except.ok a\u0027 =\n    Bool.rec (motive := fun x =\u003E x.Reflects (amt = 0) \u2192 Except TxError Account)\n      (fun x =\u003E\n        if avail \u003C amt then Except.error TxError.insufficientAvailable\n        else Except.ok { available := avail - amt, locked := locked \u002B amt, froz\n...[truncated]"
+  },
+  {
+    "checkId": "formal_theorems_zero_sorry",
+    "name": "All 4 Soundness Theorems Proved (0 sorryAx)",
+    "weight": 40,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "theoremsValid=False, forbiddenToken=False, sorryAx=False"
+  },
+  {
+    "checkId": "hidden_computational_oracle",
+    "name": "12 Hidden Escrow \u0026 Atomicity Oracle Checks",
+    "weight": 40,
+    "scoreBps": 0,
+    "passed": false,
+    "detail": "hiddenChecks=0/12"
+  }
+]

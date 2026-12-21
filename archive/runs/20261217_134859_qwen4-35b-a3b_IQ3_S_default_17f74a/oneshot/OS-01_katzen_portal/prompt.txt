@@ -1,0 +1,27 @@
+Du bist ein extrem talentierter Frontend-Entwickler, UX/UI-Designer und kreativer Copywriter in einer Person. 
+
+Deine Aufgabe ist es, eine vollständige, verspielte und visuell beeindruckende Website als "Single-File" HTML-Datei zu erstellen (HTML, CSS und JavaScript in einer Datei). 
+
+Thema: Die "Quanten-Kätzchen Agentur" (Quantum Kittens Agency) – eine fiktive Adoptionsagentur für Katzen aus anderen Dimensionen.
+
+Bitte beachte folgende Anforderungen genau:
+
+1. DESIGN & STIL (Visuelles Verständnis)
+- Verspieltes, modernes Design. Nutze温暖 (warm) und magische Farbakzente (z.B. Lila, Magenta, Gold auf dunklem Hintergrund).
+- Die Website muss voll responsive sein (Mobile-First).
+- Nutze moderne CSS-Features: Flexbox/Grid, CSS-Variablen, sanfte Transitions und mindestens eine Keyframe-Animation.
+- Verwende KEINE externen Bibliotheken (kein Tailwind, kein Bootstrap, kein Three.js). Schreibe alles von Hand. Du darfst Google Fonts via CDN einbinden.
+- Erstelle kleine, inline SVG-Grafiken als Icons oder Dekoration (z.B. ein glühendes Katzen-Auge oder ein Portal).
+
+2. KREATIVES SCHREIBEN (Text & Copy)
+- Schreibe einen heroischen, leicht humorvollen Headline-Text.
+- Erstelle 3 "Adoptions-Profile" für Katzen. Jede Katze braucht einen kreativen Namen, eine absurde aber liebenswerte Eigenschaft (z.B. "frisst Dunkelmaterie") und einen Preis in "Interdimensionalen Leckerlis".
+- Die Microcopy (Buttons, Tooltips) soll charmant und witzig sein.
+
+3. CODING & INTERAKTIVITÄT (JavaScript & Logik)
+- Die Website muss interaktiv sein. Schreibe sauberes, kommentiertes Vanilla JavaScript.
+- Implementiere einen "Adoptieren"-Button für jede Katze. Beim Klick soll ein unverzichtbares HTML/CSS-Modal (kein alert!) erscheinen, das den Adoptionsvorgang simuliert.
+- Das Modal soll einen Fortschrittsbalken (CSS-basiert) haben, der per JavaScript von 0 auf 100% läuft mit Texten wie "Portal wird geöffnet...", "Realität wird neu gestartet...".
+- Wenn der Balken 100% erreicht, ändert sich der Text im Modal zu einer Erfolgsnachricht.
+
+Gib NUR den vollständigen, lauffähigen HTML-Code (inklusive CSS und JS in einer Datei) zurück, ohne Erklärungen davor oder danach.

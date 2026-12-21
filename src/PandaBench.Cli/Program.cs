@@ -71,6 +71,7 @@ internal static class Program
                 "autotuner" => await RunAutoTunerAsync(parsed, cts.Token).ConfigureAwait(false),
                 "campaign" => await RunCampaignAsync(parsed, cts.Token, manualAbortCts.Token).ConfigureAwait(false),
                 "archive-list" => RunArchiveList(parsed),
+                "archive-sync" => RunArchiveSync(parsed),
                 "stats-compare" => RunStatsCompare(parsed),
                 "compare" => await RunCompareAsync(parsed, cts.Token).ConfigureAwait(false),
                 "augment-pillar" => await RunAugmentPillarAsync(parsed, cts.Token, manualAbortCts.Token).ConfigureAwait(false),
@@ -764,6 +765,40 @@ internal static class Program
         PrintTable(
             ["Rank", "Model", "Quant", "Backend", "KV", "Reasoning", "Harmonic", "Arithm.", "Code", "RULER", "BFCL", "OneShot", "BidiFlip", "Agentic", "Eff.Ctx", "Think/Item", "RecordId"],
             rows);
+        return 0;
+    }
+
+    private static int RunArchiveSync(ParsedCliArgs args)
+    {
+        var dataRoot = args.GetString("data-root");
+        var assetRoot = args.GetString("asset-root");
+        var paths = BenchmarkPathResolver.Resolve(new BenchmarkPathResolutionOptions
+        {
+            ExplicitAssetRoot = assetRoot,
+            ExplicitDataRoot = dataRoot,
+            IncludeRepositoryArchive = true
+        });
+
+        Console.WriteLine($"User Archive Root : {paths.ArchiveRoot}");
+        Console.WriteLine($"Repo Archive Root : {paths.RepositoryArchiveRoot ?? "(none — not a Git checkout)"}");
+
+        if (string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot))
+        {
+            Console.WriteLine("No Git repository archive found for this launch location.");
+            return 0;
+        }
+
+        var warnings = new List<string>();
+        var importedToPool = ArchiveStore.SyncRepositorySeedToUserPool(paths, warnings);
+        var exportedToRepo = ArchiveStore.SyncUserPoolToRepositoryArchive(paths, warnings);
+
+        foreach (var w in warnings)
+        {
+            Console.Error.WriteLine($"Warning: {w}");
+        }
+
+        Console.WriteLine($"Repo -> User Pool : {importedToPool} record(s) imported");
+        Console.WriteLine($"User Pool -> Repo : {exportedToRepo.ExportedRecords} exported, {exportedToRepo.UpdatedRecords} updated, {exportedToRepo.SyncedRunFolders} run artifact folder(s) synced");
         return 0;
     }
 
@@ -1518,6 +1553,12 @@ internal static class Program
             };
         }
 
+        if (string.IsNullOrWhiteSpace(explicitDataRoot) && !string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot))
+        {
+            ArchiveStore.SyncRepositorySeedToUserPool(paths, warnings);
+            ArchiveStore.SyncUserPoolToRepositoryArchive(paths, warnings);
+        }
+
         return !string.IsNullOrWhiteSpace(explicitDataRoot)
             ? ArchiveStore.LoadFromDirectory(paths.ArchiveRoot, warnings)
             : ArchiveStore.LoadAll(paths, warnings);
@@ -1682,6 +1723,9 @@ internal static class Program
                     Console.WriteLine("Usage: pandabench archive-list [--group-by auto|model|reasoning|kv|backend|full] [--scope official|complete|all]");
                     Console.WriteLine("         [--aggregate mean|median|best|latest] [--reasoning <level>] [--data-root <dir>]");
                     return;
+                case "archive-sync":
+                    Console.WriteLine("Usage: pandabench archive-sync [--asset-root <dir>] [--data-root <dir>]");
+                    return;
                 case "stats-compare":
                     Console.WriteLine("Usage: pandabench stats-compare --a <recordIdOrPrefix> --b <recordIdOrPrefix> [--data-root <dir>]");
                     return;
@@ -1707,6 +1751,7 @@ internal static class Program
         Console.WriteLine("  autotuner [--url <url>] [--token <t>]     Discover AutoTuner v5.8.x status, VRAM, models, and runtimes");
         Console.WriteLine("  campaign [opts]                           Orchestrate AutoTuner matrix sweep (Models x Runtimes x KV x Reasoning)");
         Console.WriteLine("  archive-list [opts]                       Display leaderboard from archived runs");
+        Console.WriteLine("  archive-sync [opts]                       Sync completed runs bidirectionally between %LOCALAPPDATA% and repo archive/");
         Console.WriteLine("  stats-compare --a <id> --b <id> [opts]    Lean-4 paired statistical comparison between two runs");
         Console.WriteLine("  compare [opts]                            Generate offline self-contained comparison.html and comparison.csv");
         Console.WriteLine("  augment-pillar [opts]                     Backfill missing/errored pillars (code, ruler, bfcl, oneshot, bidi, agentic) onto archived runs");

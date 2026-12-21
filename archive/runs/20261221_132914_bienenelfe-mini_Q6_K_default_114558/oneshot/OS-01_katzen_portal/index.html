@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quantum Kittens Agency</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Fredoka&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #ffd24d;
+    --magenta: #c76cff;
+    --lila: #8b5cf6;
+    --bg: #17102b;
+    --text: #fff7ff;
+    --card: rgba(255, 255, 255, 0.08);
+    --card-border: rgba(255, 255, 255, 0.15);
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'Fredoka', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    animation: bodyFloat 8s ease-in-out infinite;
+  }
+
+  @keyframes bodyFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(12px); }
+  }
+
+  .magic-glow {
+    position: fixed;
+    width: 300px;
+    height: 300px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--gold), transparent 70%);
+    opacity: 0.4;
+    pointer-events: none;
+    animation: pulse 6s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.3; }
+    50% { transform: scale(1.25); opacity: 0.8; }
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 2rem;
+    background: rgba(30, 15, 60, 0.85);
+    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .logo {
+    animation: spin 8s linear infinite;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .nav a {
+    color: var(--text);
+    text-decoration: none;
+    margin-left: 1.5rem;
+    font-weight: 600;
+  }
+
+  .hero {
+    text-align: center;
+    padding: 4rem 1.5rem 2rem;
+    animation: heroFloat 6s ease-in-out infinite;
+  }
+
+  @keyframes heroFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+
+  .hero-title {
+    font-size: clamp(2rem, 6vw, 4rem);
+    color: var(--gold);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  .hero-text {
+    margin: 1rem auto 1.5rem;
+    color: #d9c8ff;
+  }
+
+  .btn-hero {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--magenta), var(--lila));
+    color: white;
+    border: none;
+    padding: 0.9rem 2rem;
+    border-radius: 999px;
+    font-family: 'Fredoka', sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .btn-hero:hover {
+    transform: scale(1.05);
+    box-shadow: 0 8px 25px rgba(201, 92, 255, 0.6);
+  }
+
+  .cats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 2rem;
+    padding: 2rem 1rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .cat-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 2rem;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  .cat-card:hover {
+    transform: scale(1.05);
+    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+  }
+
+  .cat-card h2 {
+    color: var(--gold);
+    font-size: 1.8rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .property {
+    color: #ffe6f5;
+    font-weight: 500;
+    margin: 0.5rem 0;
+  }
+
+  .price {
+    color: var(--magenta);
+    font-weight: 700;
+  }
+
+  .cat-svg-wrapper {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    margin: 0 auto 1rem;
+    animation: float 4s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+
+  .cat-eye {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .portal {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .adopt-button {
+    display: block;
+    width: 100%;
+    background: linear-gradient(135deg, var(--magenta), var(--lila));
+    color: white;
+    border: none;
+    padding: 0.9rem 1.5rem;
+    border-radius: 999px;
+    font-family: 'Fredoka', sans-serif;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 1rem;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .adopt-button:hover {
+    transform: scale(1.05);
+    box-shadow: 0 8px 25px rgba(201, 92, 255, 0.6);
+  }
+
+  .overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 100;
+  }
+
+  .overlay.open {
+    display: flex;
+  }
+
+  .modal {
+    background: var(--card);
+    border: 2px solid var(--gold);
+    border-radius: 2rem;
+    padding: 2rem;
+    max-width: 550px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
+    animation: modalIn 0.5s ease;
+  }
+
+  @keyframes modalIn {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .modal-header h2 {
+    color: var(--gold);
+    font-size: 1.8rem;
+  }
+
+  .close {
+    background: transparent;
+    border: none;
+    color: var(--gold);
+    font-size: 1.8rem;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+
+  .close:hover {
+    transform: scale(1.2);
+  }
+
+  .progress-section {
+    margin-bottom: 1.5rem;
+  }
+
+  .progress-bar {
+    width: 100%;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--gold), var(--magenta));
+    border-radius: 999px;
+    transition: width 4s linear;
+  }
+
+  .progress-text {
+    color: var(--text);
+    margin-top: 0.75rem;
+  }
+
+  .modal-success {
+    color: #aef9e4;
+  }
+
+  .hidden {
+    display: none;
+  }
+
+  footer {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: #b9b3d9;
+  }
+
+  @media (min-width: 700px) {
+    .cat-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="magic-glow"></div>
+
+  <header class="top-bar">
+    <div class="brand">
+      <svg class="logo" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffd24d"/>
+            <stop offset="100%" stop-color="#c76cff"/>
+          </linearGradient>
+        </defs>
+        <rect x="10" y="10" width="44" height="44" rx="22" fill="url(#goldGradient)"/>
+        <rect x="18" y="18" width="28" height="28" rx="14" fill="none" stroke="#ffffff" stroke-opacity="0.6"/>
+        <circle cx="32" cy="32" r="12" fill="#ffffff" opacity="0.8"/>
+      </svg>
+      <h1>Quantum Kittens Agency</h1>
+    </div>
+    <nav class="nav">
+      <a href="#katzen">Unsere Katzen</a>
+      <a href="#adoption">Adoptionsprozess</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1 class="hero-title">Adoptier eine Katze aus einer anderen Dimension!</h1>
+    <p class="hero-text">Perfekt, um dein Zuhause zu sprengen – und zu verwöhnen.</p>
+    <button class="btn-hero">Finde dein Portal-Kätzchen</button>
+  </section>
+
+  <main>
+    <div class="cats-grid" id="katzen">
+      <!-- Katze 1 -->
+      <article class="cat-card">
+        <div class="cat-svg-wrapper">
+          <svg class="cat-eye" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#ffd24d" stroke-width="4" opacity="0.8"/>
+            <circle cx="60" cy="60" r="38" fill="#fff3e0"/>
+            <circle cx="48" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="48" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="60" cy="60" r="12" fill="none" stroke="#ffd24d" stroke-width="3"/>
+          </svg>
+          <svg class="portal" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <radialGradient id="portalGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffd24d"/>
+                <stop offset="100%" stop-color="#c76cff"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="62" fill="url(#portalGrad)"/>
+            <circle cx="60" cy="60" r="40" fill="none" stroke="#ffffff" stroke-opacity="0.6"/>
+            <circle cx="60" cy="60" r="20" fill="#17102b"/>
+            <rect x="50" y="50" width="20" height="20" rx="10" fill="#17102b" opacity="0.7"/>
+          </svg>
+        </div>
+        <h2>Mimir der Pulsar</h2>
+        <p class="property">frisst Dunkelmaterie</p>
+        <p class="price">3 Interdimensionale Leckerlis</p>
+        <button class="adopt-button" type="button">Adoptieren</button>
+      </article>
+
+      <!-- Katze 2 -->
+      <article class="cat-card">
+        <div class="cat-svg-wrapper">
+          <svg class="cat-eye" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#ffd24d" stroke-width="4" opacity="0.8"/>
+            <circle cx="60" cy="60" r="38" fill="#fff3e0"/>
+            <circle cx="48" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="48" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="60" cy="60" r="12" fill="none" stroke="#ffd24d" stroke-width="3"/>
+          </svg>
+          <svg class="portal" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <radialGradient id="portalGrad2" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffd24d"/>
+                <stop offset="100%" stop-color="#c76cff"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="62" fill="url(#portalGrad2)"/>
+            <circle cx="60" cy="60" r="40" fill="none" stroke="#ffffff" stroke-opacity="0.6"/>
+            <circle cx="60" cy="60" r="20" fill="#17102b"/>
+            <rect x="50" y="50" width="20" height="20" rx="10" fill="#17102b" opacity="0.7"/>
+          </svg>
+        </div>
+        <h2>Zenta Quibble</h2>
+        <p class="property">kocht Sterne</p>
+        <p class="price">5 Interdimensionale Leckerlis</p>
+        <button class="adopt-button" type="button">Adoptieren</button>
+      </article>
+
+      <!-- Katze 3 -->
+      <article class="cat-card">
+        <div class="cat-svg-wrapper">
+          <svg class="cat-eye" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#ffd24d" stroke-width="4" opacity="0.8"/>
+            <circle cx="60" cy="60" r="38" fill="#fff3e0"/>
+            <circle cx="48" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="48" r="16" fill="#1a1a1a"/>
+            <circle cx="48" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="72" cy="72" r="16" fill="#1a1a1a"/>
+            <circle cx="60" cy="60" r="12" fill="none" stroke="#ffd24d" stroke-width="3"/>
+          </svg>
+          <svg class="portal" width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <radialGradient id="portalGrad3" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffd24d"/>
+                <stop offset="100%" stop-color="#c76cff"/>
+              </radialGradient>
+            </defs>
+            <circle cx="60" cy="60" r="62" fill="url(#portalGrad3)"/>
+            <circle cx="60" cy="60" r="40" fill="none" stroke="#ffffff" stroke-opacity="0.6"/>
+            <circle cx="60" cy="60" r="20" fill="#17102b"/>
+            <rect x="50" y="50" width="20" height="20" rx="10" fill="#17102b" opacity="0.7"/>
+          </svg>
+        </div>
+        <h2>Pip der Zeitloop</h2>
+        <p class="property">krümmt Licht in 0,3 Meter langen Zickzack</p>
+        <p class="price">4 Interdimensionale Leckerlis</p>
+        <button class="adopt-button" type="button">Adoptieren</button>
+      </article>
+    </div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2>Adoptionsvorgang</h2>
+        <button class="close" id="closeModal" type="button" aria-label="Schließen">✕</button>
+      </div>
+      <div class="progress-section">
+        <div class="progress-bar">
+          <div class="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">Portal wird geöffnet…</p>
+      </div>
+      <p id="modal-success" class="modal-success hidden">Adoption erfolgreich! Dein Quanten-Kätzchen ist bei dir.</p>
+    </div>
+  </div>
+
+  <footer>
+    <p>Quantum Kittens Agency – die Katzen aus anderen Dimensionen warten auf dich. 🐾</p>
+  </footer>
+
+  <script>
+    // Vanilla JavaScript für Adoptions-Modals
+
+    const adoptButtons = document.querySelectorAll('.adopt-button');
+    const overlay = document.getElementById('overlay');
+
+    function startProgress() {
+      const progressFill = document.getElementById('progress-fill');
+      const progressText = document.getElementById('progress-text');
+      const modalSuccess = document.getElementById('modal-success');
+
+      progressFill.style.width = '0%';
+      progressText.textContent = 'Portal wird geöffnet...';
+
+      const duration = 6000; // 6 Sekunden
+      const startTime = performance.now();
+
+      function frame(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const percent = progress * 100;
+
+        progressFill.style.width = percent + '%';
+
+        if (progress >= 1) {
+          progressFill.style.width = '100%';
+          progressText.textContent = 'Adoption erfolgreich! Dein Quanten-Kätzchen ist bei dir. 🐾';
+          modalSuccess.classList.remove('hidden');
+          return;
+        }
+
+        if (progress < 0.5) {
+          progressText.textContent = 'Portal wird geöffnet...';
+        } else {
+          progressText.textContent = 'Realität wird neu gestartet...';
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    adoptButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        overlay.classList.add('open');
+        startProgress();
+      });
+    });
+
+    document.getElementById('closeModal').addEventListener('click', () => {
+      overlay.classList.remove('open');
+    });
+  </script>
+</body>
+</html>

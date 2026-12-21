@@ -451,11 +451,6 @@ public static class ArchiveStore
         }
 
         var targetDir = Path.Combine(userRunsRoot, runId, subFolder);
-        if (Directory.Exists(targetDir))
-        {
-            return;
-        }
-
         try
         {
             foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
@@ -478,6 +473,440 @@ public static class ArchiveStore
         {
             warnings?.Add($"Could not sync {subFolder} preview artifacts for '{runId}': {ex.Message}");
         }
+    }
+
+    public sealed record RepositoryArchiveSyncResult(
+        int ExportedRecords,
+        int UpdatedRecords,
+        int SyncedRunFolders);
+
+    private static readonly HashSet<string> ExcludedPublicRunExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".pdb", ".obj", ".lib", ".olean", ".ilean", ".c",
+        ".bat", ".cmd", ".vbs", ".msi", ".pyc", ".pyo", ".so", ".dylib",
+        ".a", ".exp", ".ilk"
+    };
+
+    private static readonly HashSet<string> ExcludedPublicRunDirSegments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".lake", "node_modules", "__pycache__", ".git", "bin", "obj", "target"
+    };
+
+    /// <summary>
+    /// Returns a copy of <paramref name="record"/> with local workstation paths stripped so it
+    /// is safe to commit to the Git-tracked <c>archive/</c> directory and publish to GitHub Pages.
+    /// </summary>
+    public static ArchivedRunRecord SanitizeForRepositoryArchive(ArchivedRunRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return record with { RunDirectory = string.Empty };
+    }
+
+    /// <summary>
+    /// Mirrors a completed (or already-tracked) <see cref="ArchivedRunRecord"/> and its public
+    /// One-Shot/Agentic showcase artifacts into the Git-tracked repository archive
+    /// (<c>&lt;AssetRoot&gt;/archive/</c>). Incomplete mid-run checkpoints that are not already
+    /// tracked are skipped so in-progress multi-day runs never pollute <c>git status</c>.
+    /// </summary>
+    public static bool MirrorRecordToRepositoryArchive(
+        ArchivedRunRecord record,
+        BenchmarkPathSet paths,
+        string? explicitRunDirectory = null,
+        List<string>? warnings = null)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(paths);
+
+        if (record.IsHistoricalImport
+            || !paths.EnableRepositoryArchive
+            || string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot)
+            || BenchmarkPathResolver.SamePath(paths.ArchiveRoot, paths.RepositoryArchiveRoot))
+        {
+            return false;
+        }
+
+        try
+        {
+            var repoRoot = paths.RepositoryArchiveRoot;
+            var existingRepo = LoadFromDirectory(repoRoot, warnings);
+            var alreadyInRepo = existingRepo.Any(r =>
+                string.Equals(r.RecordId, record.RecordId, StringComparison.OrdinalIgnoreCase));
+
+            if (!record.IsComplete && !alreadyInRepo)
+            {
+                return false;
+            }
+
+            SaveOrReplace(SanitizeForRepositoryArchive(record), repoRoot);
+            MirrorPublicRunArtifactsToRepository(record, paths, repoRoot, explicitRunDirectory, warnings);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            warnings?.Add($"Could not mirror record '{record.RecordId}' to repository archive: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Non-destructively exports completed runs and public showcase/workbench artifacts from the
+    /// shared per-user pool (<c>%LOCALAPPDATA%/PandaBench</c>) into the Git-tracked repository
+    /// archive (<c>&lt;AssetRoot&gt;/archive/</c>) so completed runs appear directly in VS Code /
+    /// <c>git status</c> for commit &amp; push.
+    /// </summary>
+    public static RepositoryArchiveSyncResult SyncUserPoolToRepositoryArchive(
+        BenchmarkPathSet paths,
+        List<string>? warnings = null)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+
+        if (!paths.EnableRepositoryArchive
+            || string.IsNullOrWhiteSpace(paths.RepositoryArchiveRoot)
+            || BenchmarkPathResolver.SamePath(paths.ArchiveRoot, paths.RepositoryArchiveRoot))
+        {
+            return new RepositoryArchiveSyncResult(0, 0, 0);
+        }
+
+        var repoRoot = paths.RepositoryArchiveRoot;
+        var userRecords = LoadFromDirectory(paths.ArchiveRoot, warnings);
+        if (userRecords.Count == 0)
+        {
+            return new RepositoryArchiveSyncResult(0, 0, 0);
+        }
+
+        var repoById = LoadFromDirectory(repoRoot, warnings)
+            .ToDictionary(r => r.RecordId, StringComparer.OrdinalIgnoreCase);
+
+        var exported = 0;
+        var updated = 0;
+        var syncedRunFolders = 0;
+
+        foreach (var userRec in userRecords)
+        {
+            if (userRec.IsHistoricalImport || !userRec.IsComplete)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (!repoById.TryGetValue(userRec.RecordId, out var existingRepoRec))
+                {
+                    SaveOrReplace(SanitizeForRepositoryArchive(userRec), repoRoot);
+                    exported++;
+                }
+                else if (NeedsRepositoryRecordUpdate(existingRepoRec, userRec))
+                {
+                    SaveOrReplace(SanitizeForRepositoryArchive(userRec), repoRoot);
+                    updated++;
+                }
+
+                if (MirrorPublicRunArtifactsToRepository(userRec, paths, repoRoot, explicitRunDirectory: null, warnings) > 0)
+                {
+                    syncedRunFolders++;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                warnings?.Add($"Could not sync record '{userRec.RecordId}' to repository archive: {ex.Message}");
+            }
+        }
+
+        return new RepositoryArchiveSyncResult(exported, updated, syncedRunFolders);
+    }
+
+    internal static int CopyPublicRunSubfolder(string sourceSubDir, string targetSubDir)
+    {
+        if (string.IsNullOrWhiteSpace(sourceSubDir) || string.IsNullOrWhiteSpace(targetSubDir) || !Directory.Exists(sourceSubDir))
+        {
+            return 0;
+        }
+
+        var fullSource = Path.GetFullPath(sourceSubDir);
+        var fullTarget = Path.GetFullPath(targetSubDir);
+        if (BenchmarkPathResolver.SamePath(fullSource, fullTarget))
+        {
+            return 0;
+        }
+
+        var copiedCount = 0;
+        foreach (var file in Directory.EnumerateFiles(fullSource, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(fullSource, file);
+            if (IsExcludedPublicRunEntry(rel, file))
+            {
+                continue;
+            }
+
+            var dest = Path.Combine(fullTarget, rel);
+            if (File.Exists(dest) && FileBytesEqual(file, dest))
+            {
+                continue;
+            }
+
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrWhiteSpace(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+            }
+
+            var tmpPath = dest + $".tmp-{Guid.NewGuid():N}";
+            try
+            {
+                File.Copy(file, tmpPath, overwrite: true);
+                MoveFileWithRetry(tmpPath, dest);
+                copiedCount++;
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        File.Delete(tmpPath);
+                    }
+                }
+                catch
+                {
+                    // Best-effort cleanup only.
+                }
+            }
+        }
+
+        return copiedCount;
+    }
+
+    private static int MirrorPublicRunArtifactsToRepository(
+        ArchivedRunRecord record,
+        BenchmarkPathSet paths,
+        string repoRoot,
+        string? explicitRunDirectory,
+        List<string>? warnings)
+    {
+        if (string.IsNullOrWhiteSpace(record.RunId))
+        {
+            return 0;
+        }
+
+        var sourceRunDir = ResolveMirrorSourceRunDirectory(record, paths, explicitRunDirectory);
+        if (string.IsNullOrWhiteSpace(sourceRunDir) || !Directory.Exists(sourceRunDir))
+        {
+            return 0;
+        }
+
+        var safeRunFolder = TextUtil.SafeFileNamePart(record.RunId);
+        var copiedFiles = 0;
+
+        foreach (var subFolder in new[] { "oneshot", "agentic" })
+        {
+            var srcSub = Path.Combine(sourceRunDir, subFolder);
+            if (!Directory.Exists(srcSub))
+            {
+                continue;
+            }
+
+            var dstSub = Path.Combine(repoRoot, "runs", safeRunFolder, subFolder);
+            try
+            {
+                copiedFiles += CopyPublicRunSubfolder(srcSub, dstSub);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                warnings?.Add($"Could not mirror {subFolder} artifacts for '{record.RunId}': {ex.Message}");
+            }
+        }
+
+        return copiedFiles;
+    }
+
+    private static string? ResolveMirrorSourceRunDirectory(
+        ArchivedRunRecord record,
+        BenchmarkPathSet paths,
+        string? explicitRunDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitRunDirectory) && Directory.Exists(explicitRunDirectory))
+        {
+            return Path.GetFullPath(explicitRunDirectory);
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.RunId))
+        {
+            var userRun = Path.Combine(paths.RunsRoot, record.RunId);
+            if (Directory.Exists(userRun))
+            {
+                return Path.GetFullPath(userRun);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(record.RunDirectory) && Directory.Exists(record.RunDirectory))
+        {
+            return Path.GetFullPath(record.RunDirectory);
+        }
+
+        return null;
+    }
+
+    private static bool IsExcludedPublicRunEntry(string relativePath, string fullPath)
+    {
+        var fileName = Path.GetFileName(fullPath);
+        if (fileName.Contains(".tmp-", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "compile_log.txt", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(fileName);
+        if (ExcludedPublicRunExtensions.Contains(ext))
+        {
+            return true;
+        }
+
+        var relDir = Path.GetDirectoryName(relativePath);
+        if (!string.IsNullOrWhiteSpace(relDir) && relDir != ".")
+        {
+            var segments = relDir.Split(
+                [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (var seg in segments)
+            {
+                if (ExcludedPublicRunDirSegments.Contains(seg))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool FileBytesEqual(string leftPath, string rightPath)
+    {
+        try
+        {
+            var leftInfo = new FileInfo(leftPath);
+            var rightInfo = new FileInfo(rightPath);
+            if (!leftInfo.Exists || !rightInfo.Exists || leftInfo.Length != rightInfo.Length)
+            {
+                return false;
+            }
+
+            using var left = new FileStream(leftPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var right = new FileStream(rightPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var bufLeft = new byte[16 * 1024];
+            var bufRight = new byte[16 * 1024];
+            while (true)
+            {
+                var readLeft = left.Read(bufLeft, 0, bufLeft.Length);
+                var readRight = right.Read(bufRight, 0, bufRight.Length);
+                if (readLeft != readRight)
+                {
+                    return false;
+                }
+
+                if (readLeft == 0)
+                {
+                    return true;
+                }
+
+                if (!bufLeft.AsSpan(0, readLeft).SequenceEqual(bufRight.AsSpan(0, readRight)))
+                {
+                    return false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool NeedsRepositoryRecordUpdate(ArchivedRunRecord repoRec, ArchivedRunRecord userRec)
+    {
+        if (repoRec.IsComplete != userRec.IsComplete
+            || repoRec.IsOfficialComparable != userRec.IsOfficialComparable
+            || !string.Equals(repoRec.SuiteManifestSha256, userRec.SuiteManifestSha256, StringComparison.OrdinalIgnoreCase)
+            || repoRec.CompositeHarmonicBps != userRec.CompositeHarmonicBps
+            || repoRec.CompositeArithmeticBps != userRec.CompositeArithmeticBps
+            || repoRec.CompositeWilsonLowerBps != userRec.CompositeWilsonLowerBps
+            || repoRec.CompositeWilsonUpperBps != userRec.CompositeWilsonUpperBps
+            || repoRec.TotalRequeryCount != userRec.TotalRequeryCount
+            || repoRec.RequeriedTaskCount != userRec.RequeriedTaskCount
+            || repoRec.Items.Count != userRec.Items.Count)
+        {
+            return true;
+        }
+
+        if (repoRec.PillarScores.Count != userRec.PillarScores.Count)
+        {
+            return true;
+        }
+
+        foreach (var (pillarId, userSnap) in userRec.PillarScores)
+        {
+            if (!repoRec.PillarScores.TryGetValue(pillarId, out var repoSnap)
+                || repoSnap.ScoreBps != userSnap.ScoreBps
+                || repoSnap.ExecutedItems != userSnap.ExecutedItems
+                || repoSnap.PassedItems != userSnap.PassedItems
+                || repoSnap.SkippedItems != userSnap.SkippedItems
+                || repoSnap.TotalItems != userSnap.TotalItems)
+            {
+                return true;
+            }
+        }
+
+        if ((repoRec.OneShotDiagnostics?.PillarScoreBps ?? 0L) != (userRec.OneShotDiagnostics?.PillarScoreBps ?? 0L)
+            || (repoRec.OneShotDiagnostics?.HumanPreferredPillarScoreBps ?? 0L) != (userRec.OneShotDiagnostics?.HumanPreferredPillarScoreBps ?? 0L)
+            || (repoRec.OneShotDiagnostics?.HybridPillarScoreBps ?? 0L) != (userRec.OneShotDiagnostics?.HybridPillarScoreBps ?? 0L)
+            || (repoRec.OneShotDiagnostics?.ManualReviewedCount ?? 0) != (userRec.OneShotDiagnostics?.ManualReviewedCount ?? 0)
+            || !ManualReviewsEqual(repoRec.OneShotDiagnostics?.ManualReviews, userRec.OneShotDiagnostics?.ManualReviews))
+        {
+            return true;
+        }
+
+        if ((repoRec.AgenticDiagnostics?.PillarScoreBps ?? 0L) != (userRec.AgenticDiagnostics?.PillarScoreBps ?? 0L)
+            || (repoRec.AgenticDiagnostics?.HumanPreferredPillarScoreBps ?? 0L) != (userRec.AgenticDiagnostics?.HumanPreferredPillarScoreBps ?? 0L)
+            || (repoRec.AgenticDiagnostics?.HybridPillarScoreBps ?? 0L) != (userRec.AgenticDiagnostics?.HybridPillarScoreBps ?? 0L)
+            || (repoRec.AgenticDiagnostics?.ManualReviewedCount ?? 0) != (userRec.AgenticDiagnostics?.ManualReviewedCount ?? 0)
+            || !ManualReviewsEqual(repoRec.AgenticDiagnostics?.ManualReviews, userRec.AgenticDiagnostics?.ManualReviews))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool ManualReviewsEqual(
+        IReadOnlyDictionary<string, OneShotManualReview>? left,
+        IReadOnlyDictionary<string, OneShotManualReview>? right)
+    {
+        var leftCount = left?.Count ?? 0;
+        var rightCount = right?.Count ?? 0;
+        if (leftCount != rightCount)
+        {
+            return false;
+        }
+
+        if (leftCount == 0)
+        {
+            return true;
+        }
+
+        foreach (var (key, leftVal) in left!)
+        {
+            if (!right!.TryGetValue(key, out var rightVal)
+                || leftVal.OverallScoreBps != rightVal.OverallScoreBps
+                || leftVal.VisualDesignScore10 != rightVal.VisualDesignScore10
+                || leftVal.FunctionalityScore10 != rightVal.FunctionalityScore10
+                || leftVal.CreativityScore10 != rightVal.CreativityScore10
+                || leftVal.PromptFidelityScore10 != rightVal.PromptFidelityScore10
+                || !string.Equals(leftVal.Notes ?? string.Empty, rightVal.Notes ?? string.Empty, StringComparison.Ordinal)
+                || leftVal.ReviewedAt != rightVal.ReviewedAt)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static IReadOnlyList<ArchivedRunRecord> LoadFromDirectory(string archiveRoot, List<string>? warnings = null)
@@ -588,7 +1017,7 @@ public static class ArchiveStore
         try
         {
             File.WriteAllText(tmpPath, content, Utf8NoBom);
-            File.Move(tmpPath, fullDest, overwrite: true);
+            MoveFileWithRetry(tmpPath, fullDest);
         }
         finally
         {
@@ -602,6 +1031,25 @@ public static class ArchiveStore
             catch
             {
                 // Best-effort cleanup only.
+            }
+        }
+    }
+
+    private static void MoveFileWithRetry(string sourceTempPath, string fullDestPath)
+    {
+        const int maxAttempts = 12;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                File.Move(sourceTempPath, fullDestPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts
+                                       && (ex is IOException or UnauthorizedAccessException)
+                                       && File.Exists(sourceTempPath))
+            {
+                Thread.Sleep(Math.Min(100, 15 * attempt));
             }
         }
     }

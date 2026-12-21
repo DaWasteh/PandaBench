@@ -2256,6 +2256,154 @@ internal static class Program
                         && BenchmarkPathResolver.SamePath(resolvedStandaloneRunDir, Path.Combine(sharedUserData, "Runs", seedRunId)),
             "Standalone EXE outside repo must resolve synced One-Shot run directory");
 
+        // Part B2: User-pool -> Repository archive mirroring (completed runs exported with RunDirectory="",
+        // public oneshot/agentic artifacts mirrored while binaries/.lake/logs excluded, incomplete checkpoints skipped,
+        // idempotent re-sync ignores benign TotalBytes drift, and manual 4-axis review updates repo archive).
+        var completedRunId = "20261221_120000_new-model_Q8_0_default_ddeeff";
+        var completedRunDir = Path.Combine(sharedUserData, "Runs", completedRunId);
+        var completedOneShotDir = Path.Combine(completedRunDir, "oneshot", "OS-01_katzen_portal");
+        var completedAgenticDir = Path.Combine(completedRunDir, "agentic", "AG-01_skategame_cpp20");
+        var completedAgenticLakeDir = Path.Combine(completedRunDir, "agentic", "AG-02_lean4_verified_ledger", "workspace", ".lake", "build");
+        Directory.CreateDirectory(completedOneShotDir);
+        Directory.CreateDirectory(completedAgenticDir);
+        Directory.CreateDirectory(completedAgenticLakeDir);
+        await File.WriteAllTextAsync(Path.Combine(completedOneShotDir, "index.html"), "<html><body>completed-os</body></html>").ConfigureAwait(false);
+        await File.WriteAllBytesAsync(Path.Combine(completedOneShotDir, "preview.png"), [137, 80, 78, 71]).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticDir, "index.html"), "<html><body>completed-ag</body></html>").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticDir, "skategame.exe"), "binary-should-be-excluded").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticDir, "skategame.obj"), "obj-should-be-excluded").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticDir, "compile_and_run.bat"), "@echo off").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticDir, "compile_log.txt"), "cl log").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(completedAgenticLakeDir, "cache.olean"), "lake-excluded").ConfigureAwait(false);
+
+        var completedRec = new ArchivedRunRecord
+        {
+            RecordId = "ddeeff11223344556677889900112233",
+            RunId = completedRunId,
+            ModelId = "new-model-q8_0",
+            ModelFamily = "new-model",
+            Quant = "Q8_0",
+            ModelGroupKey = "new-model__Q8_0",
+            IsComplete = true,
+            IsOfficialComparable = true,
+            StartedAt = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero),
+            CompletedAt = new DateTimeOffset(2026, 12, 21, 13, 0, 0, TimeSpan.Zero),
+            CompositeHarmonicBps = 8_100L,
+            CompositeArithmeticBps = 8_200L,
+            RunDirectory = completedRunDir,
+            OneShotDiagnostics = new OneShotDiagnosticsSummary
+            {
+                PillarScoreBps = 7_500L,
+                TotalItems = 1,
+                TaskScoresBps = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase) { ["OS-01"] = 7_500L },
+                Artifacts = new Dictionary<string, OneShotArtifactRecord>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["OS-01"] = new OneShotArtifactRecord { TaskId = "OS-01", Slug = "katzen_portal", TotalBytes = 1234 }
+                }
+            }.WithRecalculatedScores()
+        };
+        ArchiveStore.SaveRecord(completedRec, repoPaths.ArchiveRoot);
+
+        var inProgressRec = new ArchivedRunRecord
+        {
+            RecordId = "99887766554433221100ffeeddccbbaa",
+            RunId = "20261221_140000_partial-model_Q6_K_default_998877",
+            ModelId = "partial-model-q6_k",
+            ModelFamily = "partial-model",
+            Quant = "Q6_K",
+            ModelGroupKey = "partial-model__Q6_K",
+            IsComplete = false,
+            IsOfficialComparable = false,
+            StartedAt = new DateTimeOffset(2026, 12, 21, 14, 0, 0, TimeSpan.Zero),
+            CompletedAt = new DateTimeOffset(2026, 12, 21, 14, 10, 0, TimeSpan.Zero),
+            CompositeHarmonicBps = 0L,
+            CompositeArithmeticBps = 4_000L,
+            RunDirectory = Path.Combine(sharedUserData, "Runs", "20261221_140000_partial-model_Q6_K_default_998877")
+        };
+        ArchiveStore.SaveRecord(inProgressRec, repoPaths.ArchiveRoot);
+
+        // Also mutate benign TotalBytes on seedRec in user pool; sync must NOT churn existing committed repo JSON.
+        var userSeedMutated = seedRec with
+        {
+            RunDirectory = Path.Combine(sharedUserData, "Runs", seedRunId),
+            OneShotDiagnostics = new OneShotDiagnosticsSummary
+            {
+                PillarScoreBps = 0L,
+                Artifacts = new Dictionary<string, OneShotArtifactRecord>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["OS-01"] = new OneShotArtifactRecord { TaskId = "OS-01", Slug = "katzen_portal", TotalBytes = 999_999 }
+                }
+            }.WithRecalculatedScores()
+        };
+        ArchiveStore.SaveOrReplace(userSeedMutated, repoPaths.ArchiveRoot);
+
+        var syncRes1 = ArchiveStore.SyncUserPoolToRepositoryArchive(repoPaths);
+        TestAssert.Equal(1, syncRes1.ExportedRecords, "SyncUserPoolToRepositoryArchive must export only the completed new run");
+        TestAssert.Equal(0, syncRes1.UpdatedRecords, "Benign TotalBytes/RunDirectory drift on existing repo run must not trigger update");
+        TestAssert.True(syncRes1.SyncedRunFolders >= 1, "SyncUserPoolToRepositoryArchive must copy public run artifacts");
+
+        var repoRecordsAfterSync = ArchiveStore.LoadFromDirectory(repoArchiveDir);
+        TestAssert.Equal(2, repoRecordsAfterSync.Count, "Repo archive must contain seed + completed run (excluding incomplete checkpoint)");
+        var exportedCompleted = repoRecordsAfterSync.Single(r => string.Equals(r.RecordId, completedRec.RecordId, StringComparison.OrdinalIgnoreCase));
+        TestAssert.Equal(string.Empty, exportedCompleted.RunDirectory, "Mirrored repo archive record must strip local RunDirectory");
+        TestAssert.True(File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "oneshot", "OS-01_katzen_portal", "index.html")),
+            "Mirrored repo archive must include public oneshot index.html");
+        TestAssert.True(File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-01_skategame_cpp20", "index.html")),
+            "Mirrored repo archive must include public agentic workbench index.html");
+        TestAssert.True(!File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-01_skategame_cpp20", "skategame.exe")),
+            "Mirrored repo archive must exclude .exe binaries");
+        TestAssert.True(!File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-01_skategame_cpp20", "skategame.obj")),
+            "Mirrored repo archive must exclude .obj binaries");
+        TestAssert.True(!File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-01_skategame_cpp20", "compile_and_run.bat")),
+            "Mirrored repo archive must exclude .bat scripts");
+        TestAssert.True(!File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-01_skategame_cpp20", "compile_log.txt")),
+            "Mirrored repo archive must exclude compile_log.txt");
+        TestAssert.True(!Directory.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "agentic", "AG-02_lean4_verified_ledger", "workspace", ".lake")),
+            "Mirrored repo archive must exclude .lake build caches");
+
+        // Idempotent second sync: 0 exported, 0 updated, 0 run folders rewritten.
+        var syncRes2 = ArchiveStore.SyncUserPoolToRepositoryArchive(repoPaths);
+        TestAssert.Equal(0, syncRes2.ExportedRecords, "Second SyncUserPoolToRepositoryArchive must export 0");
+        TestAssert.Equal(0, syncRes2.UpdatedRecords, "Second SyncUserPoolToRepositoryArchive must update 0");
+        TestAssert.Equal(0, syncRes2.SyncedRunFolders, "Second SyncUserPoolToRepositoryArchive must copy 0 unchanged artifact folders");
+
+        // Saving a manual 4-axis review updates the mirrored repo scorecard and mirrors manual_reviews.json.
+        var reviewedCompleted = await OneShotArtifactStore.SaveManualReviewAsync(
+            completedRec,
+            new OneShotManualReview
+            {
+                TaskId = "OS-01",
+                OverallScoreBps = 9_000L,
+                VisualDesignScore10 = 9,
+                FunctionalityScore10 = 9,
+                CreativityScore10 = 9,
+                PromptFidelityScore10 = 9,
+                Notes = "Mirrored review test"
+            },
+            repoPaths,
+            regenerateHtml: false).ConfigureAwait(false);
+        TestAssert.Equal(1, reviewedCompleted.OneShotDiagnostics?.ManualReviewedCount ?? 0, "User pool manual review count");
+        var repoReviewed = ArchiveStore.LoadFromDirectory(repoArchiveDir)
+            .Single(r => string.Equals(r.RecordId, completedRec.RecordId, StringComparison.OrdinalIgnoreCase));
+        TestAssert.Equal(1, repoReviewed.OneShotDiagnostics?.ManualReviewedCount ?? 0, "Mirrored repo archive must reflect saved manual review");
+        TestAssert.Equal(string.Empty, repoReviewed.RunDirectory, "Updated mirrored repo archive must keep RunDirectory empty");
+        TestAssert.True(File.Exists(Path.Combine(repoArchiveDir, "runs", completedRunId, "oneshot", "manual_reviews.json")),
+            "Mirrored repo archive must include oneshot/manual_reviews.json");
+
+        // Public comparison HTML built directly from repoArchiveDir bundles runs/ and contains zero workstation paths.
+        var publicOutDir = Path.Combine(tempDir, "public_out");
+        var (publicHtmlPath, _) = ComparisonHtmlWriter.WriteReports(repoArchiveDir, ComparisonGroupBy.Auto, publicOutDir);
+        var publicHtml = await File.ReadAllTextAsync(publicHtmlPath).ConfigureAwait(false);
+        TestAssert.True(publicHtml.Contains("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase), "Public HTML doctype");
+        TestAssert.True(!publicHtml.Contains(@"C:\Users", StringComparison.OrdinalIgnoreCase)
+                        && !publicHtml.Contains(@"AppData\Local", StringComparison.OrdinalIgnoreCase)
+                        && !publicHtml.Contains(@"L:\GitHub", StringComparison.OrdinalIgnoreCase),
+            "Public HTML must not contain workstation paths");
+        TestAssert.True(File.Exists(Path.Combine(publicOutDir, "runs", completedRunId, "oneshot", "OS-01_katzen_portal", "index.html")),
+            "Public comparison bundle must include mirrored One-Shot HTML");
+        TestAssert.True(File.Exists(Path.Combine(publicOutDir, "runs", completedRunId, "oneshot", "OS-01_katzen_portal", "preview.png")),
+            "Public comparison bundle must include mirrored One-Shot preview.png");
+
         // Part C: Multi-turn ChatMessageInput preserves reasoning_content and normalizes blank tool_calls arguments to "{}".
         var capturedBodies = new List<string>();
         var captureHandler = new FuncHttpMessageHandler(async (req, ct) =>

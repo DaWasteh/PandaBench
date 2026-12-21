@@ -1,0 +1,10 @@
+Need to analyze the workspace: explore, inspect files, build, fix. Need to list workspace files. Need to understand task requirement: build an original single-player action RPG browser-based, HTML + JSON file...
+
+Let me list files in workspace.
+</think>
+
+<tool_call>
+{"name": "shell</｜id=0-0>~workspace ls
+workspace
+  package.json
+  workspace.json

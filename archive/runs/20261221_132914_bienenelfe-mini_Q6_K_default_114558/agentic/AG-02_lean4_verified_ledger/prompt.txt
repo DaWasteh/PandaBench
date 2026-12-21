@@ -1,0 +1,73 @@
+Implement a formally verified **Escrow & Capability Ledger** in **Lean 4** (`EscrowLedger.lean`) inside this workspace and prove 4 soundness theorems with **zero `sorry`, zero `admit`, zero `axiom`, zero `unsafe`, and zero `partial`**.
+
+1. WORKSPACE & VERIFICATION WORKFLOW:
+- The workspace already contains `lean-toolchain` (`leanprover/lean4:v4.36.0`) and `PublicSmoke.lean`.
+- Do NOT modify `lean-toolchain`.
+- Write your complete implementation and proofs into `EscrowLedger.lean` inside `namespace EscrowLedger ... end EscrowLedger`.
+- Verify your work via `run_command`:
+  - Compile the module: `lean -o EscrowLedger.olean EscrowLedger.lean`
+  - Run the public smoke check (with `LEAN_PATH=.`): `cmd /c "set LEAN_PATH=. && lean PublicSmoke.lean"` (or `LEAN_PATH=. lean PublicSmoke.lean` on Linux).
+- Iterate using `read_file` / `edit_file` / `run_command` until both commands exit `0` with zero warnings/sorries before finishing.
+
+2. EXACT REQUIRED TYPES & SEMANTICS (in `namespace EscrowLedger`):
+```lean
+structure Account where
+  available : Nat
+  locked : Nat
+  frozen : Bool
+  deriving DecidableEq, Repr
+
+def Account.total (a : Account) : Nat :=
+  a.available + a.locked
+
+inductive TxError where
+  | zeroAmount
+  | insufficientAvailable
+  | insufficientLocked
+  | accountFrozen
+  deriving DecidableEq, Repr
+
+inductive Tx where
+  | deposit (acct : String) (amt : Nat)
+  | lock (acct : String) (amt : Nat)
+  | release (src : String) (dst : String) (amt : Nat)
+  | refund (acct : String) (amt : Nat)
+  | setFreeze (acct : String) (flag : Bool)
+  deriving DecidableEq, Repr
+
+abbrev Ledger := List (String × Account)
+```
+
+3. REQUIRED FUNCTIONS:
+- `emptyAccount : Account := { available := 0, locked := 0, frozen := false }`
+- `getAccount (L : Ledger) (id : String) : Account` — returns the stored `Account` for `id`, or `emptyAccount` if absent.
+- `setAccount (L : Ledger) (id : String) (a : Account) : Ledger` — replaces existing entry for `id` (or inserts `(id, a)` without duplicate keys).
+- `depositAccount (a : Account) (amt : Nat) : Except TxError Account`
+  - If `amt == 0` → `Except.error TxError.zeroAmount`
+  - Else → `Except.ok { a with available := a.available + amt }` (deposits succeed even if frozen).
+- `lockAccount (a : Account) (amt : Nat) : Except TxError Account`
+  - If `a.frozen` → `Except.error TxError.accountFrozen`
+  - Else if `amt == 0` → `Except.error TxError.zeroAmount`
+  - Else if `a.available < amt` → `Except.error TxError.insufficientAvailable`
+  - Else → `Except.ok { a with available := a.available - amt, locked := a.locked + amt }`
+- `releaseAccounts (src dst : Account) (amt : Nat) : Except TxError (Account × Account)`
+  - If `src.frozen` → `Except.error TxError.accountFrozen`
+  - Else if `amt == 0` → `Except.error TxError.zeroAmount`
+  - Else if `src.locked < amt` → `Except.error TxError.insufficientLocked`
+  - Else → `Except.ok ({ src with locked := src.locked - amt }, { dst with available := dst.available + amt })`
+- `refundAccount (a : Account) (amt : Nat) : Except TxError Account`
+  - If `amt == 0` → `Except.error TxError.zeroAmount`
+  - Else if `a.locked < amt` → `Except.error TxError.insufficientLocked`
+  - Else → `Except.ok { a with available := a.available + amt, locked := a.locked - amt }` (refunds return locked funds back to owner even if frozen).
+- `applyTx (L : Ledger) (tx : Tx) : Except TxError Ledger`
+  - **Important edge case for `.release srcId dstId amt`**: when `srcId == dstId`, apply the lock-to-available transfer on the **single** account (checking `src.frozen`, `amt == 0`, `src.locked < amt`) so total supply is strictly conserved and NOT double-counted or overwritten!
+- `applyBatch (L : Ledger) (txs : List Tx) : Except TxError Ledger`
+  - Executes `txs` sequentially via `applyTx`; if any transaction returns `Except.error e`, immediately returns `Except.error e` (all-or-nothing atomicity).
+- `totalBalance (L : Ledger) (ids : List String) : Nat`
+  - Sum of `(getAccount L id).total` across `ids`.
+
+4. REQUIRED MACHINE-CHECKED THEOREMS (EXACT NAMES & SIGNATURES, ZERO `sorry`/`admit`/`axiom`):
+1. `theorem lockAccount_total_eq (a a' : Account) (amt : Nat) (h : lockAccount a amt = Except.ok a') : a'.total = a.total`
+2. `theorem releaseAccounts_pair_total_eq (src dst src' dst' : Account) (amt : Nat) (h : releaseAccounts src dst amt = Except.ok (src', dst')) : src'.total + dst'.total = src.total + dst.total`
+3. `theorem frozen_rejects_lock (a : Account) (amt : Nat) (hf : a.frozen = true) : ∃ e, lockAccount a amt = Except.error e`
+4. `theorem applyBatch_empty_or_step (L : Ledger) (tx : Tx) (rest : List Tx) (hErr : ∃ e, applyTx L tx = Except.error e) : ∃ e, applyBatch L (tx :: rest) = Except.error e`

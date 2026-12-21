@@ -1,0 +1,46 @@
+You are the **Coordinator Agent** for a **4-Worker Parallel Swarm** task in **F# 10** (`MiniFlux` statically-checked functional & imperative language compiler + gas-bounded VM).
+
+1. SWARM ORCHESTRATION PROTOCOL (CRITICAL):
+- Inspect the workspace first (`list_dir`, `read_file` on `CoreTypes.fs` and `PublicSuite.fsx`).
+- **Step 1 (Design Contract)**: Keep the exact public `Value` and `MiniFluxError` types in `CoreTypes.fs`, and add your shared `Token`, `Expr`/`Stmt`, and `Chunk`/`Instr` (or IR) algebraic data types directly in `CoreTypes.fs` so all 4 subsystems compile against one single clean contract.
+- **Step 2 (Parallel 4-Worker Delegation via `spawn_subagents`)**: Call `spawn_subagents` with **4 parallel workers** simultaneously (running concurrently on up to `np=4` slots):
+  1. `worker-lexer` (`allowed_paths: ["Lexer.fs"]`) -> implements `MiniFlux.Lexer`
+  2. `worker-parser` (`allowed_paths: ["Parser.fs"]`) -> implements `MiniFlux.Parser`
+  3. `worker-checker` (`allowed_paths: ["Checker.fs"]`) -> implements `MiniFlux.Checker`
+  4. `worker-vm` (`allowed_paths: ["Vm.fs"]`) -> implements `MiniFlux.Vm`
+  Give each worker the exact module name, exact types from `CoreTypes.fs`, and exact function signatures it must expose!
+- **Step 3 (Integrate & Verify)**: Wire `Pipeline.fs` (`MiniFlux.Pipeline.eval : int -> string -> Result<Value, MiniFluxError>`), run `dotnet fsi --quiet PublicSuite.fsx` via `run_command`, fix any cross-module F# type or logic mismatches, and verify clean pass before finishing.
+
+2. EXACT PUBLIC CONTRACT (DO NOT BREAK):
+- `CoreTypes.fs` (`module MiniFlux.CoreTypes`):
+  - `type Value = VInt of int64 | VBool of bool | VStr of string | VUnit`
+  - `type MiniFluxError = LexError of string | ParseError of string | TypeError of string | RuntimeError of string | OutOfGas`
+- `Pipeline.fs` (`module MiniFlux.Pipeline`):
+  - `val eval : maxSteps:int -> source:string -> Result<Value, MiniFluxError>`
+- Strict F# load order used by both `PublicSuite.fsx` and the hidden oracle:
+  `#load "CoreTypes.fs" "Lexer.fs" "Parser.fs" "Checker.fs" "Vm.fs" "Pipeline.fs"`
+
+3. MINIFLUX LANGUAGE SPECIFICATION:
+- **Comments & Whitespace**: `// ...` single-line comments, spaces/tabs/newlines.
+- **Literals**: 64-bit signed integers (`0`, `42`, `1000`), booleans (`true`, `false`), double-quoted strings (`"hello"` with `"` and `\` escapes).
+- **Operators & Precedence** (lowest to highest):
+  - `||` (short-circuit boolean OR)
+  - `&&` (short-circuit boolean AND)
+  - `==`, `!=`, `<`, `<=`, `>`, `>=` (comparisons returning `bool`; `==`/`!=` work on same-type `int`/`bool`/`string`; `<`/`<=`/`>`/`>=` on `int`)
+  - `+`, `-` (`+` adds `int`+`int` OR concatenates `string`+`string`; `-` subtracts `int`-`int`)
+  - `*`, `/`, `%` (64-bit integer arithmetic; division/modulo by `0` returns `Error (RuntimeError "division by zero")`)
+  - Unary `-` (integer negation), `!` (boolean negation)
+  - Function calls: `callee(arg1, arg2, ...)` (supports chained calls like `makeAdder(10)(5)`)
+- **Statements & Expressions (separated by `;` or blocks `{ ... }`)**:
+  - `let x = expr;` — immutable variable binding
+  - `var x = expr;` and `x = expr;` — mutable variable binding & assignment (assigning to an immutable `let` variable or undefined variable must fail static `TypeError`!)
+  - `fn name(p1: int, p2: int) -> int { ... }` OR `fn(x: int) -> int { ... }` anonymous closure expressions!
+    - Supported type annotations: `int`, `bool`, `str`, `unit`, and function types `fn(T1, T2) -> R` (e.g. `fn(int) -> int`).
+    - Lexical closures MUST capture outer bindings by value/cell so higher-order functions like `makeAdder(10)(5)` work!
+    - Named `fn` declarations MUST support recursion (e.g. `fn fact(n: int) -> int { if n <= 1 { 1 } else { n * fact(n - 1) } }`).
+  - `if cond { thenBlock } else { elseBlock }` (and `if cond { block }` returning `unit` when `else` is omitted).
+  - `while cond { body }` (returns `unit`; each loop iteration / evaluation step consumes gas; exceeding `maxSteps` MUST return `Error OutOfGas`!).
+  - A block `{ stmt1; stmt2; finalExpr }` evaluates to the value of its final expression (or `VUnit` if empty / ends with `;` statement).
+  - Top-level program is a sequence of statements/expressions; evaluates to the value of the final expression (or `VUnit`).
+- **Static Type & Scope Checker (`Checker.fs`) — MUST RUN BEFORE EXECUTION**:
+  - Reject unbound variables, arity mismatches, assigning to immutable `let`, non-boolean `if`/`while` conditions, and type mismatches like `1 + true` with `Error (TypeError ...)` **even inside untaken branches** such as `if false { 1 + true } else { 42 }`!

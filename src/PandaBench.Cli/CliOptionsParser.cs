@@ -247,6 +247,7 @@ internal static class CliArgsParser
         ["autotuner"] = [],
         ["campaign"] = ["force-restart", "no-reset", "stop-when-done", "force-stop", "resume"],
         ["archive-list"] = [],
+        ["archive-sync"] = [],
         ["stats-compare"] = [],
         ["compare"] = ["no-materialize"],
         ["augment-pillar"] = ["all-missing", "skipped-only", "stop-when-done", "force-stop", "overwrite", "rescore-saved"],
@@ -268,6 +269,7 @@ internal static class CliArgsParser
             "reasoning-budget", "max-ctx-cap", "max-tokens", "timeout", "profile", "pillars", "repeats", "data-root", "asset-root"
         ],
         ["archive-list"] = ["group-by", "scope", "aggregate", "reasoning", "data-root"],
+        ["archive-sync"] = ["asset-root", "data-root"],
         ["stats-compare"] = ["a", "b", "data-root"],
         ["compare"] = ["group-by", "data-root", "archive", "out"],
         ["augment-pillar"] = [

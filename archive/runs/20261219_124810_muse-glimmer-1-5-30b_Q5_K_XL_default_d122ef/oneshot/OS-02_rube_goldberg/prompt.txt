@@ -1,0 +1,22 @@
+Du bist ein Experte für Physik-Simulationen und Frontend-Entwicklung. Deine Aufgabe ist es, eine visuelle Kettenreaktions-Simulation (eine Rube-Goldberg-Maschine) als einzelne, lauffähige HTML-Datei zu erstellen.
+
+Verwende ausschließlich Vanilla JavaScript und HTML5 Canvas (keine externen Bibliotheken wie p5.js oder Three.js).
+
+Die Simulation muss folgende kausale Kette (Multi-Hop-Reasoning) exakt physikalisch simulieren:
+1. Ein blauer Ball fällt von oben auf einen rotierenden roten Hebel.
+2. Der Hebel dreht sich durch das Gewicht/den Aufprall des Balls.
+3. Am Ende des Hebels liegt ein gelber Würfel. Durch die Drehung des Hebels rutscht der gelbe Würfel herunter.
+4. Der gelbe Würfel fällt auf eine schräge grüne Rampe und rutscht an ihr entlang nach unten.
+5. Am Ende der Rampe fällt der Würfel auf einen großen schwarzen "Schalter"-Kreis.
+6. Der Schalter ändert seine Farbe auf Weiß und aktiviert einen Ventilator (rechts daneben).
+7. Der Ventilator bläst einen leichten orangefarbenen Papierflieger (als Dreieck dargestellt) nach oben und über das Ziel hinaus.
+
+Strenge Anforderungen an den Code:
+- Keine hartcodierten Zeitgeber (setTimeout/setInterval) für die Kettenreaktion! Der nächste Schritt darf NUR durch echte physikalische Kollisionen oder Positionsänderungen im Canvas ausgelöst werden. Das Modell muss die Physik berechnen, nicht vortäuschen.
+- Implementiere eine einfache Schwerkraft (y-Geschwindigkeit erhöht sich jeden Frame).
+- Implementiere Kollisionserkennung zwischen den Objekten.
+- Nutze einen "State"-Mechanismus (z.B. ein Objekt, das die Phasen speichert), um den aktuellen Status der Maschine zu verfolgen.
+- Zeige den aktuellen Status der Kettenreaktion als Text auf dem Canvas an (z.B. "Status: Würfel fällt auf Rampe").
+- Die Animation soll nach Abschluss automatisch nach 3 Sekunden zurückgesetzt werden und von vorn beginnen.
+
+Gib NUR den vollständigen, lauffähigen HTML-Code (inklusive CSS und JS in einer Datei) zurück, ohne Erklärungen davor oder danach.

@@ -71,7 +71,9 @@ if errorlevel 1 (
     echo 3. Alle Ergebnisse, Runs, One-Shot-Artefakte und Einstellungen werden ueber alle
     echo    Startarten ^(PandaBench.exe, start.bat, start.vbs, CLI^) unter
     echo      %%LOCALAPPDATA%%\PandaBench  ^(konfigurierbar via PANDABENCH_DATA_ROOT^)
-    echo    geteilt.
+    echo    geteilt. In einem Git-Checkout werden abgeschlossene Laeufe zusaetzlich automatisch
+    echo    in archive\ ^(archive\pandabench-v1\ + archive\runs\^) gespiegelt, damit neue
+    echo    Ergebnisse direkt in VS Code / git status committet und gepusht werden koennen.
 ) > "%OUTPUT%\LIESMICH.txt"
 
 echo.
@@ -80,7 +82,8 @@ echo   %ROOT_EXE%
 echo   %OUTPUT%\PandaBench.exe
 echo   %OUTPUT%\PandaBench.App.exe
 echo.
-echo Runs, Archiv und Einstellungen werden gemeinsam unter %%LOCALAPPDATA%%\PandaBench geteilt.
+echo Runs, Archiv und Einstellungen werden gemeinsam unter %%LOCALAPPDATA%%\PandaBench geteilt;
+echo abgeschlossene Laeufe werden im Git-Checkout automatisch nach archive\ gespiegelt.
 
 popd >nul
 exit /b 0

@@ -146,7 +146,7 @@ wscript start.vbs
 publish.bat
 ```
 
-Die Desktop-App (`PandaBench.App.exe`) speichert Benutzerdaten, Läufe und Archive standardmäßig unter `%LOCALAPPDATA%\PandaBench` (konfigurierbar via `PANDABENCH_DATA_ROOT`).
+Die Desktop-App (`PandaBench.App.exe`) speichert Benutzerdaten, Läufe und Archive standardmäßig unter `%LOCALAPPDATA%\PandaBench` (konfigurierbar via `PANDABENCH_DATA_ROOT`). Innerhalb eines Git-Checkouts werden abgeschlossene Läufe sowie deren öffentliche One-Shot-/Agentic-Showcase-Artefakte zusätzlich automatisch nach [`archive/`](archive/) (`archive/pandabench-v1/` + `archive/runs/`, ohne lokale Workstation-Pfade oder Binaries) gespiegelt — neue Ergebnisse erscheinen sofort in VS Code / `git status` und lösen bei `git commit` + Push/Sync automatisch den GitHub-Pages-HTML-Build aus.
 
 ### 2. CLI- & Test-Suite direkt via .NET 10 bauen und prüfen
 
@@ -177,6 +177,7 @@ Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Ar
 | **`campaign`** | Orchestriert automatisierte AutoTuner-Sweeps inkl. automatischem `np=4`-Swarm-Switch für `AG-04`.<br/>Optionen: `--autotuner-url <url>`, `--token <tok>`, `--models <id1,id2\|all>`, `--runtimes <rt1,rt2>`, `--kv-sweep default,f16,q8_0,q4_0`, `--reasoning-sweep off,low,medium,high,xhigh`, `--reasoning-budget <int>`, `--max-ctx-cap <tokens>` (z. B. `420k` / `430080`), `--profile full\|quick`, `--repeats <n>`, `--resume`, `--force-restart`, `--no-reset`, `--stop-when-done`, `--force-stop`, `--data-root <dir>`. |
 | **`augment-pillar`** | Reicht fehlende, übersprungene oder ersetzte Evaluierungen gezielt über alle 6 Säulen (`code_hybrid`, `ruler_ctx`, `bfcl_tools`, `oneshot_repo`, `bidi_perturb`, `agentic_harness`) für einzelne (`--record <id>`), alle unergänzten Läufe (`--all-missing`), gezielte Tasks (`--tasks OS-05`), übersprungene RULER-Tiers (`--skipped-only`) oder reine Offline-Neubewertung gespeicherter One-Shot-Artefakte (`--rescore-saved`, null LLM-Aufrufe) nach und aktualisiert 6-Pillar-Composite, `run_result.json`, `run_summary.md` sowie `_reports/comparison.*`. |
 | **`archive-list`** | Zeigt das 6-Säulen-Leaderboard aus dem Archiv (`--group-by auto\|model\|reasoning\|kv\|backend\|full`, `--scope official\|complete\|all`, `--aggregate mean\|median\|best\|latest`, `--reasoning <level>`, `--data-root <dir>`). |
+| **`archive-sync`** | Synchronisiert abgeschlossene Läufe und öffentliche Showcase-Artefakte bidirektional zwischen `%LOCALAPPDATA%\PandaBench` und dem Git-Archiv `archive/` (`--asset-root <dir>`, `--data-root <dir>`). |
 | **`stats-compare`** | Vergleicht zwei archivierte Läufe (`--a <recordIdOrPrefix> --b <recordIdOrPrefix>`, `--data-root <dir>`) mit gepaartem Sign-Test, 95-%-Bootstrap-CI, Cliff's Delta, Holm-Bonferroni je Pillar und Thinking-Token-Differenz. |
 | **`compare`** | Materialisiert fehlende spielbare Artefakte & Vorschau-Screenshots (sofern nicht `--no-materialize`) und generiert das interaktive offline-fähige HTML-Dashboard (`comparison.html` mit Tab-Navigation, Modell-Toggles, innerem Plot-Zoom/Pan, Hover-Glossar, **6-Säulen-Hexagon-Radar**, glatten RULER-/Pareto-Kurven, Butterfly-Delta, **Agentic + Swarm (`np=4`) Detailansicht**, **vereintem OS + AG Showcase & Bewertung** sowie CSV-Export). Optionen: `--group-by ...`, `--no-materialize`, `--archive <dir>`, `--out <dir>`, `--data-root <dir>`. |
 | **`export-verification-suite`** | Exportiert deterministische JSON-Prüfvektoren für `pandabench-verify.exe --dir <dir>` via `--out <dir>`. |
@@ -186,7 +187,7 @@ Exit-Codes: **`0`** = Erfolg, **`1`** = Laufzeit-/Benchmark-Fehler, **`2`** = Ar
 
 ## Öffentliches Auswertungsdashboard (GitHub Pages)
 
-Das interaktive Auswertungs-HTML wird automatisch über [`.github/workflows/pages.yml`](.github/workflows/pages.yml) aus den archivierten Läufen unter [`archive/pandabench-v1/`](archive/pandabench-v1/) gebaut und unter **<https://dawasteh.github.io/PandaBench/>** veröffentlicht:
+Das interaktive Auswertungs-HTML wird automatisch über [`.github/workflows/pages.yml`](.github/workflows/pages.yml) aus den archivierten Läufen unter [`archive/pandabench-v1/`](archive/pandabench-v1/) (inkl. [`archive/runs/`](archive/runs/)) gebaut und unter **<https://dawasteh.github.io/PandaBench/>** veröffentlicht, sobald neue Ergebnisse in `archive/` nach `main` gepusht/gesynct werden:
 
 ```powershell
 # Öffentliches Dashboard lokal aus archive/ generieren
